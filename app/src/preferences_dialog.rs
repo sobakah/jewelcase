@@ -723,7 +723,7 @@ impl PreferencesDialog {
             adw::ActionRow::builder()
                 .title(gettext("Devices in the Folder"))
                 .subtitle(gettext(
-                    "A device turned off isn’t read; what came from it stays. Devices pass on what they read, so turn a device off on each of them to keep it apart.",
+                    "A device is synced with once you turn it on; a new one starts off. Turned off again, what came from it stays. Devices pass on what they read, so turn a device off on each of them to keep it apart.",
                 ))
                 .build()
                 .upcast(),

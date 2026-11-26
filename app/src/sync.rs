@@ -94,15 +94,15 @@ fn finish(result: Result<SyncResult, String>) -> Result<SyncResult, String> {
     result
 }
 
-/// The other devices found at the last sync (newest first), each synced unless turned off.
+/// The other devices found at the last sync (newest first), each synced once switched on.
 pub fn devices() -> Vec<SyncDevice> {
     let settings = gio::Settings::new(APP_ID);
-    let off = settings.strv("sync-off-devices");
+    let on = synced_devices(&settings);
     settings
         .get::<Vec<(String, String, i64)>>("sync-devices")
         .into_iter()
         .map(|(id, name, written)| SyncDevice {
-            synced: !off.iter().any(|o| o.as_str() == id),
+            synced: on.contains(&id),
             id,
             name,
             written,
@@ -113,20 +113,59 @@ pub fn devices() -> Vec<SyncDevice> {
 /// Turns syncing with `device` on (and syncs, to read it now) or off.
 pub fn set_synced(device: &str, on: bool) {
     let settings = gio::Settings::new(APP_ID);
-    let mut off: Vec<String> = settings
-        .strv("sync-off-devices")
-        .iter()
-        .map(|o| o.to_string())
+    let mut synced: Vec<String> = synced_devices(&settings)
+        .into_iter()
         .filter(|o| o != device)
         .collect();
-    if !on {
-        off.push(device.to_owned());
+    if on {
+        synced.push(device.to_owned());
     }
-    if let Err(err) = settings.set_strv("sync-off-devices", off) {
-        tracing::warn!("Cannot keep the devices turned off: {err}");
+    if let Err(err) = settings.set_strv("sync-on-devices", synced) {
+        tracing::warn!("Cannot keep the devices synced with: {err}");
     } else if on {
         sync_now();
     }
+}
+
+/// The IDs of the devices synced with: switched on in Preferences (the owner, 2026-11-26: a
+/// device found in the folder starts off). The first time, the devices known then and not
+/// turned off under the old rule stay on, so a sync that works goes on.
+fn synced_devices(settings: &gio::Settings) -> Vec<String> {
+    if !settings.boolean("sync-opt-in") {
+        let known: Vec<String> = settings
+            .get::<Vec<(String, String, i64)>>("sync-devices")
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect();
+        let off: Vec<String> = settings
+            .strv("sync-off-devices")
+            .iter()
+            .map(|o| o.to_string())
+            .collect();
+        let kept = synced_at_opt_in(&known, &off);
+        if let Err(err) = settings
+            .set_strv("sync-on-devices", kept.as_slice())
+            .and_then(|()| settings.set_boolean("sync-opt-in", true))
+        {
+            tracing::warn!("Cannot keep the devices synced with: {err}");
+        }
+        return kept;
+    }
+    settings
+        .strv("sync-on-devices")
+        .iter()
+        .map(|o| o.to_string())
+        .collect()
+}
+
+/// The devices still synced when syncing becomes opt-in: those `known` then, but those
+/// turned `off`.
+fn synced_at_opt_in(known: &[String], off: &[String]) -> Vec<String> {
+    known
+        .iter()
+        .filter(|id| !off.contains(id))
+        .cloned()
+        .collect()
 }
 
 /// This installation's name in its sync file: the Devel build's its own, so the other
@@ -166,18 +205,14 @@ fn merge(
     let Some(mut db) = library.db() else {
         return Err("the library isn't open".into());
     };
-    let off: Vec<String> = settings
-        .strv("sync-off-devices")
-        .iter()
-        .map(|o| o.to_string())
-        .collect();
+    let synced = synced_devices(settings);
     db.sync(
         &Device {
             id: device,
             name: device_name(),
         },
         files,
-        &off,
+        |id| synced.iter().any(|s| s == id),
         &folders,
         aliases.as_deref(),
         sync::now_ms(),
@@ -482,6 +517,17 @@ mod tests {
     fn write(path: &std::path::Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn devices_known_before_opt_in_stay_synced_but_those_turned_off() {
+        let ids = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            synced_at_opt_in(&ids(&["phone", "dev", "old"]), &ids(&["dev"])),
+            ids(&["phone", "old"])
+        );
+        // Nothing known yet (a first sync): every device found starts off.
+        assert!(synced_at_opt_in(&[], &[]).is_empty());
     }
 
     #[test]

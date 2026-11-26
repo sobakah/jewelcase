@@ -372,8 +372,10 @@ Jewelcase Mobile's `docs/SYNC.md` (version 1); both apps follow it.
   unlink. Each device sends only its own changes to Spotify.
 - **Devices in the folder** (2026-11-23, the owner's wish): the last sync's other devices
   (`sync-devices`: ID, name, written) are rows of switches under *Sync With a Connected Phone*;
-  turned off (`sync-off-devices`), a device's file isn't merged but still listed, and turning
-  one on syncs. What came from a device stays. Devices pass on what they merged (all but plays),
+  a device's file is merged only once it is switched on (`sync-on-devices`; *opt-in since
+  2026-11-26, the owner: a device found starts off; once, `sync-opt-in`, the devices known then
+  and not turned off under the old `sync-off-devices` stayed on*), the others are still listed,
+  and turning one on syncs. What came from a device stays. Devices pass on what they merged (all but plays),
   so keeping one apart takes turning it off on each. The Devel build calls itself "Jewelcase
   (Development)" in its file, Jewelcase Mobile's debug build "Jewelcase Mobile Dev".
 - **No renames on a phone** (filesystem type `mtpfs`, `fuse` or `fuse.*`, or unknown): gvfs's

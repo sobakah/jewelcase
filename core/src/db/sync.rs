@@ -41,7 +41,7 @@ pub struct Device<'a> {
     pub name: &'a str,
 }
 
-/// Another device's file in the folder; `synced`: read, not turned off in Preferences.
+/// Another device's file in the folder; `synced`: read (switched on in Preferences).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncDevice {
     pub id: String,
@@ -70,15 +70,15 @@ impl SyncResult {
 }
 
 impl Database {
-    /// Merges the other devices' files (`files`: name and text; this device's own is passed
-    /// over) but those of the devices `off` (their IDs, turned off in Preferences; still
-    /// listed), and returns this device's file. `folders`: the library folders, which paths
+    /// Merges the files of the other devices `synced` says (by ID: switched on in
+    /// Preferences; the others are still listed) (`files`: name and text; this device's own
+    /// is passed over), and returns this device's file. `folders`: the library folders, which paths
     /// are relative to in the files; `aliases`: lyrembed's list to pass on.
     pub fn sync(
         &mut self,
         device: &Device,
         files: &[(String, String)],
-        off: &[String],
+        synced: impl Fn(&str) -> bool,
         folders: &[PathBuf],
         aliases: Option<&str>,
         now_ms: i64,
@@ -100,7 +100,7 @@ impl Database {
         for file in &others {
             let id = str_of(file, "device").unwrap_or_default();
             let name = str_of(file, "name").filter(|n| !n.is_empty()).unwrap_or(id);
-            let synced = !off.iter().any(|o| o == id);
+            let synced = synced(id);
             result.devices.push(SyncDevice {
                 id: id.to_owned(),
                 name: name.to_owned(),
@@ -910,7 +910,7 @@ mod tests {
             .sync(
                 &ME,
                 files,
-                off,
+                |id| !off.iter().any(|o| o == id),
                 &[PathBuf::from("/m")],
                 Some("TXT = TOMORROW X TOGETHER"),
                 9_000,

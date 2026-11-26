@@ -141,10 +141,20 @@
       <summary>Devices in the sync folder</summary>
       <description>The other devices' sync files found at the last sync: ID, name, and when written (Unix ms).</description>
     </key>
+    <key name="sync-on-devices" type="as">
+      <default>[]</default>
+      <summary>Devices synced with</summary>
+      <description>The IDs of the devices whose sync files are read (switched on in Preferences); a device found in the folder starts off.</description>
+    </key>
+    <key name="sync-opt-in" type="b">
+      <default>false</default>
+      <summary>Syncing is opt-in</summary>
+      <description>Set once when sync-on-devices took over from sync-off-devices: the devices known then and not turned off stayed on.</description>
+    </key>
     <key name="sync-off-devices" type="as">
       <default>[]</default>
-      <summary>Devices not synced with</summary>
-      <description>The IDs of devices whose sync files aren't read (turned off in Preferences).</description>
+      <summary>Devices not synced with (before opt-in)</summary>
+      <description>The IDs of devices turned off before syncing became opt-in; read once to fill sync-on-devices.</description>
     </key>
     <key name="library-folders" type="as">
       <default>[]</default>
