@@ -394,6 +394,9 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 
 ## Open items
 
+- Unreleased (2026-11-26, the owner asked, with Jewelcase Mobile 707a75e): syncing with a device
+  is opt-in (`sync-on-devices`; once, `sync-opt-in` keeps the devices known and not turned off).
+  Not tried in the running app: check the sync with the phone still runs after updating.
 - Unreleased (2026-11-26, the owner asked, after Jewelcase Mobile d97f2bf): the shuffle spreads
   an artist's songs and albums out (`core/src/spread.rs`, CONCEPT.md §7). Tested in the core,
   not tried in the running app. Jewelcase Mobile has the same algorithm in Kotlin
