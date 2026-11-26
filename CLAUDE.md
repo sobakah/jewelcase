@@ -394,6 +394,10 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 
 ## Open items
 
+- Unreleased (2026-11-26, the owner asked, after Jewelcase Mobile d97f2bf): the shuffle spreads
+  an artist's songs and albums out (`core/src/spread.rs`, CONCEPT.md §7). Tested in the core,
+  not tried in the running app. Jewelcase Mobile has the same algorithm in Kotlin
+  (`playback/SpreadShuffle.kt`): change both together.
 - The artist page has two ↻ icons with different jobs ("Look Up Again" for the artist's
   information at the top, "Ask Spotify Again" for the releases); the owner chose to leave it for
   now.
