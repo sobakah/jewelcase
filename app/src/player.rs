@@ -11,9 +11,11 @@ use gettextrs::gettext;
 use gtk::glib::subclass::Signal;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
+use jewelcase_core::library::artists::track_artist_names;
 use jewelcase_core::playback::{self, PlayerEvent};
 use jewelcase_core::queue::{Queue, RepeatMode};
 use jewelcase_core::similar::{self, Criteria, SongFeatures};
+use jewelcase_core::spread::SpreadKey;
 
 use crate::config::APP_ID;
 use crate::library::Library;
@@ -437,11 +439,12 @@ impl Player {
         let ids: Vec<i64> = tracks.iter().map(TrackObject::id).collect();
         self.cache_tracks(tracks);
         self.imp().context_name.replace(None);
-        self.imp().queue.borrow_mut().play_context(
+        self.imp().queue.borrow_mut().play_context_by(
             &ids,
             start,
             Some(album_id),
             shuffle,
+            |id| self.spread_key(id),
             &mut rand::rng(),
         );
         self.load_current(true, 0);
@@ -466,10 +469,14 @@ impl Player {
         self.cache_tracks(tracks);
         self.imp().context_name.replace(name);
         let start = start.or((!shuffle).then_some(0));
-        self.imp()
-            .queue
-            .borrow_mut()
-            .play_context(&ids, start, None, shuffle, &mut rand::rng());
+        self.imp().queue.borrow_mut().play_context_by(
+            &ids,
+            start,
+            None,
+            shuffle,
+            |id| self.spread_key(id),
+            &mut rand::rng(),
+        );
         self.load_current(true, 0);
         self.mix_upcoming();
         self.queue_changed();
@@ -641,6 +648,24 @@ impl Player {
         }
     }
 
+    /// A song's artist (the credit's first, lower case) and album, to
+    /// spread a shuffle out (`jewelcase_core::spread`).
+    fn spread_key(&self, id: i64) -> SpreadKey {
+        let Some(track) = self.track(id) else {
+            return SpreadKey::default();
+        };
+        let artist = track.artist().and_then(|credit| {
+            track_artist_names(&credit)
+                .into_iter()
+                .next()
+                .map(|a| a.to_lowercase())
+        });
+        SpreadKey {
+            artist,
+            album: track.track().album_id,
+        }
+    }
+
     fn track(&self, id: i64) -> Option<TrackObject> {
         if let Some(track) = self.imp().tracks.borrow().get(&id) {
             return Some(track.clone());
@@ -795,6 +820,7 @@ impl Player {
         self.imp().queue.borrow_mut().set_shuffle_by(
             shuffle,
             albums.then_some(album_of),
+            Some(|id| self.spread_key(id)),
             &mut rand::rng(),
         );
         // Suggestions go where the new order puts album songs.

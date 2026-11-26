@@ -6,6 +6,12 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Shuffle spreads artists and albums out**: an artist's songs no longer come one after
+  another, and an artist's albums take turns. Shuffling albums spreads an artist's albums out
+  too.
+
 ## [0.14.0] — 2026-11-25
 
 The library database doesn't change; 0.13.1 still opens it.

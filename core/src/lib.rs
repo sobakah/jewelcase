@@ -9,3 +9,4 @@ pub mod playback;
 pub mod playlist_files;
 pub mod queue;
 pub mod similar;
+pub mod spread;

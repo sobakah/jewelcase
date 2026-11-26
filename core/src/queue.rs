@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use rand::Rng;
 use rand::seq::SliceRandom;
 
+use crate::spread::{SpreadKey, spread_shuffle};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     /// From the album the queue was started with.
@@ -182,6 +184,26 @@ impl Queue {
         };
         if shuffle {
             self.set_shuffle(true, rng);
+        }
+    }
+
+    /// Like `play_context`; shuffled, spread out by `spread_of` (an artist's
+    /// songs apart, `crate::spread`).
+    pub fn play_context_by(
+        &mut self,
+        tracks: &[i64],
+        start: Option<usize>,
+        context_album: Option<i64>,
+        shuffle: bool,
+        spread_of: impl Fn(i64) -> SpreadKey,
+        rng: &mut impl Rng,
+    ) {
+        self.play_context(tracks, start, context_album, false, rng);
+        if shuffle {
+            if start.is_none() && !self.items.is_empty() {
+                self.current = Some(rng.random_range(0..self.items.len()));
+            }
+            self.set_shuffle_by(true, None::<fn(i64) -> Option<i64>>, Some(spread_of), rng);
         }
     }
 
@@ -411,15 +433,23 @@ impl Queue {
     /// Shuffles the tracks after the current one (keeping the "Next up"
     /// block in order), or restores the original order.
     pub fn set_shuffle(&mut self, shuffle: bool, rng: &mut impl Rng) {
-        self.set_shuffle_by(shuffle, None::<fn(i64) -> Option<i64>>, rng);
+        self.set_shuffle_by(
+            shuffle,
+            None::<fn(i64) -> Option<i64>>,
+            None::<fn(i64) -> SpreadKey>,
+            rng,
+        );
     }
 
     /// Like `set_shuffle`; with `album_of`, shuffles whole albums: their
-    /// order is random, each plays in order ("Shuffle albums", §7).
+    /// order is random, each plays in order ("Shuffle albums", §7). With
+    /// `spread_of`, spread out (`crate::spread`): an artist's songs, or
+    /// albums, apart instead of at plain random.
     pub fn set_shuffle_by(
         &mut self,
         shuffle: bool,
         album_of: Option<impl Fn(i64) -> Option<i64>>,
+        spread_of: Option<impl Fn(i64) -> SpreadKey>,
         rng: &mut impl Rng,
     ) {
         if shuffle == self.is_shuffled() {
@@ -429,8 +459,25 @@ impl Queue {
             self.unshuffled = Some(self.items.iter().map(|i| i.uid).collect());
             let start = self.current.map_or(0, |c| c + 1);
             let start = user_block_end(&self.items, start);
+            // The artist of the song before the shuffled part: not next.
+            let before = start
+                .checked_sub(1)
+                .and_then(|i| self.items.get(i))
+                .map(|i| i.track_id);
             match album_of {
-                None => self.items[start..].shuffle(rng),
+                None => match &spread_of {
+                    Some(spread_of) => {
+                        let rest: Vec<QueueItem> = self.items.drain(start..).collect();
+                        let after = before.and_then(|id| spread_of(id).artist);
+                        self.items.extend(spread_shuffle(
+                            rest,
+                            |item| spread_of(item.track_id),
+                            after.as_deref(),
+                            rng,
+                        ));
+                    }
+                    None => self.items[start..].shuffle(rng),
+                },
                 Some(album_of) => {
                     let playing = self.current().and_then(|i| album_of(i.track_id));
                     // Runs of the same album, in first-seen order.
@@ -452,7 +499,32 @@ impl Queue {
                         }
                         _ => None,
                     };
-                    groups.shuffle(rng);
+                    let groups = match &spread_of {
+                        // An artist's albums apart (by the album's first song).
+                        Some(spread_of) => {
+                            let last = first
+                                .as_ref()
+                                .and_then(|(_, items)| items.last())
+                                .map(|i| i.track_id)
+                                .or(before);
+                            let after = last.and_then(|id| spread_of(id).artist);
+                            spread_shuffle(
+                                groups,
+                                |(_, items)| SpreadKey {
+                                    artist: items
+                                        .first()
+                                        .and_then(|i| spread_of(i.track_id).artist),
+                                    album: None,
+                                },
+                                after.as_deref(),
+                                rng,
+                            )
+                        }
+                        None => {
+                            groups.shuffle(rng);
+                            groups
+                        }
+                    };
                     self.items
                         .extend(first.into_iter().chain(groups).flat_map(|(_, items)| items));
                 }
@@ -727,13 +799,82 @@ mod tests {
         assert!(!queue.move_item(3, 0));
     }
 
+    /// Track ids as "artist album n": 1234 is artist 1, album 12.
+    fn spread_key(id: i64) -> SpreadKey {
+        SpreadKey {
+            artist: Some((id / 1000).to_string()),
+            album: Some(id / 100),
+        }
+    }
+
+    #[test]
+    fn a_spread_shuffle_keeps_an_artists_songs_apart_and_the_queues_rules() {
+        // Artist 1 and 2 with four songs each, two more artists, the playing song by artist 5.
+        let tracks = [
+            5101, 1101, 1102, 1103, 1104, 2201, 2202, 2203, 2204, 3301, 4401,
+        ];
+        let mut together = 0;
+        for seed in 0..50 {
+            let mut queue = Queue::new();
+            let mut rng = StdRng::seed_from_u64(seed);
+            queue.play_context_by(&tracks, Some(0), None, true, spread_key, &mut rng);
+            let order = ids(&queue);
+            assert_eq!(order[0], 5101);
+            assert_eq!(queue.current().unwrap().track_id, 5101);
+            let (mut sorted, mut all) = (order.clone(), tracks.to_vec());
+            sorted.sort_unstable();
+            all.sort_unstable();
+            assert_eq!(sorted, all);
+            together += order
+                .windows(2)
+                .filter(|w| w[0] / 1000 == w[1] / 1000)
+                .count();
+            queue.set_shuffle(false, &mut rng);
+            assert_eq!(ids(&queue), tracks);
+        }
+        // At random about 2.4 a shuffle here (120 in 50).
+        assert!(
+            together < 30,
+            "same artist next to each other {together} times in 50"
+        );
+
+        // Whole albums: an artist's two albums apart when others can come between.
+        let albums = [5101, 1101, 1102, 1201, 1202, 2201, 3301, 4401];
+        let mut albums_together = 0;
+        for seed in 0..50 {
+            let mut queue = Queue::new();
+            let mut rng = StdRng::seed_from_u64(seed);
+            queue.play_context(&albums, Some(0), None, false, &mut rng);
+            queue.set_shuffle_by(
+                true,
+                Some(|id: i64| Some(id / 100)),
+                Some(spread_key),
+                &mut rng,
+            );
+            let order = ids(&queue);
+            let at = |id: i64| order.iter().position(|&t| t == id).unwrap();
+            if at(1201) == at(1102) + 1 || at(1101) == at(1202) + 1 {
+                albums_together += 1;
+            }
+        }
+        assert!(
+            albums_together < 10,
+            "artist 1's albums together {albums_together} times in 50"
+        );
+    }
+
     #[test]
     fn shuffling_albums_keeps_each_album_in_order() {
         let mut queue = Queue::new();
         // Three albums of three tracks: 1x, 2x, 3x.
         let tracks = [11, 12, 13, 21, 22, 23, 31, 32, 33];
         queue.play_context(&tracks, Some(0), None, false, &mut rng());
-        queue.set_shuffle_by(true, Some(|id: i64| Some(id / 10)), &mut rng());
+        queue.set_shuffle_by(
+            true,
+            Some(|id: i64| Some(id / 10)),
+            None::<fn(i64) -> SpreadKey>,
+            &mut rng(),
+        );
         let order = ids(&queue);
         assert_eq!(order[0], 11);
         // Each album's tracks stay together and in order.

@@ -402,8 +402,8 @@ Jewelcase Mobile's `docs/SYNC.md` (version 1); both apps follow it.
 Both buttons have a tooltip that names the current mode ("Repeat: One Song", "Shuffle: Albums", with "Mixing in similar songs" as a second line); the three repeat icons alone don't say which is which.
 
 **Shuffle** is a toggle button with a popover for options:
-- **Shuffle tracks**: a Fisher–Yates permutation of the remaining context. The current track stays put, and the unshuffled order is kept so it can be restored.
-- **Shuffle albums** (option): album order is randomized but each album plays in order. This fits an album-focused player.
+- **Shuffle tracks**: a permutation of the remaining context, spread out so it feels random (*as built 2026-11-26, the owner asked, as Jewelcase Mobile does; the idea of Spotify's shuffle of 2014*, `core/src/spread.rs`): an artist's songs get places spread evenly over the list (`offset + i / n`, the offset random below `1 / n`, each place moved at random by up to a tenth of the gap either way), within an artist its albums take turns the same way, within an album at random; songs of unknown artist land anywhere, and the first song after the current one (or "Next up") isn't by its artist when another can lead. The artist is the credit's first (`track_artist_names`), falling back to the album artist. A plain Fisher–Yates shuffle put an artist's songs next to each other about 2.4 times a shuffle in the tests' playlist; spread, about 0.3 (two groups starting close together can still swap a pair). The current track stays put, and the unshuffled order is kept so it can be restored. An album or list started shuffled is spread too (`play_context_by`).
+- **Shuffle albums** (option): album order is randomized but each album plays in order. This fits an album-focused player. An artist's albums are spread out the same way (by the album's first song).
 - **Mix in similar songs** (option, off by default):
   - Criteria (multiple choice): ☐ same genre, ☐ similar BPM (± configurable, default ±8 %), ☐ same artist, ☐ *sounds similar* (bliss distance).
   - Rate: after every *N* context tracks (slider 1–5), insert one suggestion.
