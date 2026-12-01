@@ -5,7 +5,7 @@
 //! Network calls run on worker threads; the database and the UI stay on
 //! the main thread.
 
-mod keyring;
+pub(crate) mod keyring;
 mod library;
 pub mod preferences;
 mod remote;

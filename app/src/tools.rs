@@ -9,6 +9,13 @@
 //! cdport and lyrembed are reached over D-Bus when their service is set up
 //! (`--install-dbus-service`): their runs then belong to them, not to
 //! Jewelcase, and it's the only way from a Flatpak.
+//!
+//! lyrembed can also run on a server (a NAS with the library), reached over
+//! its network API (`jewelcase_tools::lyrembed_server`): albums in its music
+//! folder go there, the rest to the lyrembed here. Romanization and aliases
+//! ask the one here first (no network wait), the server without one. Its
+//! changes don't reach the file watcher: the library is read again when its
+//! run or page has ended.
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::VecDeque;
@@ -24,6 +31,7 @@ use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 use jewelcase_tools::editor::{self, Editor};
 use jewelcase_tools::lyrembed::AutoResult;
+use jewelcase_tools::lyrembed_server::{self, Server, ServerError};
 use jewelcase_tools::{Version, cdport, find_program, lyrembed, parse_version};
 
 use crate::application::JewelcaseApplication;
@@ -35,6 +43,12 @@ const SIGINT: i32 = 2;
 /// cdport's Import and lyrembed's OpenPage answer once the page is up,
 /// within 20 s.
 const START_TIMEOUT_MS: i32 = 30_000;
+/// How often a run and a page on the server are asked whether they ended.
+const SERVER_RUN_POLL_S: u32 = 2;
+const SERVER_PAGE_POLL_S: u32 = 4;
+/// A lyrics search on a server that stopped answering is given up after
+/// this many failed questions in a row (five minutes).
+const SERVER_RUN_MISSES: u32 = 150;
 
 /// A found tool: its program and version.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,13 +65,41 @@ pub struct Detected {
     /// The lyrembed program has `romanize --stdio` (without D-Bus).
     pub romanize_stdio: bool,
     pub ear_tag: bool,
+    /// lyrembed on a server, when its address is set.
+    pub server: Option<ServerFound>,
 }
 
 impl Detected {
     /// Automatic romanization for display is possible (§5.1).
     pub fn can_romanize(&self) -> bool {
+        self.can_romanize_here() || self.server_info().is_some_and(|i| i.can_romanize())
+    }
+
+    /// The lyrembed on this computer romanizes (no network wait).
+    pub fn can_romanize_here(&self) -> bool {
         self.lyrembed.dbus || (self.lyrembed.program.is_some() && self.romanize_stdio)
     }
+
+    /// The server's information, when it answered.
+    pub fn server_info(&self) -> Option<&lyrembed_server::Info> {
+        self.server.as_ref().and_then(|s| s.info.as_ref().ok())
+    }
+}
+
+/// lyrembed on a server as detection found it.
+#[derive(Debug, Clone)]
+pub struct ServerFound {
+    pub server: Server,
+    /// Its `info`, or why it can't be used (in words for Preferences).
+    pub info: Result<lyrembed_server::Info, String>,
+}
+
+/// What lyrembed on a server needs, read on the main thread for detection.
+#[derive(Debug, Clone, Default)]
+struct ServerSettings {
+    address: String,
+    key: Option<String>,
+    certificates: String,
 }
 
 /// A companion tool as found: over D-Bus, as a program here, or both.
@@ -141,6 +183,9 @@ pub enum PageRun {
     /// A run of the tool's D-Bus service (its ID; empty until the service
     /// answered): it runs on without Jewelcase.
     Service(String),
+    /// lyrembed's page on the server (its page ID; empty until the server
+    /// answered): it stays there until its Done, or Stop here.
+    Server(String),
 }
 
 /// What a page is for: the tool's main one (cdport's import, after which
@@ -168,6 +213,8 @@ pub enum PageStart {
         folder: Option<PathBuf>,
         job: PageJob,
     },
+    /// lyrembed's page on the server, on `folder` (below its music folder).
+    Server { folder: String },
 }
 
 mod imp {
@@ -208,6 +255,8 @@ mod imp {
         pub auto_running: Cell<bool>,
         /// The lyrics search running over D-Bus (lyrembed's run ID).
         pub auto_run: RefCell<Option<String>>,
+        /// The lyrics search running on the server (its run ID).
+        pub auto_server_run: RefCell<Option<String>>,
         /// Runs that ended before their start's reply was handled (the
         /// signal can be dispatched first): checked when it is.
         pub early_finished: RefCell<VecDeque<(PageTool, String, i32)>>,
@@ -260,7 +309,12 @@ impl Tools {
     pub fn start(&self) {
         let settings = gio::Settings::new(APP_ID);
         migrate_cdimport_settings(&settings);
-        for key in ["lyrembed-path", "cdport-path"] {
+        for key in [
+            "lyrembed-path",
+            "cdport-path",
+            "lyrembed-server",
+            "lyrembed-server-certificate",
+        ] {
             settings.connect_changed(
                 Some(key),
                 glib::clone!(
@@ -295,15 +349,36 @@ impl Tools {
             PathBuf::from(self.settings().string("lyrembed-path").as_str()),
             PathBuf::from(self.settings().string("cdport-path").as_str()),
         );
+        let mut server = ServerSettings {
+            address: self.settings().string("lyrembed-server").trim().to_owned(),
+            key: None,
+            certificates: self
+                .settings()
+                .string("lyrembed-server-certificate")
+                .to_string(),
+        };
         let generation = self.imp().detect_generation.get() + 1;
         self.imp().detect_generation.set(generation);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = tools)]
             self,
             async move {
-                let detected = gio::spawn_blocking(move || detect(&overrides.0, &overrides.1))
-                    .await
-                    .unwrap_or_default();
+                if !server.address.is_empty() {
+                    server.key = match crate::spotify::keyring::load_lyrembed_server_key().await {
+                        Ok(key) => key.filter(|k| !k.trim().is_empty()),
+                        Err(err) => {
+                            tracing::warn!("Cannot read lyrembed's server key: {err}");
+                            None
+                        }
+                    };
+                }
+                let detected = gio::spawn_blocking(move || {
+                    let mut detected = detect(&overrides.0, &overrides.1);
+                    detected.server = detect_server(server);
+                    detected
+                })
+                .await
+                .unwrap_or_default();
                 // A changed path started a newer detection meanwhile.
                 if tools.imp().detect_generation.get() != generation {
                     return;
@@ -334,9 +409,53 @@ impl Tools {
         self.imp().detected.borrow().lyrembed.clone()
     }
 
-    /// lyrembed can be used (over D-Bus, or as a program).
+    /// lyrembed can be used (over D-Bus, as a program, or on a server).
     pub fn lyrembed_usable(&self) -> bool {
-        self.imp().detected.borrow().lyrembed.usable()
+        let detected = self.imp().detected.borrow();
+        detected.lyrembed.usable() || detected.server_info().is_some()
+    }
+
+    /// lyrembed on a server, when it answered at the last detection.
+    pub fn server(&self) -> Option<Server> {
+        let detected = self.imp().detected.borrow();
+        detected
+            .server
+            .as_ref()
+            .filter(|found| found.info.is_ok())
+            .map(|found| found.server.clone())
+    }
+
+    /// The server and the album's folder there, when the album is in its
+    /// music folder.
+    fn server_folder(&self, album_dir: &Path) -> Option<(Server, String)> {
+        let detected = self.imp().detected.borrow();
+        let found = detected.server.as_ref()?;
+        let info = found.info.as_ref().ok()?;
+        let here = self.settings().string("lyrembed-server-folder");
+        let here = crate::tools::host_path(Path::new(here.trim()));
+        let folder = lyrembed_server::folder_on_server(
+            &host_path(album_dir),
+            &info.music_folder,
+            Some(&here),
+        )?;
+        Some((found.server.clone(), folder))
+    }
+
+    /// An album the server can't reach, with no lyrembed here: says so.
+    fn not_on_server(&self) {
+        let address = self
+            .imp()
+            .detected
+            .borrow()
+            .server
+            .as_ref()
+            .map(|s| s.server.address().to_owned())
+            .unwrap_or_default();
+        // Translators: {} is the server's address.
+        self.message(
+            &gettext("This album isn't in the music folder of lyrembed on {}")
+                .replace("{}", &address),
+        );
     }
 
     // Running tools ----------------------------------------------------------
@@ -424,6 +543,7 @@ impl Tools {
                 job,
             } => self.run_page_command(tool, &argv, status, job),
             PageStart::Service { tool, folder, job } => self.start_service_run(tool, folder, job),
+            PageStart::Server { folder } => self.start_server_page(folder),
         }
     }
 
@@ -581,6 +701,8 @@ impl Tools {
                     self.stop_service_run(tool, id);
                 }
             }
+            PageRun::Server(id) if id.is_empty() => imp.stop_when_started.set(true),
+            PageRun::Server(id) => self.stop_server_page(id),
         }
         let generation = imp.page_generation.get();
         glib::timeout_add_seconds_local_once(
@@ -614,7 +736,15 @@ impl Tools {
 
     /// "Check & Edit in lyrembed…": the album folder's page.
     pub fn lyrembed_page(&self, album_dir: &Path) {
+        if let Some((_, folder)) = self.server_folder(album_dir) {
+            self.open_page(PageStart::Server { folder });
+            return;
+        }
         let lyrembed = self.lyrembed();
+        if !lyrembed.usable() && self.server().is_some() {
+            self.not_on_server();
+            return;
+        }
         if lyrembed.dbus {
             self.open_page(PageStart::Service {
                 tool: PageTool::Lyrembed,
@@ -671,8 +801,20 @@ impl Tools {
         let lyrembed = self.lyrembed();
         imp.auto_running.set(true);
         self.update_lyrics_jobs();
+        if let Some((server, folder)) = self.server_folder(&dir) {
+            self.fetch_lyrics_on_server(server, folder);
+            return;
+        }
         if lyrembed.dbus {
             self.fetch_lyrics_over_dbus(dir, lyrembed.program.map(|p| p.path));
+            return;
+        }
+        if lyrembed.program.is_none() && self.server().is_some() {
+            // Only the server, and this album isn't there: the next one.
+            self.not_on_server();
+            imp.auto_running.set(false);
+            self.update_lyrics_jobs();
+            self.run_next_lyrics_job();
             return;
         }
         let Some(program) = lyrembed.program.map(|p| p.path) else {
@@ -755,6 +897,7 @@ impl Tools {
     fn lyrics_job_ended(&self, code: Option<i32>) {
         let imp = self.imp();
         imp.auto_run.replace(None);
+        imp.auto_server_run.replace(None);
         imp.auto_running.set(false);
         self.update_lyrics_jobs();
         if let Some(code) = code {
@@ -774,6 +917,194 @@ impl Tools {
         };
         self.message(&text);
         JewelcaseApplication::get().library().rescan();
+    }
+
+    // lyrembed on a server (§10.1) -------------------------------------------
+
+    /// `--auto` on the server, followed until its exit code comes: then the
+    /// library is read again (the file watcher misses the server's writes).
+    fn fetch_lyrics_on_server(&self, server: Server, folder: String) {
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            let asked = server.clone();
+            let started = gio::spawn_blocking(move || asked.start_run(&folder))
+                .await
+                .unwrap_or_else(|_| Err(ServerError::Answer("the request failed".into())));
+            let Some(tools) = weak.upgrade() else { return };
+            let run = match started {
+                Ok(run) => run,
+                Err(err) => {
+                    tracing::info!("lyrembed on {}: {err}", server.address());
+                    tools.message(&server_message(&err));
+                    tools.lyrics_job_ended(None);
+                    return;
+                }
+            };
+            tracing::info!("lyrembed lyrics search {run} on {}", server.address());
+            tools.imp().auto_server_run.replace(Some(run.clone()));
+            drop(tools);
+            let mut misses = 0;
+            loop {
+                glib::timeout_future_seconds(SERVER_RUN_POLL_S).await;
+                let asked = server.clone();
+                let id = run.clone();
+                let state = gio::spawn_blocking(move || asked.run_exit_code(&id))
+                    .await
+                    .unwrap_or_else(|_| Err(ServerError::Answer("the request failed".into())));
+                let Some(tools) = weak.upgrade() else { return };
+                if tools.imp().auto_server_run.borrow().as_deref() != Some(run.as_str()) {
+                    return;
+                }
+                match state {
+                    Ok(None) => misses = 0,
+                    Ok(Some(code)) => {
+                        tracing::info!("lyrembed lyrics search {run} finished with {code}");
+                        tools.lyrics_job_ended(Some(code));
+                        return;
+                    }
+                    // Gone from the server (restarted): it ended unseen.
+                    Err(ServerError::NotFound(_)) => {
+                        tools.lyrics_job_ended(Some(-1));
+                        return;
+                    }
+                    Err(err) => {
+                        misses += 1;
+                        tracing::debug!("lyrembed's run {run}: {err}");
+                        if misses >= SERVER_RUN_MISSES {
+                            tracing::warn!(
+                                "lyrembed on {} stopped answering: {err}",
+                                server.address()
+                            );
+                            tools.message(&server_message(&err));
+                            tools.lyrics_job_ended(Some(-1));
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    /// lyrembed's page on the server: opened in the browser, followed until
+    /// its Done (then the library is read again).
+    fn start_server_page(&self, folder: String) {
+        let Some(server) = self.server() else {
+            self.not_on_server();
+            return;
+        };
+        self.page_opened(
+            PageTool::Lyrembed,
+            PageRun::Server(String::new()),
+            None,
+            PageTool::Lyrembed.status(),
+            PageJob::Main,
+        );
+        // lyrembed's editor plays the track in the page (§10.0).
+        JewelcaseApplication::get().player().pause();
+        let generation = self.imp().page_generation.get();
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            let asked = server.clone();
+            let opened = gio::spawn_blocking(move || asked.open_page(&folder))
+                .await
+                .unwrap_or_else(|_| Err(ServerError::Answer("the request failed".into())));
+            let Some(tools) = weak.upgrade() else { return };
+            let imp = tools.imp();
+            if imp.page_generation.get() != generation {
+                return;
+            }
+            match opened {
+                Ok(page) => {
+                    tracing::info!("lyrembed page {} on {}", page.id, server.address());
+                    imp.page_run.replace(Some(PageRun::Server(page.id.clone())));
+                    imp.page_url.replace(Some(page.url));
+                    if imp.stop_when_started.take() {
+                        tools.stop_server_page(page.id);
+                        return;
+                    }
+                    tools.show_page();
+                    tools.follow_server_page(server, page.id, generation);
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        "lyrembed on {} couldn't open a page: {err}",
+                        server.address()
+                    );
+                    tools.page_closed(PageTool::Lyrembed, -1);
+                    tools.message(&server_message(&err));
+                }
+            }
+        });
+    }
+
+    /// Asks the server whether the page is still open; its end (Done, or
+    /// gone after a day without contact) closes it here.
+    fn follow_server_page(&self, server: Server, page: String, generation: u64) {
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            loop {
+                glib::timeout_future_seconds(SERVER_PAGE_POLL_S).await;
+                let still_ours = |tools: &Tools| {
+                    let imp = tools.imp();
+                    imp.page_generation.get() == generation
+                        && matches!(&*imp.page_run.borrow(), Some(PageRun::Server(id)) if *id == page)
+                };
+                match weak.upgrade() {
+                    Some(tools) if still_ours(&tools) => {}
+                    _ => return,
+                }
+                let asked = server.clone();
+                let id = page.clone();
+                let state = gio::spawn_blocking(move || asked.page(&id)).await;
+                let Some(tools) = weak.upgrade() else { return };
+                if !still_ours(&tools) {
+                    return;
+                }
+                match state {
+                    Ok(Ok(Some(_))) => {}
+                    Ok(Ok(None)) => {
+                        tracing::info!("lyrembed page {page} is done");
+                        tools.page_closed(PageTool::Lyrembed, 0);
+                        return;
+                    }
+                    // Not reachable for now: asked again (Stop ends it here).
+                    Ok(Err(err)) => tracing::debug!("lyrembed page {page}: {err}"),
+                    Err(_) => {}
+                }
+            }
+        });
+    }
+
+    /// Stop on a server page: ends it there, as its Done would.
+    fn stop_server_page(&self, page: String) {
+        let Some(server) = self
+            .imp()
+            .detected
+            .borrow()
+            .server
+            .as_ref()
+            .map(|found| found.server.clone())
+        else {
+            self.page_closed(PageTool::Lyrembed, 130);
+            return;
+        };
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            let id = page.clone();
+            let stopped = gio::spawn_blocking(move || server.stop_page(&id))
+                .await
+                .unwrap_or_else(|_| Err(ServerError::Answer("the request failed".into())));
+            let Some(tools) = weak.upgrade() else { return };
+            if let Err(err) = &stopped {
+                tracing::warn!("lyrembed page {page} couldn't be ended: {err}");
+                tools.message(&server_message(err));
+            }
+            // Here it ends either way: a server that doesn't answer mustn't
+            // keep the status bar.
+            if matches!(&*tools.imp().page_run.borrow(), Some(PageRun::Server(id)) if *id == page) {
+                tools.page_closed(PageTool::Lyrembed, 130);
+            }
+        });
     }
 
     // cdport (§10.2) ---------------------------------------------------------
@@ -1467,7 +1798,43 @@ fn detect(lyrembed_override: &Path, cdport_override: &Path) -> Detected {
         lyrembed,
         romanize_stdio,
         ear_tag: ear_tag_installed(),
+        server: None,
     }
+}
+
+/// lyrembed on a server (a worker thread): its information, or why it can't
+/// be used. `None` without an address.
+fn detect_server(settings: ServerSettings) -> Option<ServerFound> {
+    if settings.address.is_empty() {
+        return None;
+    }
+    let key = settings.key.unwrap_or_default();
+    let server = match Server::new(&settings.address, key.trim(), &settings.certificates) {
+        Ok(server) => server,
+        Err(err) => {
+            // Kept so Preferences can say what's wrong; nothing asks it.
+            let unusable = Server::new("https://invalid", "", "").ok()?;
+            return Some(ServerFound {
+                server: unusable,
+                info: Err(err.to_string()),
+            });
+        }
+    };
+    let info = if key.trim().is_empty() {
+        Err(gettext("Enter Jewelcase’s key for it"))
+    } else {
+        server.info().map_err(|err| err.to_string())
+    };
+    if let Err(why) = &info {
+        tracing::info!("lyrembed on {}: {why}", server.address());
+    }
+    Some(ServerFound { server, info })
+}
+
+/// A server's refusal or silence, for a toast.
+fn server_message(err: &ServerError) -> String {
+    // Translators: {} is the reason, e.g. "the server doesn't answer: …".
+    gettext("lyrembed on the server: {}").replace("{}", &err.to_string())
 }
 
 /// cdport over D-Bus (its `GetInfo`) and as a program; the settings from

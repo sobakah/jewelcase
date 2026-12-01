@@ -557,6 +557,60 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
       }
     }
 
+    Adw.PreferencesGroup lyrembed_server_group {
+      title: _("lyrembed on a Server");
+      description: _("With your music on a NAS: a lyrembed running there in server mode finds the lyrics of albums in its music folder, where the files are. Its page opens in your browser.");
+
+      Adw.ActionRow lyrembed_server_status {
+        title: _("Status");
+        use-markup: false;
+
+        [suffix]
+        Gtk.Button {
+          label: _("_Test");
+          use-underline: true;
+          action-name: "app.detect-tools";
+          valign: center;
+        }
+      }
+
+      Adw.EntryRow lyrembed_server_row {
+        title: _("Address (empty: none)");
+      }
+
+      Adw.PasswordEntryRow lyrembed_server_key_row {
+        title: _("Jewelcase’s Key on the Server");
+        show-apply-button: true;
+      }
+
+      Adw.EntryRow lyrembed_server_folder_row {
+        title: _("Its Music Folder Here (empty: the same path as on the server)");
+      }
+
+      Adw.ActionRow lyrembed_certificate_row {
+        title: _("Certificate");
+        use-markup: false;
+
+        [suffix]
+        Gtk.Button lyrembed_certificate_remove {
+          icon-name: "user-trash-symbolic";
+          tooltip-text: _("Use Only the System’s Certificates");
+          valign: center;
+
+          styles [
+            "flat",
+          ]
+        }
+
+        [suffix]
+        Gtk.Button lyrembed_certificate_choose {
+          label: _("_Choose…");
+          use-underline: true;
+          valign: center;
+        }
+      }
+    }
+
     Adw.PreferencesGroup cdport_group {
       title: _("cdport");
       description: _("Rips CDs to tagged FLAC and moves them into your library. Its page opens in your browser.");

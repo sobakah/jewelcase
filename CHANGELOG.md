@@ -6,6 +6,14 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **lyrembed on a server**: with your music on a NAS, a lyrembed running there in server mode
+  finds and edits the lyrics of albums in its music folder (Preferences → Integrations →
+  *lyrembed on a Server*: address, key, and the certificate of a server with its own
+  authority). Its page opens in your browser; Jewelcase reads the album again when the search
+  or the page is done, and romanizes with the server when there's no lyrembed on your computer.
+
 ### Changed
 
 - **Syncing with a device is now your choice**: a device that turns up in the sync folder starts

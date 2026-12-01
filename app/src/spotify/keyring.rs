@@ -1,4 +1,5 @@
-//! The Spotify logins in the keyring (oo7, CONCEPT.md §9.3, §12). Runs on a
+//! The Spotify logins and keys in the keyring (oo7, CONCEPT.md §9.3, §12),
+//! and the key for lyrembed on a server (§10.1). Runs on a
 //! worker thread; oo7 brings its own async runtime (async-io).
 //!
 //! Without a keyring service (some desktops and window managers have
@@ -436,6 +437,22 @@ pub async fn save_soloist_key(key: String) -> Result<(), String> {
 
 pub async fn delete_soloist_key() -> Result<(), String> {
     delete_kind(SOLOIST_KEY).await
+}
+
+/// Jewelcase's key for lyrembed on a server (`tools::server`); kept here
+/// with the Spotify keys, the same keyring or file.
+const LYREMBED_SERVER_KEY: &str = "lyrembed-server-key";
+
+pub async fn load_lyrembed_server_key() -> Result<Option<String>, String> {
+    load_text(LYREMBED_SERVER_KEY).await
+}
+
+pub async fn save_lyrembed_server_key(key: String) -> Result<(), String> {
+    save_text(LYREMBED_SERVER_KEY, "Jewelcase: lyrembed server key", key).await
+}
+
+pub async fn delete_lyrembed_server_key() -> Result<(), String> {
+    delete_kind(LYREMBED_SERVER_KEY).await
 }
 
 #[cfg(test)]

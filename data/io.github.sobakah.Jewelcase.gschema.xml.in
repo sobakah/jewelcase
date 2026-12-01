@@ -322,6 +322,21 @@
       <summary>lyrembed program</summary>
       <description>Empty: look in PATH and ~/.local/bin.</description>
     </key>
+    <key name="lyrembed-server" type="s">
+      <default>""</default>
+      <summary>lyrembed on a server</summary>
+      <description>The address of a lyrembed in server mode (https://nas.local:8443), for albums in its music folder. Empty: none. Its key is in the keyring.</description>
+    </key>
+    <key name="lyrembed-server-folder" type="s">
+      <default>""</default>
+      <summary>The server's music folder on this computer</summary>
+      <description>Where the server's music folder is mounted here. Empty: at the same path as on the server.</description>
+    </key>
+    <key name="lyrembed-server-certificate" type="s">
+      <default>""</default>
+      <summary>Certificates to trust for the server</summary>
+      <description>PEM text, besides the system's certificates (a home server's own authority, which a Flatpak doesn't see in the system's).</description>
+    </key>
     <key name="cdport-path" type="s">
       <default>""</default>
       <summary>cdport program</summary>

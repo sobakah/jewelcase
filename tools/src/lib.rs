@@ -3,13 +3,15 @@
 //!
 //! The command line is the stable interface: arguments, exit codes,
 //! `--version` and the "`<tool> is running at <url>`" line; cdport and
-//! lyrembed also have a D-Bus interface (its names are in their modules). This crate builds
+//! lyrembed also have a D-Bus interface (its names are in their modules); a
+//! lyrembed on a server, its network API (`lyrembed_server`). This crate builds
 //! commands and reads the tools' configs; running them is the app's job
 //! (`gio::Subprocess`, D-Bus calls).
 
 pub mod cdport;
 pub mod editor;
 pub mod lyrembed;
+pub mod lyrembed_server;
 
 use std::env;
 use std::path::{Path, PathBuf};

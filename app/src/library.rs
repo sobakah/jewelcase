@@ -1662,6 +1662,9 @@ impl Library {
         let folders = self.folders();
         let force = imp.force_rescan.take();
         let lyrembed_override = self.settings().string("lyrembed-path").to_string();
+        // lyrembed on a server, when it answered (none before the first
+        // detection: the cached aliases serve then).
+        let server = JewelcaseApplication::get().tools().server();
         let (tx, rx) = async_channel::unbounded();
         std::thread::spawn(move || {
             // Not just PATH: from the GNOME menu, ~/.local/bin is often
@@ -1672,9 +1675,13 @@ impl Library {
             )
             .or_else(|| jewelcase_tools::find_program("lyrembed", None));
             // lyrembed's service when it's set up (also from a Flatpak),
-            // else the program.
+            // else the program, else lyrembed on a server.
             let text = crate::tools::lyrembed_aliases_over_dbus()
-                .or_else(|| lyrembed.as_deref().and_then(Aliases::list_from_program));
+                .or_else(|| lyrembed.as_deref().and_then(Aliases::list_from_program))
+                .or_else(|| {
+                    let groups = server?.aliases().ok()?;
+                    Some(Aliases::groups_to_text(&groups))
+                });
             let aliases = Aliases::from_text_cached(text, &config::aliases_cache_path());
             let _ = tx.send_blocking(ScanMessage::Aliases(aliases.clone()));
             let result = Database::open(&config::database_path())

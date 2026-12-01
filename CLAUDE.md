@@ -116,7 +116,8 @@ metadata/   MusicBrainz, Wikidata, Commons and Deezer lookups
 spotify/    Spotify login (OAuth PKCE) and Web API
 soloist/    Spotify Soloist over its local WebSocket API, and soloistd
 stream/     optional librespot streaming (feature `spotify-stream`)
-tools/      lyrembed, cdport and tag editors: commands, configs, D-Bus names
+tools/      lyrembed, cdport and tag editors: commands, configs, D-Bus names; lyrembed's network
+            API client (lyrembed_server.rs, for a lyrembed on a NAS)
 data/       desktop file, metainfo, settings schema, icons, UI (data/resources: Blueprint, CSS)
 po/         translations
 build-aux/  headless.sh (test session), flatpak/ (test and release Flatpak manifests), cargo-build.sh
@@ -230,6 +231,12 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 - Companion tools (`app/src/tools.rs`, `tools/`): cdport and lyrembed are used over D-Bus whenever
   their `GetInfo` answers, else as programs (found in `PATH`, then `~/.local/bin`). Features are
   detected (`lyrembed romanize --help` for `--stdio`), not read from version numbers.
+- **lyrembed on a server** (`lyrembed-server*` settings, the key in the keyring as
+  `lyrembed-server-key`): albums in its music folder go there (`Tools::server_folder`), all else
+  stays as above; romanization and aliases ask the lyrembed here first. Its TLS roots are the
+  system's bundle file plus the certificates in `lyrembed-server-certificate` (ureq's
+  `RootCerts::Specific`; no new crate, and the Flatpak sees only its runtime's bundle).
+  The file watcher misses its writes: the library is rescanned when its run or page ends.
 
 ## Testing
 
@@ -280,6 +287,15 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
   lyrembed falls back to writing real files when a lyrics search is outside its music folder: use
   a scratch music folder and `lyrembed-path='/nonexistent/…'`. Afterwards remove the service files
   and stray processes (by PID).
+- **lyrembed on a server, end to end**: lyrembed's server mode (`run.py --listen 127.0.0.1:PORT
+  --root <scratch music> --allow-host localhost:PORT`, `LYREMBED_PASSWORD_FILE`,
+  `LYREMBED_API_KEYS_FILE`) and headless.sh together inside `unshare -rn` (its lyrics search can't
+  reach the internet; `set -m` in the script, or the background lyrembed ignores SIGINT), with
+  `XDG_CONFIG_HOME` holding a `user-dirs.dirs` whose music folder is the scratch one,
+  `lyrembed-path='/nonexistent/…'`, and the key in the headless state's
+  `data/io.github.sobakah.Jewelcase.Devel/logins.json` (`{"lyrembed-server-key": "…"}`: the file
+  store is read even with `JEWELCASE_NO_KEYRING`). For HTTPS, Caddy's binary (from the
+  `caddy:2` image) in the same namespace with `tls internal` and `skip_install_trust`.
 - Things headless can't show: alternating frames from real input. For "doubled"/flicker reports,
   ask for a photo of the screen; never put a drag gesture on a widget that moves with the drag.
 

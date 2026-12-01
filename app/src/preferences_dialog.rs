@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gettextrs::gettext;
+use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
 use jewelcase_core::library::folders::{FolderError, validate_new_folder};
 
@@ -89,6 +89,20 @@ mod imp {
         pub lyrembed_setup: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub lyrembed_steps: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub lyrembed_server_status: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub lyrembed_server_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub lyrembed_server_key_row: TemplateChild<adw::PasswordEntryRow>,
+        #[template_child]
+        pub lyrembed_server_folder_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub lyrembed_certificate_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub lyrembed_certificate_choose: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub lyrembed_certificate_remove: TemplateChild<gtk::Button>,
         #[template_child]
         pub cdport_status: TemplateChild<adw::ActionRow>,
         #[template_child]
@@ -456,12 +470,70 @@ mod imp {
             });
         }
 
+        /// lyrembed on a server: the key goes to the keyring (never shown
+        /// again), the certificate's PEM text into the settings.
+        fn setup_lyrembed_server(&self, settings: &gio::Settings) {
+            let obj = self.obj();
+            self.lyrembed_server_key_row.connect_apply(glib::clone!(
+                #[weak]
+                obj,
+                move |row| {
+                    let key = row.text().trim().to_owned();
+                    row.set_text("");
+                    glib::spawn_future_local(async move {
+                        let saved = if key.is_empty() {
+                            crate::spotify::keyring::delete_lyrembed_server_key().await
+                        } else {
+                            crate::spotify::keyring::save_lyrembed_server_key(key).await
+                        };
+                        match saved {
+                            Ok(()) => obj.toast(&gettext("Key saved")),
+                            Err(err) => {
+                                tracing::warn!("Cannot store lyrembed's server key: {err}");
+                                obj.toast(&gettext("The key couldn't be saved in the keyring"));
+                            }
+                        }
+                        crate::application::JewelcaseApplication::get()
+                            .tools()
+                            .detect();
+                    });
+                }
+            ));
+            self.lyrembed_certificate_choose
+                .connect_clicked(glib::clone!(
+                    #[weak]
+                    obj,
+                    move |_| {
+                        glib::spawn_future_local(async move { obj.choose_certificate().await });
+                    }
+                ));
+            self.lyrembed_certificate_remove
+                .connect_clicked(glib::clone!(
+                    #[weak]
+                    settings,
+                    move |_| {
+                        settings.reset("lyrembed-server-certificate");
+                    }
+                ));
+            settings.connect_changed(
+                Some("lyrembed-server-certificate"),
+                glib::clone!(
+                    #[weak]
+                    obj,
+                    move |_, _| obj.show_certificate()
+                ),
+            );
+            obj.show_certificate();
+        }
+
         fn setup_integrations(&self, settings: &gio::Settings) {
             // Paths apply when the entry is confirmed (Enter), not per key.
             for (row, key) in [
                 (&*self.lyrembed_path_row, "lyrembed-path"),
                 (&*self.cdport_path_row, "cdport-path"),
                 (&*self.tag_editor_command_row, "tag-editor-command"),
+                (&*self.lyrembed_server_row, "lyrembed-server"),
+                (&*self.lyrembed_server_folder_row, "lyrembed-server-folder"),
             ] {
                 row.set_text(&settings.string(key));
                 row.set_show_apply_button(true);
@@ -515,6 +587,7 @@ mod imp {
                 ),
             );
             crate::widgets::disconnect_with(&*obj, &tools, detected);
+            self.setup_lyrembed_server(settings);
             obj.show_tools();
             // Looked for again: installed or set up since the last look.
             tools.detect();
@@ -810,6 +883,92 @@ impl PreferencesDialog {
         }
     }
 
+    /// The certificates set for lyrembed's server, besides the system's.
+    fn show_certificate(&self) {
+        let imp = self.imp();
+        let pem = gio::Settings::new(APP_ID).string("lyrembed-server-certificate");
+        let count = jewelcase_tools::lyrembed_server::parse_certificates(&pem).len();
+        let text = if count == 0 {
+            gettext(
+                "The system’s. For a server with its own authority (such as Caddy’s), choose its root certificate, or add it to the system’s",
+            )
+        } else {
+            // Translators: {} is a number of certificates.
+            ngettext(
+                "{} certificate, besides the system’s",
+                "{} certificates, besides the system’s",
+                count as u32,
+            )
+            .replace("{}", &count.to_string())
+        };
+        imp.lyrembed_certificate_row.set_subtitle(&text);
+        imp.lyrembed_certificate_remove.set_visible(count > 0);
+    }
+
+    /// The server's root certificate from a file (`root.crt`): only its
+    /// certificates are kept.
+    async fn choose_certificate(&self) {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some(&gettext("Certificates")));
+        for pattern in ["*.crt", "*.pem", "*.cer"] {
+            filter.add_pattern(pattern);
+        }
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let file_dialog = gtk::FileDialog::builder()
+            .title(gettext("Choose the Server’s Certificate"))
+            .modal(true)
+            .filters(&filters)
+            .build();
+        let parent = self.root().and_downcast::<gtk::Window>();
+        let file = match file_dialog.open_future(parent.as_ref()).await {
+            Ok(file) => file,
+            Err(err) => {
+                if !err.matches(gtk::DialogError::Dismissed) {
+                    tracing::warn!("File chooser failed: {err}");
+                }
+                return;
+            }
+        };
+        let text = match file.load_contents_future().await {
+            Ok((bytes, _)) => String::from_utf8_lossy(&bytes).into_owned(),
+            Err(err) => {
+                tracing::warn!("Cannot read the certificate: {err}");
+                self.toast(&gettext("The file couldn't be read"));
+                return;
+            }
+        };
+        let blocks = jewelcase_tools::lyrembed_server::certificate_blocks(&text);
+        if jewelcase_tools::lyrembed_server::parse_certificates(&blocks).is_empty() {
+            self.toast(&gettext("No certificate in that file (PEM text is needed)"));
+            return;
+        }
+        let _ = gio::Settings::new(APP_ID).set_string("lyrembed-server-certificate", &blocks);
+    }
+
+    /// lyrembed on a server: whether it answers, and what with.
+    fn show_server(&self, detected: &crate::tools::Detected) {
+        let imp = self.imp();
+        let text = match &detected.server {
+            None => gettext("None set"),
+            Some(found) => match &found.info {
+                Ok(info) => {
+                    let version = info
+                        .version
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "?".to_owned());
+                    // Translators: {version} is lyrembed's, {folder} the server's music folder.
+                    gettext("lyrembed {version} · music folder {folder}")
+                        .replace("{version}", &version)
+                        .replace("{folder}", &info.music_folder.display().to_string())
+                }
+                // Translators: {} says why, e.g. "the server doesn't answer: …".
+                Err(why) => gettext("Not usable: {}").replace("{}", why),
+            },
+        };
+        imp.lyrembed_server_status.set_subtitle(&text);
+    }
+
     /// Found / version / path of each tool, or the steps to install and
     /// set it up (§10.0).
     fn show_tools(&self) {
@@ -821,12 +980,23 @@ impl PreferencesDialog {
         let image_based = jewelcase_tools::image_based_host();
 
         // lyrembed
+        self.show_server(&detected);
         let lyrembed = &detected.lyrembed;
         imp.lyrembed_status
             .set_subtitle(&companion_status(lyrembed, flatpak));
-        imp.romanize_status.set_visible(lyrembed.usable());
-        let romanize = if detected.can_romanize() {
+        let server = detected.server_info();
+        imp.romanize_status
+            .set_visible(lyrembed.usable() || server.is_some());
+        let romanize = if detected.can_romanize_here() {
             gettext("Lyrics without romanization get it for display, also from LRCLIB")
+        } else if detected.can_romanize() {
+            gettext(
+                "Lyrics without romanization get it for display from lyrembed on the server, also from LRCLIB",
+            )
+        } else if !lyrembed.usable() {
+            gettext(
+                "Not available: lyrembed on the server has none of its romanization packages. Lyrics show as tagged.",
+            )
         } else {
             // §5.1: without "romanize --stdio", lyrics show as tagged.
             gettext(
@@ -834,8 +1004,13 @@ impl PreferencesDialog {
             )
         };
         imp.romanize_status.set_subtitle(&romanize);
-        imp.layout_hint
-            .set_visible(lyrembed.usable() && !lyrembed.config.keeps_original());
+        // What the files get from lyrembed: here, else on the server.
+        let replaces = if lyrembed.usable() {
+            !lyrembed.config.keeps_original()
+        } else {
+            server.is_some_and(|info| !info.keeps_original())
+        };
+        imp.layout_hint.set_visible(replaces);
         self.show_setup(
             &imp.lyrembed_setup,
             &imp.lyrembed_steps,

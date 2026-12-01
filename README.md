@@ -75,6 +75,13 @@ The first time, link Soloist by choosing it in the Spotify app's device list.
 
 Preferences → Integrations shows whether they're found and the steps to install them and set up their D-Bus services. Through D-Bus, their pages and imports keep running when Jewelcase closes.
 
+### lyrembed on a server
+
+With your music on a NAS, lyrembed can run there in server mode (see lyrembed's README, *Server mode* and *The network API*) and work on the albums where the files are. In Preferences → Integrations → *lyrembed on a Server*, enter its address (such as `https://nas.local:8443`) and Jewelcase's key from the server's keys file, then press *Test*. Albums in the server's music folder then get their lyrics there: *Find Lyrics* runs on the server, and *Check & Edit in lyrembed* opens the server's page in your browser, which asks for the server's login. Jewelcase reads the album again when the search or the page is done. Other albums use the lyrembed on your computer, which also romanizes lyrics for display when it's there; without it, the server does.
+
+- **The music folder**: if the share is mounted at a different path on your computer than in the server's container, enter where its music folder is here.
+- **The certificate**: a server with a certificate authority of its own (such as Caddy's) must be trusted. Add its root certificate to the system's (`sudo trust anchor root.crt` on Fedora), or choose it under *Certificate*; the Flatpak needs the latter.
+
 ## Limits
 
 - An RPM for Fedora 45, and a Flatpak for image-based systems; English only so far.

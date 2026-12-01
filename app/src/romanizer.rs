@@ -2,7 +2,7 @@
 //! engine: its D-Bus service's `Romanize` when it's set up, else
 //! `lyrembed romanize --stdio`, one process started on first need and
 //! stopped after 5 minutes without requests (Python and its dictionaries
-//! take about a second to start). Results are kept in the
+//! take about a second to start), else lyrembed on a server. Results are kept in the
 //! database by the lyrics text, so each text is romanized once. Nothing is
 //! written to the files.
 
@@ -48,6 +48,16 @@ impl Drop for Helper {
 
 static HELPER: Mutex<Option<Helper>> = Mutex::new(None);
 
+/// Who romanizes.
+enum Via {
+    /// lyrembed's D-Bus service.
+    Dbus,
+    /// `lyrembed romanize --stdio`.
+    Program(PathBuf),
+    /// lyrembed on a server (only without one here).
+    Server(jewelcase_tools::lyrembed_server::Server),
+}
+
 /// Whether the installed lyrembed can do it (Preferences → Integrations
 /// says so too).
 pub fn available() -> bool {
@@ -65,11 +75,14 @@ pub async fn romanize(lyrics: &Lyrics) -> Option<Lyrics> {
         return None;
     }
     let tools = JewelcaseApplication::get().tools();
-    // Over D-Bus (`None`), or the program.
-    let program = if tools.detected().lyrembed.dbus {
-        None
+    let detected = tools.detected();
+    // The lyrembed here (no network wait), else the server.
+    let via = if detected.lyrembed.dbus {
+        Via::Dbus
+    } else if detected.can_romanize_here() {
+        Via::Program(tools.lyrembed_path()?)
     } else {
-        Some(tools.lyrembed_path()?)
+        Via::Server(tools.server()?)
     };
     let text = lyrics.to_text();
     let hint = lyrics.han_hint();
@@ -85,9 +98,12 @@ pub async fn romanize(lyrics: &Lyrics) -> Option<Lyrics> {
         return cached.map(|text| lyrics.with_romanization(&text));
     }
     let request = text.clone();
-    let answer = gio::spawn_blocking(move || match program {
-        Some(program) => ask(&program, &request, hint, ANSWER_TIMEOUT),
-        None => crate::tools::romanize_over_dbus(&request, hint),
+    let answer = gio::spawn_blocking(move || match via {
+        Via::Program(program) => ask(&program, &request, hint, ANSWER_TIMEOUT),
+        Via::Dbus => crate::tools::romanize_over_dbus(&request, hint),
+        Via::Server(server) => server
+            .romanize(&request, hint)
+            .map_err(|err| err.to_string()),
     })
     .await
     .unwrap_or_else(|_| Err("the romanization job failed".into()));
