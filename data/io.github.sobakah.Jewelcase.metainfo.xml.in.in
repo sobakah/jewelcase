@@ -48,6 +48,15 @@
   </branding>
 
   <releases>
+    <release version="0.15.0" date="2026-12-02" type="development">
+      <description>
+        <ul>
+          <li>lyrembed on a server for albums in its music folder</li>
+          <li>Syncing with a device is your choice</li>
+          <li>Shuffle spreads artists and albums out</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.14.0" date="2026-11-25" type="development">
       <description>
         <ul>
