@@ -58,41 +58,87 @@ pub struct Setup {
     pub target: PathBuf,
 }
 
-/// What the settings and the folders make of the pull. `is_network` and
-/// `is_mounted` are the checks on the real folders (replaced in tests).
+/// What the pull needs to know of real folders (a stand-in in tests).
+pub trait Folders {
+    /// On a network filesystem (nfs, cifs, an rclone or sshfs mount).
+    fn is_network(&self, folder: &Path) -> bool;
+    /// A mounted share has something in it; an unmounted mount point is
+    /// empty.
+    fn is_mounted(&self, folder: &Path) -> bool;
+    fn is_folder(&self, folder: &Path) -> bool;
+    /// Where a folder is on the host: in the Flatpak, a folder from the
+    /// folder chooser is under the document portal's `/run/flatpak/doc`.
+    fn host(&self, folder: &Path) -> PathBuf;
+}
+
+/// The folders of this computer.
+pub struct RealFolders;
+
+impl Folders for RealFolders {
+    fn is_network(&self, folder: &Path) -> bool {
+        jewelcase_nas::is_network_folder(folder)
+    }
+
+    fn is_mounted(&self, folder: &Path) -> bool {
+        std::fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_some())
+    }
+
+    fn is_folder(&self, folder: &Path) -> bool {
+        folder.is_dir()
+    }
+
+    fn host(&self, folder: &Path) -> PathBuf {
+        crate::tools::host_path(folder)
+    }
+}
+
+/// What the settings and the folders make of the pull. `mounted` is the
+/// NAS's share or its music folder, mounted here: a folder in it named as
+/// the music folder on the NAS (`music_folder`) is the music.
 pub fn plan_setup(
     folders: &[PathBuf],
     address: &str,
     user: &str,
     music_folder: &str,
     mounted: &str,
-    is_network: impl Fn(&Path) -> bool,
-    is_mounted: impl Fn(&Path) -> bool,
+    real: &impl Folders,
 ) -> Result<Setup, NotOffered> {
     let mounted = Some(PathBuf::from(mounted.trim())).filter(|m| !m.as_os_str().is_empty());
     let address = address.trim();
     let user = user.trim();
+    let music_folder = music_folder.trim().trim_matches('/');
     let webdav = (!address.is_empty() && !user.is_empty()).then(|| Source::WebDav {
         address: address.to_owned(),
         user: user.to_owned(),
-        folder: music_folder.trim().trim_matches('/').to_owned(),
+        folder: music_folder.to_owned(),
     });
     if webdav.is_none() && mounted.is_none() {
         return Err(NotOffered::NoNas);
     }
     // A folder inside the mount is the NAS's; one holding the mount would
-    // get a second copy of the NAS's files beside them.
+    // get a second copy of the NAS's files beside them. Compared where they
+    // are on the host: the portal gives each chosen folder its own path.
+    let mounted_host = mounted.as_deref().map(|m| real.host(m));
     let target = folders.iter().find(|folder| {
-        !is_network(folder)
-            && mounted.as_ref().is_none_or(|m| {
-                !jewelcase_nas::is_inside(folder, m) && !jewelcase_nas::is_inside(m, folder)
+        let host = real.host(folder);
+        !real.is_network(folder)
+            && !real.is_network(&host)
+            && mounted_host.as_ref().is_none_or(|m| {
+                !jewelcase_nas::is_inside(&host, m) && !jewelcase_nas::is_inside(m, &host)
             })
     });
     let Some(target) = target else {
         return Err(NotOffered::OnTheNas);
     };
     let source = match (mounted, webdav) {
-        (Some(mounted), _) if is_mounted(&mounted) => Source::Mounted(mounted),
+        (Some(mounted), _) if real.is_mounted(&mounted) => {
+            let music = mounted.join(music_folder);
+            Source::Mounted(if !music_folder.is_empty() && real.is_folder(&music) {
+                music
+            } else {
+                mounted
+            })
+        }
         (_, Some(webdav)) => webdav,
         (Some(mounted), None) => return Err(NotOffered::NotMounted(mounted)),
         (None, None) => unreachable!("checked above"),
@@ -101,11 +147,6 @@ pub fn plan_setup(
         source,
         target: target.clone(),
     })
-}
-
-/// A mounted share has something in it; an unmounted mount point is empty.
-fn has_files(folder: &Path) -> bool {
-    std::fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_some())
 }
 
 #[derive(Debug, Clone, Default)]
@@ -223,8 +264,7 @@ impl NasPull {
             &settings.string("nas-user"),
             &settings.string("nas-music-folder"),
             &settings.string("nas-folder"),
-            jewelcase_nas::is_network_folder,
-            has_files,
+            &RealFolders,
         )
     }
 
@@ -460,8 +500,8 @@ pub fn not_offered_text(why: &NotOffered) -> String {
             gettext("Your music folders are on the NAS: there’s no folder here to pull into")
         }
         // Translators: {} is a folder.
-        NotOffered::NotMounted(folder) => gettext("The NAS’s music folder isn’t mounted at {}")
-            .replace("{}", &folder.display().to_string()),
+        NotOffered::NotMounted(folder) => gettext("The NAS isn’t mounted at {}")
+            .replace("{}", &crate::tools::host_path(folder).display().to_string()),
     }
 }
 
@@ -507,13 +547,16 @@ fn done_message(result: &PullResult) -> String {
 pub fn state_text(state: &State, setup: &Result<Setup, NotOffered>) -> String {
     let into = |setup: &Setup| {
         let from = match &setup.source {
-            Source::Mounted(folder) => folder.display().to_string(),
+            Source::Mounted(folder) => crate::tools::host_path(folder).display().to_string(),
             Source::WebDav { address, .. } => address.clone(),
         };
         // Translators: {from} is the NAS's address or mounted folder, {to} a music folder here.
         gettext("From {from} into {to}")
             .replace("{from}", &from)
-            .replace("{to}", &setup.target.display().to_string())
+            .replace(
+                "{to}",
+                &crate::tools::host_path(&setup.target).display().to_string(),
+            )
     };
     match (state, setup) {
         (State::Idle | State::Stopped, Err(why)) => return not_offered_text(why),
@@ -579,6 +622,40 @@ pub fn state_text(state: &State, setup: &Result<Setup, NotOffered>) -> String {
 mod tests {
     use super::*;
 
+    #[derive(Default)]
+    struct Fake {
+        network: Vec<PathBuf>,
+        mounted: bool,
+        folders: Vec<PathBuf>,
+        /// Portal paths and where they are on the host.
+        hosts: Vec<(PathBuf, PathBuf)>,
+    }
+
+    impl Folders for Fake {
+        fn is_network(&self, folder: &Path) -> bool {
+            self.network.iter().any(|n| folder.starts_with(n))
+        }
+
+        fn is_mounted(&self, _: &Path) -> bool {
+            self.mounted
+        }
+
+        fn is_folder(&self, folder: &Path) -> bool {
+            self.folders.iter().any(|f| f == folder)
+        }
+
+        fn host(&self, folder: &Path) -> PathBuf {
+            self.hosts
+                .iter()
+                .find_map(|(doc, host)| folder.strip_prefix(doc).ok().map(|rest| host.join(rest)))
+                .unwrap_or_else(|| folder.to_path_buf())
+        }
+    }
+
+    fn paths(list: &[&str]) -> Vec<PathBuf> {
+        list.iter().map(PathBuf::from).collect()
+    }
+
     fn setup(
         folders: &[&str],
         address: &str,
@@ -586,16 +663,27 @@ mod tests {
         network: &[&str],
         is_mounted: bool,
     ) -> Result<Setup, NotOffered> {
-        let folders: Vec<PathBuf> = folders.iter().map(PathBuf::from).collect();
-        let network: Vec<PathBuf> = network.iter().map(PathBuf::from).collect();
+        let fake = Fake {
+            network: paths(network),
+            mounted: is_mounted,
+            ..Fake::default()
+        };
+        setup_with(folders, address, mounted, &fake)
+    }
+
+    fn setup_with(
+        folders: &[&str],
+        address: &str,
+        mounted: &str,
+        fake: &Fake,
+    ) -> Result<Setup, NotOffered> {
         plan_setup(
-            &folders,
+            &paths(folders),
             address,
             if address.is_empty() { "" } else { "desktop" },
             "Music",
             mounted,
-            |f| network.iter().any(|n| f.starts_with(n)),
-            |_| is_mounted,
+            fake,
         )
     }
 
@@ -679,6 +767,74 @@ mod tests {
         assert_eq!(
             setup(&["/home/u/Music"], "", "/mnt/nas/Music", &[], false),
             Err(NotOffered::NotMounted(PathBuf::from("/mnt/nas/Music")))
+        );
+    }
+
+    /// The share mounted, the music in its folder named as on the NAS: only
+    /// that folder is pulled, not the whole share.
+    #[test]
+    fn the_music_folder_inside_a_mounted_share_is_the_source() {
+        let fake = Fake {
+            mounted: true,
+            folders: paths(&["/mnt/nas/share/Music"]),
+            ..Fake::default()
+        };
+        let found = setup_with(&["/home/u/Music"], "", "/mnt/nas/share", &fake).unwrap();
+        assert_eq!(
+            found.source,
+            Source::Mounted(PathBuf::from("/mnt/nas/share/Music"))
+        );
+        // The music folder itself chosen: it's the source.
+        let fake = Fake {
+            mounted: true,
+            ..Fake::default()
+        };
+        let found = setup_with(&["/home/u/Music"], "", "/mnt/nas/share/Music", &fake).unwrap();
+        assert_eq!(
+            found.source,
+            Source::Mounted(PathBuf::from("/mnt/nas/share/Music"))
+        );
+    }
+
+    /// In the Flatpak each folder from the chooser has its own portal path:
+    /// a library folder on the mounted share is still the NAS's.
+    #[test]
+    fn portal_paths_are_compared_where_they_are_on_the_host() {
+        let fake = Fake {
+            mounted: true,
+            hosts: vec![
+                (
+                    PathBuf::from("/run/flatpak/doc/aaa/share"),
+                    PathBuf::from("/mnt/nas/share"),
+                ),
+                (
+                    PathBuf::from("/run/flatpak/doc/bbb/Music"),
+                    PathBuf::from("/mnt/nas/share/Music"),
+                ),
+            ],
+            ..Fake::default()
+        };
+        assert_eq!(
+            setup_with(
+                &["/run/flatpak/doc/bbb/Music"],
+                "",
+                "/run/flatpak/doc/aaa/share",
+                &fake
+            ),
+            Err(NotOffered::OnTheNas)
+        );
+        let found = setup_with(
+            &["/run/flatpak/doc/bbb/Music", "/home/u/Music"],
+            "",
+            "/run/flatpak/doc/aaa/share",
+            &fake,
+        )
+        .unwrap();
+        assert_eq!(found.target, PathBuf::from("/home/u/Music"));
+        // The source stays the path the app can read.
+        assert_eq!(
+            found.source,
+            Source::Mounted(PathBuf::from("/run/flatpak/doc/aaa/share"))
         );
     }
 }

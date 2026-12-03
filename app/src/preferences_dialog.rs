@@ -122,7 +122,11 @@ mod imp {
         #[template_child]
         pub nas_music_folder_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub nas_folder_row: TemplateChild<adw::EntryRow>,
+        pub nas_folder_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub nas_folder_choose: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub nas_folder_remove: TemplateChild<gtk::Button>,
         #[template_child]
         pub cdport_status: TemplateChild<adw::ActionRow>,
         #[template_child]
@@ -594,6 +598,18 @@ mod imp {
                 obj,
                 move |_| obj.ask_remove_gone()
             ));
+            self.nas_folder_choose.connect_clicked(glib::clone!(
+                #[weak]
+                obj,
+                move |_| {
+                    glib::spawn_future_local(async move { obj.choose_nas_folder().await });
+                }
+            ));
+            self.nas_folder_remove.connect_clicked(glib::clone!(
+                #[weak]
+                settings,
+                move |_| settings.reset("nas-folder")
+            ));
             let changed = nas.connect_local(
                 "changed",
                 false,
@@ -639,7 +655,6 @@ mod imp {
                 (&*self.nas_address_row, "nas-address"),
                 (&*self.nas_user_row, "nas-user"),
                 (&*self.nas_music_folder_row, "nas-music-folder"),
-                (&*self.nas_folder_row, "nas-folder"),
             ] {
                 row.set_text(&settings.string(key));
                 row.set_show_apply_button(true);
@@ -990,10 +1005,48 @@ impl PreferencesDialog {
         }
     }
 
+    /// The NAS's share (or its music folder) mounted here. Chosen through
+    /// the folder chooser: in the Flatpak its portal is what lets the app
+    /// read a folder outside Music.
+    async fn choose_nas_folder(&self) {
+        let file_dialog = gtk::FileDialog::builder()
+            .title(gettext("Choose Where the NAS Is Mounted"))
+            .modal(true)
+            .build();
+        let parent = self.root().and_downcast::<gtk::Window>();
+        let file = match file_dialog.select_folder_future(parent.as_ref()).await {
+            Ok(file) => file,
+            Err(err) => {
+                if !err.matches(gtk::DialogError::Dismissed) {
+                    tracing::warn!("Folder chooser failed: {err}");
+                }
+                return;
+            }
+        };
+        let Some(path) = file.path() else {
+            self.toast(&gettext("Only folders mounted here can be chosen"));
+            return;
+        };
+        let _ = self
+            .settings()
+            .set_string("nas-folder", &path.to_string_lossy());
+    }
+
     /// The pull from the NAS: what it would do or does, and its buttons.
     fn show_nas(&self) {
         use crate::nas::State;
         let imp = self.imp();
+        // Not `self.settings()`: this runs before `constructed` sets them.
+        let mounted = gio::Settings::new(APP_ID).string("nas-folder");
+        let mounted = mounted.trim();
+        imp.nas_folder_row.set_subtitle(&if mounted.is_empty() {
+            gettext("Not mounted here. If the NAS’s share or its music folder is, choose it: a folder inside it named as the music folder on the NAS is the music")
+        } else {
+            crate::tools::host_path(Path::new(mounted))
+                .to_string_lossy()
+                .into_owned()
+        });
+        imp.nas_folder_remove.set_visible(!mounted.is_empty());
         let nas = crate::application::JewelcaseApplication::get().nas();
         let state = nas.state();
         let setup = nas.setup();

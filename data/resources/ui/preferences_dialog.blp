@@ -643,8 +643,29 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
         title: _("Music Folder on the NAS");
       }
 
-      Adw.EntryRow nas_folder_row {
-        title: _("Its Music Folder Here, When Mounted (empty: not mounted)");
+      // Chosen, not typed: in the Flatpak the folder chooser's portal is
+      // what lets the app see a share outside Music.
+      Adw.ActionRow nas_folder_row {
+        title: _("Mounted Here");
+        use-markup: false;
+
+        [suffix]
+        Gtk.Button nas_folder_remove {
+          icon-name: "user-trash-symbolic";
+          tooltip-text: _("Not Mounted Here");
+          valign: center;
+
+          styles [
+            "flat",
+          ]
+        }
+
+        [suffix]
+        Gtk.Button nas_folder_choose {
+          label: _("C_hoose…");
+          use-underline: true;
+          valign: center;
+        }
       }
     }
 

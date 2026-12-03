@@ -353,8 +353,8 @@
     </key>
     <key name="nas-folder" type="s">
       <default>""</default>
-      <summary>The NAS's music folder on this computer</summary>
-      <description>Where the NAS's music folder is mounted here. Music folders inside it are the NAS's own, not copies to pull into; while it's mounted, the pull copies from it instead of over WebDAV. Empty: not mounted.</description>
+      <summary>The NAS's share or music folder on this computer</summary>
+      <description>Where the NAS's share or its music folder is mounted here, chosen with the folder chooser. A folder in it named as nas-music-folder is the music. Music folders inside it are the NAS's own, not copies to pull into; while it's mounted, the pull copies from it instead of over WebDAV. Empty: not mounted.</description>
     </key>
     <key name="cdport-path" type="s">
       <default>""</default>

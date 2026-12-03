@@ -409,8 +409,13 @@ is out of reach. The code is the `nas` crate (no GTK), run on a thread by `app/s
   nfs, cifs/smb3, `fuse.rclone`, sshfs, gvfs, …) and neither inside nor around the NAS's
   mounted music folder (`nas-folder`); the first such folder is the target. And when the NAS
   is set up: WebDAV (`nas-address`, `nas-user`, `nas-music-folder`, the password in the
-  keyring as `nas-password`) or its music folder mounted here (`nas-folder`, also the source
-  while it has files; WebDAV otherwise). The desktop logs in with its own user in
+  keyring as `nas-password`) or its share or music folder mounted here (`nas-folder`, chosen
+  through the folder chooser: in the Flatpak its portal is the only way to a folder outside
+  Music; a folder in it named as `nas-music-folder` is the music). The mount is the source
+  while it has files, WebDAV otherwise. Library folders and the mount are compared by their
+  host paths (`tools::host_path`): each folder from the portal has a path of its own. In the
+  Flatpak a library folder from the portal can't be told to be on a network share (the
+  sandbox sees only `fuse.portal`); only the mount setting marks it as the NAS's. The desktop logs in with its own user in
   nas-services' `secrets/webdav_htpasswd`, not the phone's. The certificates are
   `lyrembed-server-certificate`'s (the same Caddy); plain http only in debug builds.
 - **WebDAV** (`nas/src/webdav.rs`, ureq): one `PROPFIND` with `Depth: infinity`; a server that

@@ -10,7 +10,7 @@ All notable changes to Jewelcase are documented here. The format follows
 
 - **Your library from your NAS**: Jewelcase copies your music from a NAS into a music folder on
   your computer, and later only what's new or changed there (Preferences → Integrations →
-  *NAS*: a WebDAV server, or the NAS's music folder mounted here). *Check* shows what a pull
+  *NAS*: a WebDAV server, or the NAS's share mounted here). *Check* shows what a pull
   would do; the pull shows its progress in a banner, can be stopped, and goes on where it
   stopped. Files you copied yourself are counted, not copied again, and copies of files gone
   from the NAS go to the trash when you agree.

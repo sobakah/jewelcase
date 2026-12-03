@@ -89,17 +89,13 @@ Playing from a NAS's share works as it is: add the mounted music folder in Prefe
 
 1. Tell Jewelcase where the NAS's music is, one way or both:
    - **WebDAV**: the server's address (such as `https://nas.local:8447`), the user and password it has for this computer (the password goes into your keyring), and its music folder (`Music` unless yours differs). A server with an authority of its own needs its root certificate under *Server Certificate*.
-   - **Mounted**: where the NAS's music folder is mounted here (SMB or NFS). While it's mounted, Jewelcase copies from it; when it isn't, over WebDAV.
+   - **Mounted Here**: choose the NAS's share or its music folder where it's mounted on your computer (SMB or NFS). In a share, the folder named as the music folder on the NAS (`Music`) is the music. While it's mounted, Jewelcase copies from it; when it isn't, over WebDAV.
 2. Press *Check*: it lists what's new or changed on the NAS. *Pull* then copies it; a banner shows the progress, and *Stop* stops it. The next pull goes on where it stopped.
 
 - The pull mirrors the NAS's music folder: new files, and files changed there (new lyrics, for example), come whole, each under a hidden name beside its place until it's complete. Before it starts, it checks there's room (and keeps 1 GB free); without room, nothing is copied.
 - Files you copied yourself stay. One that's already at the same place, with the same size and not older than the NAS's, counts as pulled and isn't copied again.
 - When files are deleted on the NAS, *Gone From the NAS* offers to move the copies the pull made to the trash. Only those, and only when you agree.
-- In the Flatpak, a mounted NAS folder outside your Music folder needs access first:
-
-  ```sh
-  flatpak override --user --filesystem=/mnt/nas:ro io.github.sobakah.Jewelcase
-  ```
+- In the Flatpak, the folder chooser gives Jewelcase access to the mounted folder you choose; nothing else is needed.
 
 ## Limits
 
