@@ -105,6 +105,8 @@ mod imp {
         #[template_child]
         pub scan_banner: TemplateChild<adw::Banner>,
         #[template_child]
+        pub nas_banner: TemplateChild<adw::Banner>,
+        #[template_child]
         pub tool_revealer: TemplateChild<gtk::Revealer>,
         #[template_child]
         pub spotify_loading: TemplateChild<gtk::Revealer>,
@@ -374,6 +376,7 @@ mod imp {
             obj.setup_analysis_prompt();
             obj.setup_messages();
             obj.setup_tools();
+            obj.setup_nas_banner();
 
             self.search_bar.set_key_capture_widget(Some(&*obj));
             obj.setup_search();
@@ -1808,6 +1811,32 @@ impl JewelcaseWindow {
         }
     }
 
+    /// While the library is pulled from the NAS: its progress, and Stop.
+    fn setup_nas_banner(&self) {
+        let nas = JewelcaseApplication::get().nas();
+        let update = glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |nas: &crate::nas::NasPull| {
+                let banner = &window.imp().nas_banner;
+                match nas.banner_text() {
+                    Some(text) => {
+                        banner.set_title(&text);
+                        banner.set_revealed(true);
+                    }
+                    None => banner.set_revealed(false),
+                }
+            }
+        );
+        update(&nas);
+        nas.connect_local("changed", false, move |values| {
+            if let Ok(nas) = values[0].get::<crate::nas::NasPull>() {
+                update(&nas);
+            }
+            None
+        });
+    }
+
     fn setup_messages(&self) {
         let app = JewelcaseApplication::get();
         for source in [
@@ -1815,6 +1844,7 @@ impl JewelcaseWindow {
             app.player().upcast(),
             app.tools().upcast(),
             app.spotify().upcast(),
+            app.nas().upcast(),
         ] {
             source.connect_local(
                 "message",

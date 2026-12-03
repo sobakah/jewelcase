@@ -26,7 +26,8 @@ Jewelcase is built around your local library: covers to browse, albums and artis
 - **Listening statistics**: your top artists, albums, songs and genres of the last week, month, year or all time. They stay on your computer (and your phone, with the sync below); Preferences → Playback turns them off or deletes them.
 - **Sync with Jewelcase Mobile**: choose a folder in Preferences → Library → Jewelcase Mobile that the phone reaches too (a cloud folder kept in step, or one you copy over USB). Your choices of which file plays a Spotify song, MusicBrainz's ISRCs, LRCLIB's lyrics, the listening statistics and your playlists become the same on both. Nothing goes anywhere else. When you connect the phone over USB (set to *File Transfer*) and its Music, Download or Documents folder holds Jewelcase Mobile's sync file, Jewelcase offers to sync with it, or syncs without asking with *Sync With a Connected Phone*. The other devices in the folder are listed there, each with a switch: a device is synced with once you turn it on, and a new one starts off (turn a device off on every device to keep it apart, as they pass on what they read).
 - **Your own icon**: Preferences → Library → *App Icon* puts another disc in the icon's jewel case. It's saved in `~/.local/share/icons`, which the dash and the app grid read first.
-- **Your files stay yours**: Jewelcase never writes to your music files. Separate programs do, and Jewelcase picks up their changes (see below).
+- **Your library from your NAS**: with your music on a NAS, Jewelcase can copy it into a music folder on your computer, and later only what's new or changed there (see below).
+- **Your music stays as it is**: Jewelcase never changes a music file. Separate programs do, and Jewelcase picks up their changes (see below). The pull from a NAS only copies whole files from it, and moves only its own copies of files gone from the NAS to the trash, when you agree.
 
 ## Install
 
@@ -50,7 +51,7 @@ flatpak install --user ./jewelcase-*.flatpak
 ```
 
 - **Updates**: Jewelcase tells you when a new version is out; download its `.flatpak` file from the release page and install it the same way.
-- **Your library** is read from your music folder; the Flatpak keeps its own database, settings and Spotify login in `~/.var/app/io.github.sobakah.Jewelcase/`.
+- **Your library** is read from your music folder, which the pull from a NAS writes into; the Flatpak keeps its own database, settings and Spotify login in `~/.var/app/io.github.sobakah.Jewelcase/`.
 - **lyrembed and cdport** work through their D-Bus services. Preferences → Integrations has the steps for these systems: lyrembed on the computer itself, cdport in a toolbox, where it can build cyanrip.
 - **Ear Tag** can't be started from the Flatpak; cdport's own tag editor can.
 
@@ -80,7 +81,25 @@ Preferences → Integrations shows whether they're found and the steps to instal
 With your music on a NAS, lyrembed can run there in server mode (see lyrembed's README, *Server mode* and *The network API*) and work on the albums where the files are. In Preferences → Integrations → *lyrembed on a Server*, enter its address (such as `https://nas.local:8443`) and Jewelcase's key from the server's keys file, then press *Test*. Albums in the server's music folder then get their lyrics there: *Find Lyrics* runs on the server, and *Check & Edit in lyrembed* opens the server's page in your browser, which asks for the server's login. Jewelcase reads the album again when the search or the page is done. Other albums use the lyrembed on your computer, which also romanizes lyrics for display when it's there; without it, the server does.
 
 - **The music folder**: if the share is mounted at a different path on your computer than in the server's container, enter where its music folder is here.
-- **The certificate**: a server with a certificate authority of its own (such as Caddy's) must be trusted. Add its root certificate to the system's (`sudo trust anchor root.crt` on Fedora), or choose it under *Certificate*; the Flatpak needs the latter.
+- **The certificate**: a server with a certificate authority of its own (such as Caddy's) must be trusted. Add its root certificate to the system's (`sudo trust anchor root.crt` on Fedora), or choose it under *Server Certificate*; the Flatpak needs the latter.
+
+## Your library from a NAS
+
+Playing from a NAS's share works as it is: add the mounted music folder in Preferences → Library. To have your music on the computer as well, where the NAS is out of reach, Jewelcase copies it from the NAS into a music folder here (Preferences → Integrations → *NAS*). It's offered when one of your music folders is on the computer itself, not on a network share or inside the NAS's mounted folder; the first such folder gets the copy.
+
+1. Tell Jewelcase where the NAS's music is, one way or both:
+   - **WebDAV**: the server's address (such as `https://nas.local:8447`), the user and password it has for this computer (the password goes into your keyring), and its music folder (`Music` unless yours differs). A server with an authority of its own needs its root certificate under *Server Certificate*.
+   - **Mounted**: where the NAS's music folder is mounted here (SMB or NFS). While it's mounted, Jewelcase copies from it; when it isn't, over WebDAV.
+2. Press *Check*: it lists what's new or changed on the NAS. *Pull* then copies it; a banner shows the progress, and *Stop* stops it. The next pull goes on where it stopped.
+
+- The pull mirrors the NAS's music folder: new files, and files changed there (new lyrics, for example), come whole, each under a hidden name beside its place until it's complete. Before it starts, it checks there's room (and keeps 1 GB free); without room, nothing is copied.
+- Files you copied yourself stay. One that's already at the same place, with the same size and not older than the NAS's, counts as pulled and isn't copied again.
+- When files are deleted on the NAS, *Gone From the NAS* offers to move the copies the pull made to the trash. Only those, and only when you agree.
+- In the Flatpak, a mounted NAS folder outside your Music folder needs access first:
+
+  ```sh
+  flatpak override --user --filesystem=/mnt/nas:ro io.github.sobakah.Jewelcase
+  ```
 
 ## Limits
 

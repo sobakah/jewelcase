@@ -139,6 +139,14 @@ template $JewelcaseWindow: Adw.ApplicationWindow {
           revealed: false;
         }
 
+        // The pull of the library from the NAS (nas.rs).
+        [top]
+        Adw.Banner nas_banner {
+          button-label: _("_Stop");
+          action-name: "app.nas-pull-stop";
+          revealed: false;
+        }
+
         // While a companion tool's page is open (CONCEPT.md §10.0).
 
         [top]

@@ -455,6 +455,21 @@ pub async fn delete_lyrembed_server_key() -> Result<(), String> {
     delete_kind(LYREMBED_SERVER_KEY).await
 }
 
+/// Jewelcase's password for the NAS's WebDAV (`nas.rs`), beside the others.
+const NAS_PASSWORD: &str = "nas-password";
+
+pub async fn load_nas_password() -> Result<Option<String>, String> {
+    load_text(NAS_PASSWORD).await
+}
+
+pub async fn save_nas_password(password: String) -> Result<(), String> {
+    save_text(NAS_PASSWORD, "Jewelcase: NAS password", password).await
+}
+
+pub async fn delete_nas_password() -> Result<(), String> {
+    delete_kind(NAS_PASSWORD).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

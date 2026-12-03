@@ -116,6 +116,8 @@ metadata/   MusicBrainz, Wikidata, Commons and Deezer lookups
 spotify/    Spotify login (OAuth PKCE) and Web API
 soloist/    Spotify Soloist over its local WebSocket API, and soloistd
 stream/     optional librespot streaming (feature `spotify-stream`)
+nas/        the pull of the library from a NAS (WebDAV or a mounted share): plan, copy, record;
+            no GTK (app/src/nas.rs runs it; CONCEPT.md §6.5)
 tools/      lyrembed, cdport and tag editors: commands, configs, D-Bus names; lyrembed's network
             API client (lyrembed_server.rs, for a lyrembed on a NAS)
 data/       desktop file, metainfo, settings schema, icons, UI (data/resources: Blueprint, CSS)
@@ -186,8 +188,11 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 - **The owner's data is read-only**: the library database in
   `~/.local/share/io.github.sobakah.Jewelcase/`, the settings, soloistd's config, the Spotify
   account. Never write to them in tests; open the database with `sqlite3 -readonly`.
-- **Jewelcase never writes music files**; the companion tools do. Don't rewrite music files
-  without asking.
+- **Jewelcase never changes music files**; the companion tools do. Don't rewrite music files
+  without asking. The one writer in the music folder is the pull from a NAS (the owner,
+  2026-12-03, as on Jewelcase Mobile): it **only copies whole files from the NAS and moves only
+  its own copies to the trash** (those in its record, and only after the user agreed); never
+  another file of the music folder (CONCEPT.md §6.5).
 - **Don't read or print secrets**: Spotify tokens, the gh token, the Soloist API key (soloistd's
   `config.json` holds it: read only the keys you need, e.g. `device_name`, `websocket`).
 - **Tests that open windows or play audio run in `build-aux/headless.sh`** (see Testing). If
@@ -296,6 +301,15 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
   `data/io.github.sobakah.Jewelcase.Devel/logins.json` (`{"lyrembed-server-key": "…"}`: the file
   store is read even with `JEWELCASE_NO_KEYRING`). For HTTPS, Caddy's binary (from the
   `caddy:2` image) in the same namespace with `tls internal` and `skip_install_trust`.
+- **The pull from a NAS, end to end**: `rclone serve webdav <scratch> --addr 127.0.0.1:8447
+  --user … --pass … --dir-cache-time 1s --config /dev/null` and headless.sh together inside
+  `unshare -rn` (`set -m`), with `JEWELCASE_HEADLESS_STATE=<scratch>/state`, the password in its
+  `logins.json` (`{"nas-password": "…"}`), and `_SETTINGS="library-folders=['<scratch>/music']
+  nas-address='http://127.0.0.1:8447' nas-user='…'"` (http only in debug builds);
+  `_TIMED_ACTIONS="3:app.nas-pull"` (or `app.nas-check`, `app.nas-pull-stop`; `--bwlimit 4M`
+  on rclone to stop one midway). The puller logs a resume at debug level. GIO won't trash on
+  `/tmp` ("system internal mounts"): for *Move to Trash* put the music folder and state under
+  `_build/`, where the trash is the state's own `data/Trash`.
 - Things headless can't show: alternating frames from real input. For "doubled"/flicker reports,
   ask for a photo of the screen; never put a drag gesture on a widget that moves with the drag.
 
@@ -409,6 +423,14 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
   it then ends it (GTK criticals, a double borrow).
 
 ## Open items
+
+- Unreleased (2026-12-03, the owner asked): the pull from the NAS (CONCEPT.md §6.5) and the disc
+  sheen in the full player. Tested against a stand-in and rclone over loopback, not the real
+  NAS or the Flatpak. The desktop needs its own user in nas-services' `secrets/webdav_htpasswd`
+  (the owner adds it; nas-services' `docs/jewelcase.md` doesn't mention the pull yet: that's
+  its repository's). The family block's table still says Jewelcase and Jewelcase Mobile "never
+  write music files": it's the same in all seven repositories, so it changes there all at
+  once, when the owner says so.
 
 - Unreleased (2026-11-26, the owner asked, with Jewelcase Mobile 707a75e): syncing with a device
   is opt-in (`sync-on-devices`; once, `sync-opt-in` keeps the devices known and not turned off).

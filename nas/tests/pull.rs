@@ -1,0 +1,672 @@
+//! The pull end to end against a WebDAV stand-in on 127.0.0.1 (never a real
+//! NAS): it serves a temporary folder as `/Music` with a Basic login, answers
+//! `PROPFIND` (or refuses `Depth: infinity`), and `GET` with `Range` and
+//! `If-Range` (compared in its own fixed date form, as Go's servers do).
+
+use std::collections::HashMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use jewelcase_nas::{
+    DavError, DavLibrary, FolderTarget, MountedLibrary, PullError, PulledFiles, Puller, WebDav,
+};
+
+const USER: &str = "desktop";
+const PASSWORD: &str = "s3cret & more";
+
+#[derive(Default)]
+struct Behaviour {
+    /// Answer `Depth: infinity` with this status instead.
+    refuse_infinity: Option<u16>,
+    /// Answer `Depth: infinity` with one level only.
+    one_level: bool,
+    /// Break the next GET off after this many body bytes.
+    break_after: AtomicU64,
+}
+
+/// (method, path, depth, range, if-range).
+type Seen = Arc<Mutex<Vec<(String, String, String, String, String)>>>;
+
+struct StandIn {
+    address: String,
+    seen: Seen,
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
+
+fn stand_in(behaviour: Behaviour, tls: bool) -> StandIn {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    fs::create_dir_all(root.join("Music")).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let address = if tls {
+        format!("https://localhost:{port}")
+    } else {
+        format!("http://127.0.0.1:{port}")
+    };
+    let seen: Seen = Arc::default();
+    let record = seen.clone();
+    let served = root.clone();
+    let behaviour = Arc::new(behaviour);
+    let config = tls.then(server_config);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { return };
+            let (served, record, behaviour, config) = (
+                served.clone(),
+                record.clone(),
+                behaviour.clone(),
+                config.clone(),
+            );
+            std::thread::spawn(move || match config {
+                Some(config) => {
+                    let connection = rustls::ServerConnection::new(config).unwrap();
+                    serve(
+                        rustls::StreamOwned::new(connection, stream),
+                        &served,
+                        &record,
+                        &behaviour,
+                    );
+                }
+                None => serve(stream, &served, &record, &behaviour),
+            });
+        }
+    });
+    StandIn {
+        address,
+        seen,
+        root,
+        _dir: dir,
+    }
+}
+
+fn server_config() -> Arc<rustls::ServerConfig> {
+    use rustls::pki_types::pem::PemObject;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+    let chain =
+        CertificateDer::pem_slice_iter(include_bytes!("../../tools/testdata/localhost.crt"))
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+    let key = PrivateKeyDer::from_pem_slice(include_bytes!("../../tools/testdata/localhost.key"))
+        .unwrap();
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    Arc::new(
+        rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(chain, key)
+            .unwrap(),
+    )
+}
+
+fn encode(path: &str) -> String {
+    path.split('/')
+        .map(|s| {
+            s.bytes()
+                .map(|b| {
+                    if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                        (b as char).to_string()
+                    } else {
+                        format!("%{b:02X}")
+                    }
+                })
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn decode(path: &str) -> String {
+    let bytes = path.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            out.push(u8::from_str_radix(&path[i + 1..i + 3], 16).unwrap());
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap()
+}
+
+/// The stand-in's own date form: Go's `http.TimeFormat`, two-digit days.
+fn date(modified: SystemTime) -> String {
+    jewelcase_nas::webdav::http_date(modified.duration_since(UNIX_EPOCH).unwrap().as_millis() as i64)
+}
+
+fn serve(stream: impl Read + Write, root: &Path, seen: &Seen, behaviour: &Behaviour) {
+    let mut reader = BufReader::new(stream);
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).is_err() || request_line.is_empty() {
+        return;
+    }
+    let mut headers = HashMap::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).is_err() {
+            return;
+        }
+        let line = line.trim_end();
+        if line.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(": ") {
+            headers.insert(name.to_ascii_lowercase(), value.to_owned());
+        }
+    }
+    let length: usize = headers
+        .get("content-length")
+        .map_or(0, |l| l.parse().unwrap());
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).unwrap();
+    let mut parts = request_line.split(' ');
+    let method = parts.next().unwrap_or_default().to_owned();
+    let path = decode(parts.next().unwrap_or_default());
+    let header = |name: &str| headers.get(name).cloned().unwrap_or_default();
+    seen.lock().unwrap().push((
+        method.clone(),
+        path.clone(),
+        header("depth"),
+        header("range"),
+        header("if-range"),
+    ));
+    let stream = reader.get_mut();
+    let respond = |stream: &mut dyn Write, status: &str, extra: &str, body: &[u8]| {
+        let _ = write!(
+            stream,
+            "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = stream.write_all(body);
+        let _ = stream.flush();
+    };
+    use base64_check::expected;
+    if header("authorization") != expected() {
+        respond(
+            stream,
+            "401 Unauthorized",
+            "WWW-Authenticate: Basic realm=\"x\"\r\n",
+            b"",
+        );
+        return;
+    }
+    let file = root.join(path.trim_start_matches('/'));
+    match method.as_str() {
+        "PROPFIND" => {
+            let depth = header("depth");
+            if depth == "infinity"
+                && let Some(status) = behaviour.refuse_infinity
+            {
+                respond(stream, &format!("{status} No"), "", b"");
+                return;
+            }
+            if !file.is_dir() {
+                respond(stream, "404 Not Found", "", b"");
+                return;
+            }
+            let recursive = depth == "infinity" && !behaviour.one_level;
+            let mut xml = String::from(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><d:multistatus xmlns:d=\"DAV:\">",
+            );
+            let mut entries = vec![file.clone()];
+            let mut i = 0;
+            while i < entries.len() {
+                let entry = entries[i].clone();
+                let meta = fs::metadata(&entry).unwrap();
+                let relative = entry
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .to_owned();
+                let href = format!(
+                    "/{}{}",
+                    encode(&relative),
+                    if meta.is_dir() { "/" } else { "" }
+                );
+                if meta.is_dir() {
+                    xml += &format!(
+                        "<d:response><d:href>{}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>",
+                        href.replace('&', "&amp;")
+                    );
+                    if i == 0 || recursive {
+                        let mut children: Vec<_> = fs::read_dir(&entry)
+                            .unwrap()
+                            .map(|e| e.unwrap().path())
+                            .collect();
+                        children.sort();
+                        entries.extend(children);
+                    }
+                } else {
+                    xml += &format!(
+                        "<d:response><d:href>{}</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>{}</d:getcontentlength><d:getlastmodified>{}</d:getlastmodified></d:prop></d:propstat></d:response>",
+                        href.replace('&', "&amp;"),
+                        meta.len(),
+                        date(meta.modified().unwrap())
+                    );
+                }
+                i += 1;
+            }
+            xml += "</d:multistatus>";
+            respond(
+                stream,
+                "207 Multi-Status",
+                "Content-Type: application/xml\r\n",
+                xml.as_bytes(),
+            );
+        }
+        "GET" => {
+            let Ok(data) = fs::read(&file) else {
+                respond(stream, "404 Not Found", "", b"");
+                return;
+            };
+            let modified = date(fs::metadata(&file).unwrap().modified().unwrap());
+            let range = header("range");
+            let if_range = header("if-range");
+            let from: Option<usize> = range
+                .strip_prefix("bytes=")
+                .and_then(|r| r.strip_suffix('-'))
+                .and_then(|n| n.parse().ok())
+                .filter(|_| if_range.is_empty() || if_range == modified);
+            let (status, extra, body) = match from {
+                Some(from) => (
+                    "206 Partial Content",
+                    format!(
+                        "Content-Range: bytes {from}-{}/{}\r\n",
+                        data.len() - 1,
+                        data.len()
+                    ),
+                    &data[from..],
+                ),
+                None => ("200 OK", String::new(), &data[..]),
+            };
+            let cut = behaviour.break_after.swap(0, Ordering::SeqCst) as usize;
+            if cut > 0 && cut < body.len() {
+                // Promise the whole body, send part of it, hang up.
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(&body[..cut]);
+                let _ = stream.flush();
+                return;
+            }
+            respond(stream, status, &extra, body);
+        }
+        _ => respond(stream, "405 Method Not Allowed", "", b""),
+    }
+}
+
+mod base64_check {
+    pub fn expected() -> String {
+        use base64::Engine;
+        format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode(format!(
+                "{}:{}",
+                super::USER,
+                super::PASSWORD
+            ))
+        )
+    }
+}
+
+/// A file on the NAS with its date set (whole seconds, as WebDAV says).
+fn put(root: &Path, path: &str, data: &[u8], modified_secs: u64) {
+    let file = root.join("Music").join(path);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, data).unwrap();
+    let handle = fs::File::options().write(true).open(&file).unwrap();
+    handle
+        .set_modified(UNIX_EPOCH + Duration::from_secs(modified_secs))
+        .unwrap();
+}
+
+/// 2026-12-03 10:00:00 UTC: a one-digit day.
+const DEC_3: u64 = 1_796_292_000;
+
+fn data(n: usize, seed: u8) -> Vec<u8> {
+    (0..n)
+        .map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed))
+        .collect()
+}
+
+struct Here {
+    dir: tempfile::TempDir,
+    record: PathBuf,
+}
+
+impl Here {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("music")).unwrap();
+        let record = dir.path().join("data/nas-pulled.json");
+        Self { dir, record }
+    }
+
+    fn music(&self) -> PathBuf {
+        self.dir.path().join("music")
+    }
+
+    fn puller(&self, nas: &StandIn, certificates: &str) -> Puller {
+        let dav = WebDav::new(&nas.address, USER, PASSWORD, certificates).unwrap();
+        let mut puller = Puller::new(
+            Box::new(DavLibrary::new(dav, "Music")),
+            Box::new(FolderTarget::new(self.music())),
+            PulledFiles::new(self.record.clone(), &self.music()),
+            Arc::new(AtomicBool::new(false)),
+        );
+        // Temporary folders share the disk with everything else.
+        puller.reserve = 0;
+        puller
+    }
+}
+
+fn pull(puller: &Puller) -> jewelcase_nas::PullResult {
+    let plan = puller.plan().unwrap();
+    puller.run(&plan, &mut |_| {}).unwrap()
+}
+
+#[test]
+fn the_whole_library_is_pulled_once() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "AC & DC/01 100% Ü.flac", &data(70_000, 1), DEC_3);
+    put(&nas.root, "B/cover.jpg", &data(500, 2), DEC_3);
+    put(&nas.root, ".hidden/x.flac", b"no", DEC_3);
+    let here = Here::new();
+    let puller = here.puller(&nas, "");
+    let plan = puller.plan().unwrap();
+    assert_eq!(plan.download.len(), 2);
+    assert_eq!(plan.bytes(), 70_500);
+    let result = puller.run(&plan, &mut |_| {}).unwrap();
+    assert_eq!(result.downloaded, 2);
+    assert!(result.failed.is_empty());
+    assert_eq!(
+        fs::read(here.music().join("AC & DC/01 100% Ü.flac")).unwrap(),
+        data(70_000, 1)
+    );
+    assert_eq!(
+        fs::read(here.music().join("B/cover.jpg")).unwrap(),
+        data(500, 2)
+    );
+    assert!(!here.music().join(".hidden").exists());
+    // One listing of the whole tree.
+    let propfinds: Vec<_> = nas
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.0 == "PROPFIND")
+        .map(|s| s.2.clone())
+        .collect();
+    assert_eq!(propfinds, ["infinity"]);
+    // Nothing more to do; a tag change (size and date) comes again.
+    assert!(puller.plan().unwrap().nothing_to_do());
+    put(&nas.root, "B/cover.jpg", &data(600, 3), DEC_3 + 60);
+    let plan = puller.plan().unwrap();
+    assert_eq!(plan.download.len(), 1);
+    assert_eq!(plan.up_to_date, 1);
+    puller.run(&plan, &mut |_| {}).unwrap();
+    assert_eq!(
+        fs::read(here.music().join("B/cover.jpg")).unwrap(),
+        data(600, 3)
+    );
+}
+
+#[test]
+fn a_server_refusing_depth_infinity_is_walked_a_level_at_a_time() {
+    for behaviour in [
+        Behaviour {
+            refuse_infinity: Some(403),
+            ..Default::default()
+        },
+        Behaviour {
+            one_level: true,
+            ..Default::default()
+        },
+    ] {
+        let nas = stand_in(behaviour, false);
+        put(&nas.root, "A/X/1.flac", b"one", DEC_3);
+        put(&nas.root, "B/2.flac", b"two", DEC_3);
+        let here = Here::new();
+        let result = pull(&here.puller(&nas, ""));
+        assert_eq!(result.downloaded, 2);
+        assert_eq!(fs::read(here.music().join("A/X/1.flac")).unwrap(), b"one");
+        let depths: Vec<_> = nas
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|s| s.0 == "PROPFIND")
+            .map(|s| s.2.clone())
+            .collect();
+        assert_eq!(depths[0], "infinity");
+        assert!(depths[1..].iter().all(|d| d == "1"), "{depths:?}");
+        assert_eq!(depths.len(), 5); // Music, A, B, A/X
+    }
+}
+
+#[test]
+fn a_wrong_password_is_refused() {
+    let nas = stand_in(Behaviour::default(), false);
+    let dav = WebDav::new(&nas.address, USER, "wrong", "").unwrap();
+    assert_eq!(dav.check("Music"), Err(DavError::Login));
+    let dav = WebDav::new(&nas.address, USER, PASSWORD, "").unwrap();
+    assert_eq!(dav.check("Music"), Ok(()));
+    assert!(matches!(dav.check("Nope"), Err(DavError::NotFound(_))));
+}
+
+#[test]
+fn a_broken_download_resumes_with_range_and_a_fixed_form_if_range() {
+    let behaviour = Behaviour::default();
+    behaviour.break_after.store(30_000, Ordering::SeqCst);
+    let nas = stand_in(behaviour, false);
+    put(&nas.root, "A/big.flac", &data(100_000, 7), DEC_3);
+    let here = Here::new();
+    let puller = here.puller(&nas, "");
+    let result = pull(&puller);
+    assert_eq!(result.failed.len(), 1);
+    assert!(!here.music().join("A/big.flac").exists());
+    let part = fs::metadata(here.music().join("A/.jcpull-big.flac"))
+        .unwrap()
+        .len();
+    assert_eq!(part, 30_000);
+    // The next pull asks for the rest only, with the date as the NAS wrote it.
+    let result = pull(&puller);
+    assert!(result.failed.is_empty(), "{:?}", result.failed);
+    assert_eq!(
+        fs::read(here.music().join("A/big.flac")).unwrap(),
+        data(100_000, 7)
+    );
+    assert!(!here.music().join("A/.jcpull-big.flac").exists());
+    let gets: Vec<_> = nas
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.0 == "GET")
+        .cloned()
+        .collect();
+    assert_eq!(gets.len(), 2);
+    assert_eq!(gets[1].3, "bytes=30000-");
+    assert_eq!(gets[1].4, "Thu, 03 Dec 2026 10:00:00 GMT");
+}
+
+#[test]
+fn a_part_of_an_older_version_starts_over() {
+    let behaviour = Behaviour::default();
+    behaviour.break_after.store(10_000, Ordering::SeqCst);
+    let nas = stand_in(behaviour, false);
+    put(&nas.root, "a.flac", &data(50_000, 1), DEC_3);
+    let here = Here::new();
+    let puller = here.puller(&nas, "");
+    pull(&puller);
+    assert_eq!(
+        fs::metadata(here.music().join(".jcpull-a.flac"))
+            .unwrap()
+            .len(),
+        10_000
+    );
+    // Changed on the NAS (lyrics added) before the pull went on.
+    put(&nas.root, "a.flac", &data(60_000, 9), DEC_3 + 3600);
+    let result = pull(&puller);
+    assert!(result.failed.is_empty());
+    assert_eq!(
+        fs::read(here.music().join("a.flac")).unwrap(),
+        data(60_000, 9)
+    );
+    let last_get = nas
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .rfind(|s| s.0 == "GET")
+        .cloned()
+        .unwrap();
+    assert_eq!(last_get.3, "", "no Range for a part of another version");
+}
+
+#[test]
+fn without_room_nothing_is_written() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "a.flac", &data(1000, 1), DEC_3);
+    let here = Here::new();
+    let mut puller = here.puller(&nas, "");
+    puller.reserve = u64::MAX / 2;
+    let plan = puller.plan().unwrap();
+    assert!(matches!(
+        puller.run(&plan, &mut |_| {}),
+        Err(PullError::NoRoom { .. })
+    ));
+    assert_eq!(fs::read_dir(here.music()).unwrap().count(), 0);
+    assert!(!nas.seen.lock().unwrap().iter().any(|s| s.0 == "GET"));
+}
+
+#[test]
+fn a_copy_made_by_hand_is_adopted_and_only_own_copies_are_removed() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "hand.flac", &data(800, 1), DEC_3);
+    put(&nas.root, "pulled.flac", &data(900, 2), DEC_3);
+    let here = Here::new();
+    fs::write(here.music().join("hand.flac"), data(800, 1)).unwrap();
+    fs::write(here.music().join("mine.flac"), b"not the NAS's").unwrap();
+    let puller = here.puller(&nas, "");
+    let plan = puller.plan().unwrap();
+    assert_eq!(plan.adopt.len(), 1);
+    assert_eq!(plan.download.len(), 1);
+    let result = puller.run(&plan, &mut |_| {}).unwrap();
+    assert_eq!((result.downloaded, result.adopted), (1, 1));
+    let gets: Vec<_> = nas
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.0 == "GET")
+        .map(|s| s.1.clone())
+        .collect();
+    assert_eq!(gets, ["/Music/pulled.flac"]);
+    // Both gone from the NAS: both were the pull's (one adopted); mine.flac never was.
+    fs::remove_file(nas.root.join("Music/hand.flac")).unwrap();
+    fs::remove_file(nas.root.join("Music/pulled.flac")).unwrap();
+    put(&nas.root, "other.flac", b"x", DEC_3);
+    let plan = puller.plan().unwrap();
+    assert_eq!(plan.gone, ["hand.flac", "pulled.flac"]);
+    let failed = puller
+        .remove_gone(&[plan.gone.clone(), vec!["mine.flac".to_owned()]].concat())
+        .unwrap();
+    assert!(failed.is_empty());
+    assert!(!here.music().join("pulled.flac").exists());
+    assert!(!here.music().join("hand.flac").exists());
+    assert!(here.music().join("mine.flac").exists());
+    assert!(puller.plan().unwrap().gone.is_empty());
+}
+
+#[test]
+fn https_with_the_servers_own_authority() {
+    let nas = stand_in(Behaviour::default(), true);
+    put(&nas.root, "a.flac", b"tls", DEC_3);
+    let dav = WebDav::new(&nas.address, USER, PASSWORD, "").unwrap();
+    assert!(
+        matches!(dav.check("Music"), Err(DavError::Certificate(_))),
+        "{:?}",
+        dav.check("Music")
+    );
+    let authority = include_str!("../../tools/testdata/test-authority.crt");
+    let here = Here::new();
+    let result = pull(&here.puller(&nas, authority));
+    assert_eq!(result.downloaded, 1);
+    assert_eq!(fs::read(here.music().join("a.flac")).unwrap(), b"tls");
+}
+
+#[test]
+fn the_mounted_share_is_copied_the_same_way() {
+    let nas = tempfile::tempdir().unwrap();
+    fs::create_dir_all(nas.path().join("Music/A")).unwrap();
+    fs::write(nas.path().join("Music/A/1.flac"), data(5000, 4)).unwrap();
+    let here = Here::new();
+    let puller = Puller::new(
+        Box::new(MountedLibrary::new(nas.path().join("Music"))),
+        Box::new(FolderTarget::new(here.music())),
+        PulledFiles::new(here.record.clone(), &here.music()),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let mut puller = puller;
+    puller.reserve = 0;
+    let result = pull(&puller);
+    assert_eq!(result.downloaded, 1);
+    assert_eq!(
+        fs::read(here.music().join("A/1.flac")).unwrap(),
+        data(5000, 4)
+    );
+    assert!(puller.plan().unwrap().nothing_to_do());
+}
+
+#[test]
+fn a_stopped_pull_keeps_its_part() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "a.flac", &data(300_000, 1), DEC_3);
+    let here = Here::new();
+    let stop = Arc::new(AtomicBool::new(false));
+    let dav = WebDav::new(&nas.address, USER, PASSWORD, "").unwrap();
+    let mut puller = Puller::new(
+        Box::new(DavLibrary::new(dav, "Music")),
+        Box::new(FolderTarget::new(here.music())),
+        PulledFiles::new(here.record.clone(), &here.music()),
+        stop.clone(),
+    );
+    puller.reserve = 0;
+    let plan = puller.plan().unwrap();
+    let result = puller.run(&plan, &mut |p| {
+        if p.done_bytes > 0 {
+            stop.store(true, Ordering::SeqCst);
+        }
+    });
+    assert_eq!(result, Err(PullError::Stopped));
+    assert!(!here.music().join("a.flac").exists());
+    assert!(here.music().join(".jcpull-a.flac").exists());
+}
+
+#[test]
+fn a_record_of_another_folder_counts_as_none() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "a.flac", b"aaa", DEC_3);
+    let here = Here::new();
+    pull(&here.puller(&nas, ""));
+    // The music folder changed: the old copies are never offered as gone.
+    let other = here.dir.path().join("other");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(other.join("b.flac"), b"b").unwrap();
+    let record = PulledFiles::new(here.record.clone(), &other);
+    assert!(record.load().files.is_empty());
+}

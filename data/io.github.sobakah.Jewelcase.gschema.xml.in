@@ -334,8 +334,27 @@
     </key>
     <key name="lyrembed-server-certificate" type="s">
       <default>""</default>
-      <summary>Certificates to trust for the server</summary>
-      <description>PEM text, besides the system's certificates (a home server's own authority, which a Flatpak doesn't see in the system's).</description>
+      <summary>Certificates to trust for the server and the NAS</summary>
+      <description>PEM text, besides the system's certificates (a home server's own authority, which a Flatpak doesn't see in the system's). For lyrembed on a server and the NAS's WebDAV.</description>
+    </key>
+    <key name="nas-address" type="s">
+      <default>""</default>
+      <summary>The NAS's WebDAV address</summary>
+      <description>Where the pull of the library gets its files (https://nas.local:8447). Empty: none. Its password is in the keyring.</description>
+    </key>
+    <key name="nas-user" type="s">
+      <default>""</default>
+      <summary>Jewelcase's user on the NAS's WebDAV</summary>
+    </key>
+    <key name="nas-music-folder" type="s">
+      <default>"Music"</default>
+      <summary>The music folder on the NAS's WebDAV</summary>
+      <description>Below the address.</description>
+    </key>
+    <key name="nas-folder" type="s">
+      <default>""</default>
+      <summary>The NAS's music folder on this computer</summary>
+      <description>Where the NAS's music folder is mounted here. Music folders inside it are the NAS's own, not copies to pull into; while it's mounted, the pull copies from it instead of over WebDAV. Empty: not mounted.</description>
     </key>
     <key name="cdport-path" type="s">
       <default>""</default>

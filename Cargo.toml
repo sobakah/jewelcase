@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "core", "lyrics", "metadata", "soloist", "spotify", "stream", "tools"]
+members = ["app", "core", "lyrics", "metadata", "nas", "soloist", "spotify", "stream", "tools"]
 
 [workspace.package]
 version = "0.15.0"
@@ -13,6 +13,7 @@ repository = "https://github.com/sobakah/jewelcase"
 jewelcase-core = { path = "core" }
 jewelcase-lyrics = { path = "lyrics" }
 jewelcase-metadata = { path = "metadata" }
+jewelcase-nas = { path = "nas" }
 jewelcase-soloist = { path = "soloist" }
 jewelcase-spotify = { path = "spotify" }
 jewelcase-stream = { path = "stream" }
@@ -32,11 +33,14 @@ gst-app = { package = "gstreamer-app", version = "0.25", features = ["v1_28"] }
 gst-audio = { package = "gstreamer-audio", version = "0.25", features = ["v1_28"] }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 futures-lite = "2"
+# HTTP dates for WebDAV (If-Range), already in the lock through ureq.
+httpdate = "1"
 libc = "0.2"
 lofty = "0.25"
 mpris-server = "0.10"
 quick-xml = "0.38"
 notify = "8"
+percent-encoding = "2"
 # Spotify tokens in the keyring (CONCEPT.md §9.3); async-io, not tokio.
 oo7 = { version = "0.7", default-features = false, features = ["async-std", "native_crypto"] }
 rand = "0.9"

@@ -20,6 +20,7 @@ mod imp {
         pub library: OnceCell<Library>,
         pub player: OnceCell<Player>,
         pub tools: OnceCell<Tools>,
+        pub nas: OnceCell<crate::nas::NasPull>,
         pub analyzer: OnceCell<crate::analyzer::Analyzer>,
         pub spotify: OnceCell<crate::spotify::Spotify>,
     }
@@ -106,6 +107,10 @@ mod imp {
                 }
             }
             crate::romanizer::stop();
+            // A pull stops; its part file is taken up by the next one.
+            if let Some(nas) = self.nas.get() {
+                nas.shutdown();
+            }
             // What changed this session goes to the phone's side.
             crate::sync::sync_now();
             self.parent_shutdown();
@@ -163,6 +168,13 @@ impl JewelcaseApplication {
 
     pub fn tools(&self) -> Tools {
         self.imp().tools.get().expect("set in startup()").clone()
+    }
+
+    pub fn nas(&self) -> crate::nas::NasPull {
+        self.imp()
+            .nas
+            .get_or_init(crate::nas::NasPull::default)
+            .clone()
     }
 
     pub fn player(&self) -> Player {
@@ -235,6 +247,17 @@ impl JewelcaseApplication {
         let stop = gio::ActionEntry::builder("tool-stop")
             .activate(|app: &Self, _, _| app.tools().stop_page())
             .build();
+        // The pull from the NAS (nas.rs): the window's banner stops it.
+        let nas_pull_stop = gio::ActionEntry::builder("nas-pull-stop")
+            .activate(|app: &Self, _, _| app.nas().stop())
+            .build();
+        // As Preferences' buttons (and for the screenshot hook's actions).
+        let nas_check = gio::ActionEntry::builder("nas-check")
+            .activate(|app: &Self, _, _| app.nas().check())
+            .build();
+        let nas_pull = gio::ActionEntry::builder("nas-pull")
+            .activate(|app: &Self, _, _| app.nas().pull())
+            .build();
         let add_cdport_folder = gio::ActionEntry::builder("add-cdport-folder")
             .activate(|app: &Self, _, _| app.add_cdport_folder())
             .build();
@@ -271,6 +294,9 @@ impl JewelcaseApplication {
             continue_import,
             show_page,
             stop,
+            nas_pull_stop,
+            nas_check,
+            nas_pull,
             add_cdport_folder,
             show_integrations,
             detect_tools,

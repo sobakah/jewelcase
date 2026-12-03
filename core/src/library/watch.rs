@@ -18,7 +18,7 @@ impl LibraryWatcher {
     pub fn new(folders: &[PathBuf], on_change: impl Fn() + Send + 'static) -> notify::Result<Self> {
         let mut watcher = RecommendedWatcher::new(
             move |result: notify::Result<notify::Event>| match result {
-                Ok(event) if is_relevant(&event.kind) => on_change(),
+                Ok(event) if is_relevant(&event.kind) && !only_hidden(&event.paths) => on_change(),
                 Ok(_) => {}
                 Err(err) => tracing::warn!("File watcher error: {err}"),
             },
@@ -35,11 +35,39 @@ impl LibraryWatcher {
     }
 }
 
+/// Hidden files are skipped by the scan; writes into one (the NAS pull's
+/// `.jcpull-` part files, many a second) needn't put the scan off. The
+/// rename into place names the song and counts.
+fn only_hidden(paths: &[PathBuf]) -> bool {
+    !paths.is_empty()
+        && paths.iter().all(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with('.'))
+        })
+}
+
 fn is_relevant(kind: &EventKind) -> bool {
     match kind {
         EventKind::Create(_) | EventKind::Remove(_) => true,
         EventKind::Modify(ModifyKind::Metadata(_)) => false,
         EventKind::Modify(_) => true,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_into_hidden_files_are_not_changes() {
+        let part = PathBuf::from("/music/A/.jcpull-01.flac");
+        let song = PathBuf::from("/music/A/01.flac");
+        assert!(only_hidden(std::slice::from_ref(&part)));
+        assert!(!only_hidden(std::slice::from_ref(&song)));
+        // A rename from the part to the song.
+        assert!(!only_hidden(&[part, song]));
+        assert!(!only_hidden(&[]));
     }
 }

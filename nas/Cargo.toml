@@ -1,0 +1,25 @@
+[package]
+name = "jewelcase-nas"
+description = "Jewelcase's pull of the library from a NAS: WebDAV or a mounted share, the plan, the copy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+jewelcase-tools.workspace = true
+base64.workspace = true
+httpdate.workspace = true
+libc.workspace = true
+percent-encoding.workspace = true
+quick-xml.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+base64.workspace = true
+# A TLS stand-in for the WebDAV tests, with ureq's provider (ring).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }

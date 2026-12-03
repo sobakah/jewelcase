@@ -57,7 +57,11 @@ Remove it with `flatpak uninstall --user io.github.sobakah.Jewelcase.Devel`
   builds), so it runs next to the installed RPM. Its library database,
   settings, covers and Spotify login are its own (in
   `~/.var/app/io.github.sobakah.Jewelcase.Devel`); it scans the library anew.
-- **The music folder is read-only** (`--filesystem=xdg-music:ro`). A folder
+- **The music folder can be written** (`--filesystem=xdg-music`) for the
+  pull from a NAS, the one writer there: it copies whole files in and moves
+  only its own copies to the trash; Jewelcase never changes a music file. A
+  mounted NAS share outside Music needs a `flatpak override --filesystem=…`
+  to be read. A folder
   added in Preferences comes through the folder chooser's portal as
   `/run/flatpak/doc/<id>/…`, also the music folder itself; paths handed to
   cdport and lyrembed are translated to the host's (the portal's

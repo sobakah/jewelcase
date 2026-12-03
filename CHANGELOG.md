@@ -8,8 +8,21 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Added
 
+- **Your library from your NAS**: Jewelcase copies your music from a NAS into a music folder on
+  your computer, and later only what's new or changed there (Preferences → Integrations →
+  *NAS*: a WebDAV server, or the NAS's music folder mounted here). *Check* shows what a pull
+  would do; the pull shows its progress in a banner, can be stopped, and goes on where it
+  stopped. Files you copied yourself are counted, not copied again, and copies of files gone
+  from the NAS go to the trash when you agree.
 - **A disc's sheen in the player**: the full player's cover lies on fine grooves and two wedges
   of light in its colours, as in the album, playlist and artist panels.
+
+### Changed
+
+- The Flatpak may now write in your Music folder, for the pull from a NAS. Jewelcase still never
+  changes a music file.
+- The certificate for a server with its own authority is under Preferences → Integrations →
+  *Server Certificate* now, for lyrembed on a server and the NAS alike.
 
 ## [0.15.0] — 2026-12-02
 

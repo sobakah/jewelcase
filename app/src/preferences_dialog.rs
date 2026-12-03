@@ -104,6 +104,26 @@ mod imp {
         #[template_child]
         pub lyrembed_certificate_remove: TemplateChild<gtk::Button>,
         #[template_child]
+        pub nas_pull_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub nas_pull_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub nas_check_again: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub nas_gone_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub nas_gone_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub nas_address_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub nas_user_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub nas_password_row: TemplateChild<adw::PasswordEntryRow>,
+        #[template_child]
+        pub nas_music_folder_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub nas_folder_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
         pub cdport_status: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub cdport_library: TemplateChild<adw::ActionRow>,
@@ -526,6 +546,88 @@ mod imp {
             obj.show_certificate();
         }
 
+        /// The pull from the NAS: its row follows the pull's state; the
+        /// password goes to the keyring (never shown again).
+        fn setup_nas(&self, settings: &gio::Settings) {
+            let obj = self.obj();
+            self.nas_password_row.connect_apply(glib::clone!(
+                #[weak]
+                obj,
+                move |row| {
+                    let password = row.text().to_string();
+                    row.set_text("");
+                    glib::spawn_future_local(async move {
+                        let saved = if password.is_empty() {
+                            crate::spotify::keyring::delete_nas_password().await
+                        } else {
+                            crate::spotify::keyring::save_nas_password(password).await
+                        };
+                        match saved {
+                            Ok(()) => obj.toast(&gettext("Password saved")),
+                            Err(err) => {
+                                tracing::warn!("Cannot store the NAS password: {err}");
+                                obj.toast(&gettext(
+                                    "The password couldn't be saved in the keyring",
+                                ));
+                            }
+                        }
+                    });
+                }
+            ));
+            let nas = crate::application::JewelcaseApplication::get().nas();
+            self.nas_pull_button.connect_clicked(glib::clone!(
+                #[weak]
+                nas,
+                move |_| match nas.state() {
+                    crate::nas::State::Pulling(_) => nas.stop(),
+                    crate::nas::State::Ready(plan) if plan.has_work() => nas.pull(),
+                    _ => nas.check(),
+                }
+            ));
+            self.nas_check_again.connect_clicked(glib::clone!(
+                #[weak]
+                nas,
+                move |_| nas.check()
+            ));
+            self.nas_gone_button.connect_clicked(glib::clone!(
+                #[weak]
+                obj,
+                move |_| obj.ask_remove_gone()
+            ));
+            let changed = nas.connect_local(
+                "changed",
+                false,
+                glib::clone!(
+                    #[weak]
+                    obj,
+                    #[upgrade_or]
+                    None,
+                    move |_| {
+                        obj.show_nas();
+                        None
+                    }
+                ),
+            );
+            crate::widgets::disconnect_with(&*obj, &nas, changed);
+            for key in [
+                "nas-address",
+                "nas-user",
+                "nas-folder",
+                "nas-music-folder",
+                "library-folders",
+            ] {
+                settings.connect_changed(
+                    Some(key),
+                    glib::clone!(
+                        #[weak]
+                        obj,
+                        move |_, _| obj.show_nas()
+                    ),
+                );
+            }
+            obj.show_nas();
+        }
+
         fn setup_integrations(&self, settings: &gio::Settings) {
             // Paths apply when the entry is confirmed (Enter), not per key.
             for (row, key) in [
@@ -534,6 +636,10 @@ mod imp {
                 (&*self.tag_editor_command_row, "tag-editor-command"),
                 (&*self.lyrembed_server_row, "lyrembed-server"),
                 (&*self.lyrembed_server_folder_row, "lyrembed-server-folder"),
+                (&*self.nas_address_row, "nas-address"),
+                (&*self.nas_user_row, "nas-user"),
+                (&*self.nas_music_folder_row, "nas-music-folder"),
+                (&*self.nas_folder_row, "nas-folder"),
             ] {
                 row.set_text(&settings.string(key));
                 row.set_show_apply_button(true);
@@ -588,6 +694,7 @@ mod imp {
             );
             crate::widgets::disconnect_with(&*obj, &tools, detected);
             self.setup_lyrembed_server(settings);
+            self.setup_nas(settings);
             obj.show_tools();
             // Looked for again: installed or set up since the last look.
             tools.detect();
@@ -883,7 +990,87 @@ impl PreferencesDialog {
         }
     }
 
-    /// The certificates set for lyrembed's server, besides the system's.
+    /// The pull from the NAS: what it would do or does, and its buttons.
+    fn show_nas(&self) {
+        use crate::nas::State;
+        let imp = self.imp();
+        let nas = crate::application::JewelcaseApplication::get().nas();
+        let state = nas.state();
+        let setup = nas.setup();
+        imp.nas_pull_row
+            .set_subtitle(&crate::nas::state_text(&state, &setup));
+        let (label, offered) = match &state {
+            State::Pulling(_) => (gettext("_Stop"), true),
+            State::Ready(plan) if plan.has_work() => (gettext("_Pull"), setup.is_ok()),
+            _ => (gettext("_Check"), setup.is_ok()),
+        };
+        imp.nas_pull_button.set_label(&label);
+        imp.nas_pull_button.set_sensitive(
+            offered && !matches!(state, State::Checking) && (!nas.is_busy() || nas.is_pulling()),
+        );
+        let ready = matches!(&state, State::Ready(plan) if plan.has_work());
+        imp.nas_pull_button
+            .set_css_classes(if ready { &["suggested-action"] } else { &[] });
+        imp.nas_check_again.set_visible(ready && !nas.is_busy());
+        let gone = nas.gone();
+        imp.nas_gone_row.set_visible(!gone.is_empty());
+        imp.nas_gone_row.set_subtitle(
+            &ngettext(
+                "{} file the pull copied isn’t on the NAS any more",
+                "{} files the pull copied aren’t on the NAS any more",
+                gone.len() as u32,
+            )
+            .replace("{}", &gone.len().to_string()),
+        );
+        imp.nas_gone_button.set_sensitive(!nas.is_busy());
+    }
+
+    /// The copies of files gone from the NAS go to the trash, if the user agrees.
+    fn ask_remove_gone(&self) {
+        let nas = crate::application::JewelcaseApplication::get().nas();
+        let gone = nas.gone();
+        if gone.is_empty() {
+            return;
+        }
+        const SHOWN: usize = 12;
+        let mut list: Vec<String> = gone.iter().take(SHOWN).cloned().collect();
+        if gone.len() > SHOWN {
+            // Translators: {} is a number of files.
+            list.push(
+                ngettext("and {} more", "and {} more", (gone.len() - SHOWN) as u32)
+                    .replace("{}", &(gone.len() - SHOWN).to_string()),
+            );
+        }
+        let dialog = adw::AlertDialog::new(
+            Some(
+                &ngettext(
+                    "Move {} File to the Trash?",
+                    "Move {} Files to the Trash?",
+                    gone.len() as u32,
+                )
+                .replace("{}", &gone.len().to_string()),
+            ),
+            Some(&format!(
+                "{}\n\n{}",
+                gettext(
+                    "The pull copied these files, and the NAS no longer has them. Other files in your music folder stay as they are."
+                ),
+                list.join("\n")
+            )),
+        );
+        dialog.add_responses(&[
+            ("cancel", &gettext("_Cancel")),
+            ("trash", &gettext("_Move to Trash")),
+        ]);
+        dialog.set_response_appearance("trash", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(Some("trash"), move |_, _| nas.remove_gone());
+        dialog.present(Some(self));
+    }
+
+    /// The certificates set for lyrembed's server and the NAS, besides the
+    /// system's.
     fn show_certificate(&self) {
         let imp = self.imp();
         let pem = gio::Settings::new(APP_ID).string("lyrembed-server-certificate");

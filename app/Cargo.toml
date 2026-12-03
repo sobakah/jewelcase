@@ -16,6 +16,7 @@ spotify-stream = ["dep:jewelcase-stream"]
 jewelcase-core.workspace = true
 jewelcase-lyrics.workspace = true
 jewelcase-metadata.workspace = true
+jewelcase-nas.workspace = true
 jewelcase-soloist.workspace = true
 jewelcase-spotify.workspace = true
 jewelcase-stream = { workspace = true, optional = true }

@@ -1,0 +1,226 @@
+//! What a pull does, worked out before anything is written (CONCEPT.md
+//! §6.5; Jewelcase Mobile's `nas/PullPlan.kt`, the same rules).
+
+use std::collections::{HashMap, HashSet};
+
+/// A file in the NAS's music folder; `path` relative to it, `/`-separated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteFile {
+    pub path: String,
+    pub size: u64,
+    /// Unix ms.
+    pub modified: i64,
+}
+
+/// A file in the music folder here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalFile {
+    pub size: u64,
+    /// Unix ms.
+    pub modified: i64,
+}
+
+/// What the pull wrote: the NAS's size and date of the file then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pulled {
+    pub size: u64,
+    pub modified: i64,
+}
+
+impl From<&RemoteFile> for Pulled {
+    fn from(file: &RemoteFile) -> Self {
+        Self {
+            size: file.size,
+            modified: file.modified,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullPlan {
+    /// New on the NAS, changed there since the last pull, or missing here.
+    pub download: Vec<RemoteFile>,
+    /// Here already but not from a pull (copied by hand), with the NAS's
+    /// size and no older than the NAS's file: counted as pulled, not
+    /// downloaded again.
+    pub adopt: Vec<RemoteFile>,
+    /// Pulled once, gone from the NAS since, still here: removed only when
+    /// asked.
+    pub gone: Vec<String>,
+    /// Pulled once, gone from the NAS and from here: only the record goes.
+    pub forget: Vec<String>,
+    pub up_to_date: usize,
+}
+
+impl PullPlan {
+    pub fn of(
+        remote: &[RemoteFile],
+        local: &HashMap<String, LocalFile>,
+        pulled: &HashMap<String, Pulled>,
+    ) -> Self {
+        let mut plan = Self::default();
+        for file in remote {
+            let here = local.get(&file.path);
+            let record = pulled.get(&file.path);
+            match (here, record) {
+                (Some(here), Some(record))
+                    if *record == Pulled::from(file) && here.size == file.size =>
+                {
+                    plan.up_to_date += 1;
+                }
+                (Some(here), None) if here.size == file.size && here.modified >= file.modified => {
+                    plan.adopt.push(file.clone());
+                }
+                _ => plan.download.push(file.clone()),
+            }
+        }
+        let on_nas: HashSet<&str> = remote.iter().map(|f| f.path.as_str()).collect();
+        let mut missing: Vec<&String> = pulled
+            .keys()
+            .filter(|p| !on_nas.contains(p.as_str()))
+            .collect();
+        missing.sort();
+        for path in missing {
+            if local.contains_key(path) {
+                plan.gone.push(path.clone());
+            } else {
+                plan.forget.push(path.clone());
+            }
+        }
+        plan
+    }
+
+    /// Bytes to download.
+    pub fn bytes(&self) -> u64 {
+        self.download.iter().map(|f| f.size).sum()
+    }
+
+    /// Something to download or to count as pulled.
+    pub fn has_work(&self) -> bool {
+        !self.download.is_empty() || !self.adopt.is_empty()
+    }
+
+    pub fn nothing_to_do(&self) -> bool {
+        !self.has_work() && self.forget.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn remote(path: &str, size: u64, modified: i64) -> RemoteFile {
+        RemoteFile {
+            path: path.to_owned(),
+            size,
+            modified,
+        }
+    }
+
+    fn local(size: u64, modified: i64) -> LocalFile {
+        LocalFile { size, modified }
+    }
+
+    #[test]
+    fn new_changed_and_missing_files_are_downloaded() {
+        let nas = [
+            remote("new.flac", 10, 100),
+            remote("changed.flac", 20, 200),
+            remote("lost.flac", 5, 50),
+        ];
+        let here = HashMap::from([("changed.flac".to_owned(), local(20, 150))]);
+        let pulled = HashMap::from([
+            (
+                "changed.flac".to_owned(),
+                Pulled {
+                    size: 20,
+                    modified: 150,
+                },
+            ),
+            (
+                "lost.flac".to_owned(),
+                Pulled {
+                    size: 5,
+                    modified: 50,
+                },
+            ),
+        ]);
+        let plan = PullPlan::of(&nas, &here, &pulled);
+        let names: Vec<_> = plan.download.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(names, ["new.flac", "changed.flac", "lost.flac"]);
+        assert_eq!(plan.bytes(), 35);
+        assert_eq!(plan.up_to_date, 0);
+    }
+
+    #[test]
+    fn pulled_files_with_the_same_size_and_date_are_up_to_date() {
+        let nas = [remote("a.flac", 10, 100)];
+        let here = HashMap::from([("a.flac".to_owned(), local(10, 999))]);
+        let pulled = HashMap::from([(
+            "a.flac".to_owned(),
+            Pulled {
+                size: 10,
+                modified: 100,
+            },
+        )]);
+        let plan = PullPlan::of(&nas, &here, &pulled);
+        assert_eq!(plan.up_to_date, 1);
+        assert!(plan.nothing_to_do());
+    }
+
+    #[test]
+    fn a_copy_made_by_hand_is_adopted_when_its_size_matches_and_it_is_not_older() {
+        let nas = [
+            remote("same.flac", 10, 100),
+            remote("older.flac", 10, 100),
+            remote("other.flac", 10, 100),
+        ];
+        let here = HashMap::from([
+            ("same.flac".to_owned(), local(10, 100)),
+            ("older.flac".to_owned(), local(10, 99)),
+            ("other.flac".to_owned(), local(11, 200)),
+        ]);
+        let plan = PullPlan::of(&nas, &here, &HashMap::new());
+        assert_eq!(plan.adopt, [remote("same.flac", 10, 100)]);
+        let names: Vec<_> = plan.download.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(names, ["older.flac", "other.flac"]);
+    }
+
+    #[test]
+    fn only_pulled_files_gone_from_the_nas_are_offered_for_removal() {
+        let nas = [remote("kept.flac", 1, 1)];
+        let here = HashMap::from([
+            ("kept.flac".to_owned(), local(1, 1)),
+            ("gone.flac".to_owned(), local(1, 1)),
+            ("mine.flac".to_owned(), local(1, 1)),
+        ]);
+        let pulled = HashMap::from([
+            (
+                "kept.flac".to_owned(),
+                Pulled {
+                    size: 1,
+                    modified: 1,
+                },
+            ),
+            (
+                "gone.flac".to_owned(),
+                Pulled {
+                    size: 1,
+                    modified: 1,
+                },
+            ),
+            (
+                "forgotten.flac".to_owned(),
+                Pulled {
+                    size: 1,
+                    modified: 1,
+                },
+            ),
+        ]);
+        let plan = PullPlan::of(&nas, &here, &pulled);
+        // mine.flac was never pulled: never offered.
+        assert_eq!(plan.gone, ["gone.flac"]);
+        assert_eq!(plan.forget, ["forgotten.flac"]);
+        assert!(!plan.nothing_to_do());
+    }
+}

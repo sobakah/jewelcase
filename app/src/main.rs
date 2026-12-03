@@ -14,6 +14,7 @@ mod library_folders;
 mod lrclib;
 mod metadata;
 mod mpris;
+mod nas;
 mod objects;
 mod player;
 mod preferences_dialog;

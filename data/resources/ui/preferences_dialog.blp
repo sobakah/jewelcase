@@ -586,6 +586,73 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
       Adw.EntryRow lyrembed_server_folder_row {
         title: _("Its Music Folder Here (empty: the same path as on the server)");
       }
+    }
+
+    // The pull of the library from the NAS (nas.rs, CONCEPT.md §6.5).
+    Adw.PreferencesGroup nas_group {
+      title: _("NAS");
+      description: _("Copies the library from your NAS into your music folder here, to have it where the NAS is out of reach. Only whole files are copied; copies of files gone from the NAS go to the trash when you agree.");
+
+      Adw.ActionRow nas_pull_row {
+        title: _("Pull From the NAS");
+        use-markup: false;
+
+        [suffix]
+        Gtk.Button nas_check_again {
+          label: _("Check _Again");
+          use-underline: true;
+          valign: center;
+          visible: false;
+        }
+
+        [suffix]
+        Gtk.Button nas_pull_button {
+          label: _("_Check");
+          use-underline: true;
+          valign: center;
+        }
+      }
+
+      Adw.ActionRow nas_gone_row {
+        title: _("Gone From the NAS");
+        use-markup: false;
+        visible: false;
+
+        [suffix]
+        Gtk.Button nas_gone_button {
+          label: _("_Move to Trash…");
+          use-underline: true;
+          valign: center;
+        }
+      }
+
+      Adw.EntryRow nas_address_row {
+        title: _("WebDAV Address (empty: none)");
+      }
+
+      Adw.EntryRow nas_user_row {
+        title: _("User");
+      }
+
+      Adw.PasswordEntryRow nas_password_row {
+        title: _("Password");
+        show-apply-button: true;
+      }
+
+      Adw.EntryRow nas_music_folder_row {
+        title: _("Music Folder on the NAS");
+      }
+
+      Adw.EntryRow nas_folder_row {
+        title: _("Its Music Folder Here, When Mounted (empty: not mounted)");
+      }
+    }
+
+    // A home server's own authority, for lyrembed on a server and the NAS
+    // (the same Caddy).
+    Adw.PreferencesGroup {
+      title: _("Server Certificate");
+      description: _("For lyrembed on a server and the NAS’s WebDAV.");
 
       Adw.ActionRow lyrembed_certificate_row {
         title: _("Certificate");

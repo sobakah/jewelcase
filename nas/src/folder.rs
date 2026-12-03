@@ -1,0 +1,502 @@
+//! The pull's ends on this computer: the music folder it writes into
+//! ([`FolderTarget`]), and its two sources, WebDAV ([`DavLibrary`]) and the
+//! NAS's music folder mounted here ([`MountedLibrary`]). Also whether a
+//! folder is on a network share ([`is_network_folder`]): such a folder is
+//! the NAS's, not a copy to pull into.
+
+use std::collections::HashMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Seek, SeekFrom, Write};
+use std::path::{Component, Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use crate::plan::{LocalFile, RemoteFile};
+use crate::pull::{Opened, PullTarget, RemoteLibrary};
+use crate::webdav::WebDav;
+
+/// The prefix of a part file, beside its place: hidden, so the scan and the
+/// file watcher leave it alone.
+pub const PART_PREFIX: &str = ".jcpull-";
+
+/// A relative path the pull may write: `/`-separated names, none empty,
+/// `.` or `..`, none hidden (the scan skips those, so the NAS's listing
+/// does too).
+pub fn is_safe_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains('\0')
+        && path
+            .split('/')
+            .all(|name| !name.is_empty() && !name.starts_with('.'))
+}
+
+/// Every file below `root` (relative, `/`-separated), as the scan sees
+/// them: hidden names, symlinks and names that aren't UTF-8 left out.
+pub fn walk(root: &Path) -> io::Result<HashMap<String, LocalFile>> {
+    let mut found = HashMap::new();
+    // The root itself must be there: an unmounted share lists as nothing.
+    fs::read_dir(root)?;
+    walk_into(root, "", &mut found);
+    Ok(found)
+}
+
+fn walk_into(dir: &Path, prefix: &str, found: &mut HashMap<String, LocalFile>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        tracing::warn!("Cannot read {}", dir.display());
+        return;
+    };
+    for entry in entries.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let relative = format!("{prefix}{name}");
+        if kind.is_dir() {
+            walk_into(&entry.path(), &format!("{relative}/"), found);
+        } else if kind.is_file()
+            && let Ok(meta) = entry.metadata()
+        {
+            found.insert(
+                relative,
+                LocalFile {
+                    size: meta.len(),
+                    modified: modified_ms(&meta),
+                },
+            );
+        }
+    }
+}
+
+fn modified_ms(meta: &fs::Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+/// Removes one file.
+type Remover = dyn Fn(&Path) -> io::Result<()> + Send + Sync;
+
+/// The music folder here, which the pull writes into.
+pub struct FolderTarget {
+    root: PathBuf,
+    /// How a gone file's copy is removed (the app moves it to the trash).
+    remover: Box<Remover>,
+}
+
+impl FolderTarget {
+    /// Removed copies are deleted; [`FolderTarget::with_remover`] for the trash.
+    pub fn new(root: PathBuf) -> Self {
+        Self::with_remover(root, |path| fs::remove_file(path))
+    }
+
+    pub fn with_remover(
+        root: PathBuf,
+        remover: impl Fn(&Path) -> io::Result<()> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            root,
+            remover: Box::new(remover),
+        }
+    }
+
+    fn place(&self, path: &str) -> io::Result<PathBuf> {
+        if is_safe_path(path) {
+            Ok(self.root.join(path))
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("“{path}” isn't a name the pull writes"),
+            ))
+        }
+    }
+
+    fn part(&self, path: &str) -> io::Result<PathBuf> {
+        let place = self.place(path)?;
+        let name = place.file_name().unwrap_or_default().to_string_lossy();
+        Ok(place.with_file_name(format!("{PART_PREFIX}{name}")))
+    }
+}
+
+impl PullTarget for FolderTarget {
+    fn files(&self) -> io::Result<HashMap<String, LocalFile>> {
+        walk(&self.root)
+    }
+
+    fn part_size(&self, path: &str) -> u64 {
+        self.part(path)
+            .and_then(fs::metadata)
+            .map_or(0, |m| m.len())
+    }
+
+    fn open_part(&self, path: &str, append: bool) -> io::Result<Box<dyn Write>> {
+        let part = self.part(path)?;
+        if let Some(parent) = part.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(append)
+            .truncate(!append)
+            .open(part)?;
+        Ok(Box::new(io::BufWriter::with_capacity(256 * 1024, file)))
+    }
+
+    fn commit(&self, path: &str) -> io::Result<()> {
+        fs::rename(self.part(path)?, self.place(path)?)
+    }
+
+    fn remove(&self, path: &str) -> io::Result<()> {
+        let place = self.place(path)?;
+        if fs::symlink_metadata(&place)?.is_symlink() {
+            return Err(io::Error::other("a symlink, not the pull's copy"));
+        }
+        (self.remover)(&place)?;
+        // Folders left empty go too (an album gone from the NAS).
+        let mut dir = place.parent();
+        while let Some(folder) = dir.filter(|d| *d != self.root && d.starts_with(&self.root)) {
+            if fs::remove_dir(folder).is_err() {
+                break;
+            }
+            dir = folder.parent();
+        }
+        Ok(())
+    }
+
+    fn free_bytes(&self) -> io::Result<u64> {
+        free_bytes(&self.root)
+    }
+}
+
+/// Free space for this user where `path` is.
+pub fn free_bytes(path: &Path) -> io::Result<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let c_path = std::ffi::CString::new(path.as_os_str().as_bytes())
+        .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: a NUL-terminated path and a statvfs to fill.
+    if unsafe { libc::statvfs(c_path.as_ptr(), &mut stat) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(stat.f_bavail * stat.f_frsize)
+}
+
+/// The NAS's music folder over WebDAV.
+pub struct DavLibrary {
+    dav: WebDav,
+    folder: String,
+}
+
+impl DavLibrary {
+    pub fn new(dav: WebDav, folder: &str) -> Self {
+        Self {
+            dav,
+            folder: folder.trim_matches('/').to_owned(),
+        }
+    }
+
+    fn below(&self, path: &str) -> String {
+        if self.folder.is_empty() {
+            path.to_owned()
+        } else {
+            format!("{}/{path}", self.folder)
+        }
+    }
+}
+
+impl RemoteLibrary for DavLibrary {
+    fn files(&self) -> io::Result<Vec<RemoteFile>> {
+        Ok(self
+            .dav
+            .walk(&self.folder)?
+            .into_iter()
+            .filter(|e| {
+                let safe = is_safe_path(&e.path);
+                if !safe {
+                    tracing::warn!("NAS pull: skipping “{}”", e.path);
+                }
+                safe
+            })
+            .map(|e| RemoteFile {
+                path: e.path,
+                size: e.size,
+                modified: e.modified,
+            })
+            .collect())
+    }
+
+    fn open(&self, file: &RemoteFile, from: u64) -> io::Result<Opened> {
+        let download = self
+            .dav
+            .download(&self.below(&file.path), from, file.modified)?;
+        Ok(Opened {
+            reader: download.reader,
+            partial: download.partial,
+        })
+    }
+}
+
+/// The NAS's music folder mounted here (SMB, NFS): copied as files.
+pub struct MountedLibrary {
+    root: PathBuf,
+}
+
+impl MountedLibrary {
+    pub fn new(root: PathBuf) -> Self {
+        Self { root }
+    }
+}
+
+impl RemoteLibrary for MountedLibrary {
+    fn files(&self) -> io::Result<Vec<RemoteFile>> {
+        let files = walk(&self.root)?;
+        if files.is_empty() {
+            // An unmounted share is an empty folder: never a reason to
+            // offer the whole library as gone.
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{} is empty: is the NAS mounted?", self.root.display()),
+            ));
+        }
+        Ok(files
+            .into_iter()
+            .map(|(path, f)| RemoteFile {
+                path,
+                size: f.size,
+                modified: f.modified,
+            })
+            .collect())
+    }
+
+    fn open(&self, file: &RemoteFile, from: u64) -> io::Result<Opened> {
+        let mut opened = File::open(self.root.join(&file.path))?;
+        let meta = opened.metadata()?;
+        // As If-Range: a file changed since the listing comes whole.
+        let same = meta.len() == file.size && modified_ms(&meta) == file.modified;
+        let partial = from > 0 && same;
+        if partial {
+            opened.seek(SeekFrom::Start(from))?;
+        }
+        Ok(Opened {
+            reader: Box::new(opened),
+            partial,
+        })
+    }
+}
+
+/// Whether `folder` is on a network share (NFS, SMB, rclone, sshfs, gvfs):
+/// the NAS's own files, not a copy here. Read from this process's mount
+/// table, which a Flatpak has too.
+pub fn is_network_folder(folder: &Path) -> bool {
+    let Ok(table) = fs::read_to_string("/proc/self/mountinfo") else {
+        return false;
+    };
+    filesystem_of(&table, folder).is_some_and(|fs_type| is_network_filesystem(&fs_type))
+}
+
+fn is_network_filesystem(fs_type: &str) -> bool {
+    const NETWORK: [&str; 12] = [
+        "nfs",
+        "nfs4",
+        "cifs",
+        "smb3",
+        "smbfs",
+        "ncpfs",
+        "afs",
+        "ceph",
+        "glusterfs",
+        "9p",
+        "davfs",
+        "sshfs",
+    ];
+    const FUSE: [&str; 7] = [
+        "rclone",
+        "sshfs",
+        "gvfsd-fuse",
+        "davfs2",
+        "s3fs",
+        "smbnetfs",
+        "curlftpfs",
+    ];
+    NETWORK.contains(&fs_type)
+        || fs_type
+            .strip_prefix("fuse.")
+            .is_some_and(|kind| FUSE.contains(&kind))
+}
+
+/// The type of the filesystem `folder` is on, from a mountinfo table: the
+/// longest mount point above it (the last one, where mounts are stacked).
+fn filesystem_of(table: &str, folder: &Path) -> Option<String> {
+    let folder = folder
+        .canonicalize()
+        .unwrap_or_else(|_| folder.to_path_buf());
+    let mut best: Option<(usize, String)> = None;
+    for line in table.lines() {
+        let Some((left, right)) = line.split_once(" - ") else {
+            continue;
+        };
+        let Some(mount_point) = left.split(' ').nth(4) else {
+            continue;
+        };
+        let Some(fs_type) = right.split(' ').next() else {
+            continue;
+        };
+        let mount_point = PathBuf::from(unescape_mount(mount_point));
+        if folder.starts_with(&mount_point) {
+            let depth = mount_point.components().count();
+            if best.as_ref().is_none_or(|(d, _)| depth >= *d) {
+                best = Some((depth, fs_type.to_owned()));
+            }
+        }
+    }
+    best.map(|(_, fs_type)| fs_type)
+}
+
+/// mountinfo writes space, tab, newline and backslash as `\040` and so on.
+fn unescape_mount(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\'
+            && i + 3 < bytes.len()
+            && bytes[i + 1..i + 4]
+                .iter()
+                .all(|b| (b'0'..=b'7').contains(b))
+        {
+            let value =
+                (bytes[i + 1] - b'0') * 64 + (bytes[i + 2] - b'0') * 8 + (bytes[i + 3] - b'0');
+            out.push(value);
+            i += 4;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `inner` is `outer` or inside it (both as given and canonical).
+pub fn is_inside(inner: &Path, outer: &Path) -> bool {
+    let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let plain = |p: &Path| -> PathBuf {
+        p.components()
+            .filter(|c| !matches!(c, Component::CurDir))
+            .collect()
+    };
+    plain(inner).starts_with(plain(outer)) || canonical(inner).starts_with(canonical(outer))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_paths() {
+        assert!(is_safe_path("Artist/Album/01 Song.flac"));
+        assert!(!is_safe_path("../x.flac"));
+        assert!(!is_safe_path("a/../../x.flac"));
+        assert!(!is_safe_path("/etc/passwd"));
+        assert!(!is_safe_path("a//b"));
+        assert!(!is_safe_path("a/.hidden/b.flac"));
+        assert!(!is_safe_path(""));
+    }
+
+    #[test]
+    fn network_shares_are_told_from_local_folders() {
+        let table = "\
+22 1 259:2 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw,subvol=/root
+40 22 259:2 /home /home rw,relatime shared:2 - btrfs /dev/nvme0n1p2 rw,subvol=/home
+90 40 0:50 / /home/u/NAS\\040Music rw,relatime shared:60 - cifs //nas/music rw,vers=3.1.1
+91 40 0:51 / /mnt/nfs rw,relatime shared:61 - nfs4 nas:/music rw
+92 40 0:52 / /run/user/1000/gvfs rw,nosuid shared:62 - fuse.gvfsd-fuse gvfsd-fuse rw
+93 40 0:53 / /media/usb rw shared:63 - fuseblk /dev/sdb1 rw";
+        let fs = |p: &str| filesystem_of(table, Path::new(p));
+        assert_eq!(fs("/home/u/Music").as_deref(), Some("btrfs"));
+        assert_eq!(fs("/home/u/NAS Music/Album").as_deref(), Some("cifs"));
+        assert_eq!(fs("/mnt/nfs/x").as_deref(), Some("nfs4"));
+        assert!(is_network_filesystem(&fs("/home/u/NAS Music").unwrap()));
+        assert!(is_network_filesystem(
+            &fs("/run/user/1000/gvfs/smb-share").unwrap()
+        ));
+        assert!(is_network_filesystem("fuse.rclone"));
+        // ntfs-3g and other local FUSE disks are local.
+        assert!(!is_network_filesystem(&fs("/media/usb/Music").unwrap()));
+        assert!(!is_network_filesystem("btrfs"));
+    }
+
+    #[test]
+    fn inside() {
+        assert!(is_inside(Path::new("/a/b/c"), Path::new("/a/b")));
+        assert!(is_inside(Path::new("/a/b"), Path::new("/a/b")));
+        assert!(!is_inside(Path::new("/a/bc"), Path::new("/a/b")));
+    }
+
+    #[test]
+    fn the_target_writes_parts_beside_their_place_and_removes_empty_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = FolderTarget::new(dir.path().to_path_buf());
+        {
+            let mut part = target.open_part("A/B/01.flac", false).unwrap();
+            part.write_all(b"abc").unwrap();
+        }
+        assert!(dir.path().join("A/B/.jcpull-01.flac").exists());
+        assert_eq!(target.part_size("A/B/01.flac"), 3);
+        // Hidden: not one of the folder's files.
+        assert!(target.files().unwrap().is_empty());
+        {
+            let mut part = target.open_part("A/B/01.flac", true).unwrap();
+            part.write_all(b"de").unwrap();
+        }
+        target.commit("A/B/01.flac").unwrap();
+        assert_eq!(fs::read(dir.path().join("A/B/01.flac")).unwrap(), b"abcde");
+        assert_eq!(target.part_size("A/B/01.flac"), 0);
+        assert_eq!(target.files().unwrap()["A/B/01.flac"].size, 5);
+        fs::write(dir.path().join("A/kept.txt"), b"mine").unwrap();
+        target.remove("A/B/01.flac").unwrap();
+        assert!(!dir.path().join("A/B").exists());
+        assert!(dir.path().join("A/kept.txt").exists());
+        assert!(target.open_part("../escape.flac", false).is_err());
+    }
+
+    #[test]
+    fn an_empty_mount_is_not_a_library() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(
+            MountedLibrary::new(dir.path().to_path_buf())
+                .files()
+                .is_err()
+        );
+        assert!(
+            MountedLibrary::new(dir.path().join("missing"))
+                .files()
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn mounted_files_resume_only_when_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.flac"), b"0123456789").unwrap();
+        let library = MountedLibrary::new(dir.path().to_path_buf());
+        let file = library.files().unwrap().remove(0);
+        let mut rest = String::new();
+        let mut opened = library.open(&file, 4).unwrap();
+        assert!(opened.partial);
+        opened.reader.read_to_string(&mut rest).unwrap();
+        assert_eq!(rest, "456789");
+        let changed = RemoteFile {
+            modified: file.modified - 1000,
+            ..file
+        };
+        let opened = library.open(&changed, 4).unwrap();
+        assert!(!opened.partial);
+    }
+
+    use std::io::Read;
+}

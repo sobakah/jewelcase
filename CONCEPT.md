@@ -71,6 +71,7 @@ jewelcase/           # this repository (Cargo workspace root)
 ├── lyrics/         # LRC/embedded parsing, dual-line pairing
 ├── similarity/     # bliss analysis worker + "similar track" queries
 ├── tools/          # lyrembed / cdport: detection, version probing, process control
+├── nas/            # the pull of the library from a NAS: WebDAV or a mounted share, plan, copy
 └── spotify/        # feature-gated: Web API client, librespot integration
 ```
 
@@ -84,7 +85,7 @@ jewelcase/           # this repository (Cargo workspace root)
 - The user picks one or more music folders. The default is the XDG Music dir. The app runs natively, so folders are read directly.
 - The initial scan runs on a worker thread pool. lofty reads tags, and results are written to SQLite in batches. Progress shows in an `AdwBanner`.
 - Incremental updates come from inotify events. A periodic mtime check catches anything that was missed.
-- The library is **read-only for v1.** The app never writes to music files.
+- **The app never changes a music file.** The one writer in the music folder is the pull from a NAS (§6.5, the owner, 2026-12-03, as on Jewelcase Mobile): it only copies whole files from the NAS and moves only its own copies to the trash, after the user agreed.
 - **Symlinks are not allowed (for now).** The scanner skips every symlink, whether it points to a file or a folder, and the folder chooser refuses a symlinked folder as a library folder, with a short explanation. This keeps out, for example, a link to a synced cloud copy of the library that would otherwise show every album twice. Files are identified by canonical path, so overlapping library folders (one inside another) are rejected too.
 
 ### 3.2 Schema (simplified)
@@ -396,6 +397,50 @@ Jewelcase Mobile's `docs/SYNC.md` (version 1); both apps follow it.
 - A song is named by its path below a library folder, else ISRC, else title, artist and
   length. Migration 035: the choices' times, forgotten choices, plays read from the phone and
   those deleted, playlists' UUIDs and deletions.
+
+### 6.5 The pull of the library from a NAS
+
+*The owner, 2026-12-03, mirroring Jewelcase Mobile's (its DESIGN.md §4.4; the NAS side is
+nas-services' `docs/jewelcase-mobile.md`, an `rclone serve webdav` behind Caddy at :8447).*
+The NAS's music folder is mirrored into a music folder here, to have the library where the NAS
+is out of reach. The code is the `nas` crate (no GTK), run on a thread by `app/src/nas.rs`.
+
+- **Offered** when a music folder is local: not on a network share (`/proc/self/mountinfo`:
+  nfs, cifs/smb3, `fuse.rclone`, sshfs, gvfs, …) and neither inside nor around the NAS's
+  mounted music folder (`nas-folder`); the first such folder is the target. And when the NAS
+  is set up: WebDAV (`nas-address`, `nas-user`, `nas-music-folder`, the password in the
+  keyring as `nas-password`) or its music folder mounted here (`nas-folder`, also the source
+  while it has files; WebDAV otherwise). The desktop logs in with its own user in
+  nas-services' `secrets/webdav_htpasswd`, not the phone's. The certificates are
+  `lyrembed-server-certificate`'s (the same Caddy); plain http only in debug builds.
+- **WebDAV** (`nas/src/webdav.rs`, ureq): one `PROPFIND` with `Depth: infinity`; a server that
+  refuses it (400, 403, 405, 501) or answers one level only is walked a level at a time.
+  Hidden names are left out, as the scan does. `If-Range` dates are written in HTTP's fixed
+  form ("Thu, 03 Dec"): Go's servers (rclone) don't parse "Thu, 3 Dec" (found on the phone).
+- **The plan** (`nas/src/plan.rs`, the phone's rules) before anything is written: *up to date*
+  when the record has the NAS's size and date and the copy here its size; *adopted* when a
+  copy is here without a record, same size and no older (made by hand); else *downloaded*.
+  Recorded files gone from the NAS are offered for removal, or forgotten when gone here too.
+  The record is `nas-pulled.json` in the data folder, for one target folder (another folder
+  starts afresh, so its files are never taken for the pull's).
+- **The run** (`nas/src/pull.rs`): room first (downloads less what they replace and what's
+  downloaded already, plus 1 GB), else nothing is written. Each file goes into
+  `.jcpull-<name>` beside its place, resumed with `Range` when the part is of the same version
+  (recorded when it starts), checked against the listed size, then renamed into place. The
+  record is saved after each file. The file watcher ignores events on hidden names, so the
+  parts' writes don't put the scan off. The library scans afterwards, also after *Stop*.
+- **Removal**: *Gone From the NAS* asks first, then moves only recorded copies to the trash
+  (GIO; folders left empty go too). Where there's no trash (GIO refuses on some mounts), the
+  file stays and a toast says so.
+- **The Flatpak** has `--filesystem=xdg-music` (read-write) for it.
+- *As built (2026-12-03)*: tested against a WebDAV stand-in in `nas/tests/pull.rs` (listing
+  and its fallbacks, Basic login, `Range`/`If-Range` in the fixed form, a broken download
+  resumed, a part of an older version started over, no room, adopted copies, only own copies
+  removed, HTTPS with a test authority, the mounted source); end to end headless against
+  `rclone serve webdav` in a network namespace with only loopback (5 files with `&`, `%` and
+  umlauts identical; a changed file pulled again; a 37 MB pull stopped at 16.6 MB and resumed
+  from there with a 206; *Move to Trash* clicked through its dialog, the copy in the scratch
+  state's trash and a hand-made file kept). Not tried: the real NAS, the Flatpak.
 
 ## 7. Shuffle & Repeat
 
