@@ -425,18 +425,18 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 
 ## Open items
 
-- Unreleased (2026-12-03, the owner asked): the pull from the NAS (CONCEPT.md §6.5) and the disc
-  sheen in the full player. Tested against a stand-in and rclone over loopback, not the real
-  NAS or the Flatpak. The desktop needs its own user in nas-services' `secrets/webdav_htpasswd`
-  (the owner adds it; nas-services' `docs/jewelcase.md` doesn't mention the pull yet: that's
-  its repository's). The family block's table still says Jewelcase and Jewelcase Mobile "never
+- In 0.16.0 (2026-12-03, the owner asked): the pull from the NAS (CONCEPT.md §6.5) and the disc
+  sheen in the full player. The owner ran a pull from the mounted share in the test Flatpak;
+  WebDAV is tested against a stand-in and rclone over loopback, not the real NAS. The desktop
+  needs its own user in nas-services' `secrets/webdav_htpasswd` (the owner adds it;
+  nas-services' `docs/jewelcase.md` doesn't mention the pull yet: that's its repository's). The family block's table still says Jewelcase and Jewelcase Mobile "never
   write music files": it's the same in all seven repositories, so it changes there all at
   once, when the owner says so.
 
-- Unreleased (2026-11-26, the owner asked, with Jewelcase Mobile 707a75e): syncing with a device
+- In 0.15.0 (2026-11-26, the owner asked, with Jewelcase Mobile 707a75e): syncing with a device
   is opt-in (`sync-on-devices`; once, `sync-opt-in` keeps the devices known and not turned off).
   Not tried in the running app: check the sync with the phone still runs after updating.
-- Unreleased (2026-11-26, the owner asked, after Jewelcase Mobile d97f2bf): the shuffle spreads
+- In 0.15.0 (2026-11-26, the owner asked, after Jewelcase Mobile d97f2bf): the shuffle spreads
   an artist's songs and albums out (`core/src/spread.rs`, CONCEPT.md §7). Tested in the core,
   not tried in the running app. Jewelcase Mobile has the same algorithm in Kotlin
   (`playback/SpreadShuffle.kt`): change both together.
