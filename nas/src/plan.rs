@@ -49,6 +49,8 @@ pub struct PullPlan {
     pub gone: Vec<String>,
     /// Pulled once, gone from the NAS and from here: only the record goes.
     pub forget: Vec<String>,
+    /// Pulled and unchanged on the NAS since, whatever was done to the copy
+    /// here.
     pub up_to_date: usize,
 }
 
@@ -63,9 +65,11 @@ impl PullPlan {
             let here = local.get(&file.path);
             let record = pulled.get(&file.path);
             match (here, record) {
-                (Some(here), Some(record))
-                    if *record == Pulled::from(file) && here.size == file.size =>
-                {
+                // The NAS's file is the one pulled: the copy here stays, also
+                // when it was changed here since (lyrics embedded, tags
+                // edited). It's replaced, after going to the trash, only once
+                // the NAS's file changes.
+                (Some(_), Some(record)) if *record == Pulled::from(file) => {
                     plan.up_to_date += 1;
                 }
                 (Some(here), None) if here.size == file.size && here.modified >= file.modified => {
@@ -166,6 +170,25 @@ mod tests {
         let plan = PullPlan::of(&nas, &here, &pulled);
         assert_eq!(plan.up_to_date, 1);
         assert!(plan.nothing_to_do());
+    }
+
+    /// A desktop's files change in place (lyrembed, a tag editor): a pulled
+    /// copy changed here stays while the NAS's file is the one pulled.
+    #[test]
+    fn a_pulled_copy_changed_here_stays_until_the_nas_file_changes() {
+        let pulled = HashMap::from([(
+            "a.flac".to_owned(),
+            Pulled {
+                size: 10,
+                modified: 100,
+            },
+        )]);
+        let here = HashMap::from([("a.flac".to_owned(), local(14, 500))]);
+        let plan = PullPlan::of(&[remote("a.flac", 10, 100)], &here, &pulled);
+        assert_eq!(plan.up_to_date, 1);
+        assert!(plan.download.is_empty());
+        let plan = PullPlan::of(&[remote("a.flac", 12, 200)], &here, &pulled);
+        assert_eq!(plan.download, [remote("a.flac", 12, 200)]);
     }
 
     #[test]

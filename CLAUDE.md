@@ -21,8 +21,8 @@ CLAUDE.md. Other sessions work in the other repositories: change one only when t
 | media-optimizer | Converts pictures, GIFs and videos to smaller formats (page in the browser) | started from keepbest; writes a file journal |
 | cdport | Rips CDs, tags them and adds covers and lyrics (page in the browser) | starts lyrembed; D-Bus service for Jewelcase |
 | lyrembed | Finds lyrics, embeds them in music files, romanizes them (page in the browser) | started from cdport; D-Bus service for Jewelcase |
-| Jewelcase | A GNOME music player for an album library, with Spotify (GTK 4, libadwaita) | uses cdport and lyrembed; never writes music files |
-| Jewelcase Mobile | Jewelcase's idea on Android: Spotify playlists played from your own files, synced lyrics (Compose, Material 3) | code copied from Jewelcase; never writes music files |
+| Jewelcase | A GNOME music player for an album library, with Spotify (GTK 4, libadwaita) | uses cdport and lyrembed; changes music files only when permitted (its pull from a NAS) |
+| Jewelcase Mobile | Jewelcase's idea on Android: Spotify playlists played from your own files, synced lyrics (Compose, Material 3) | code copied from Jewelcase; changes music files only when permitted (its pull from a NAS) |
 
 The file journal format is specified in picktag's `docs/JOURNAL_SPEC.md`. The programs with a page
 share its look (libadwaita's design language): `static/base.css` and `static/icons.js` are
@@ -428,10 +428,10 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 - In 0.16.0 (2026-12-03, the owner asked): the pull from the NAS (CONCEPT.md §6.5) and the disc
   sheen in the full player. The owner ran a pull from the mounted share in the test Flatpak;
   WebDAV is tested against a stand-in and rclone over loopback, not the real NAS. The desktop
-  needs its own user in nas-services' `secrets/webdav_htpasswd` (the owner adds it;
-  nas-services' `docs/jewelcase.md` doesn't mention the pull yet: that's its repository's). The family block's table still says Jewelcase and Jewelcase Mobile "never
-  write music files": it's the same in all seven repositories, so it changes there all at
-  once, when the owner says so.
+  logs in as its own user, which the owner added to nas-services' `secrets/webdav_htpasswd`
+  and its `docs/jewelcase.md` (2026-12-03).
+- Unreleased (2026-12-03, the owner asked): a pulled copy changed here stays until the NAS's
+  file changes (`nas/src/plan.rs`); the phone's rule replaced it.
 
 - In 0.15.0 (2026-11-26, the owner asked, with Jewelcase Mobile 707a75e): syncing with a device
   is opt-in (`sync-on-devices`; once, `sync-opt-in` keeps the devices known and not turned off).

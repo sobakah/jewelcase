@@ -667,7 +667,15 @@ fn a_file_changed_here_goes_to_the_trash_before_it_is_replaced() {
         .unwrap();
     assert_eq!(modified, UNIX_EPOCH + Duration::from_secs(DEC_3));
 
+    // Changed here: it stays while the NAS's file is the one pulled.
     fs::write(here.music().join("edited.flac"), b"with lyrics from here").unwrap();
+    let plan = puller.plan().unwrap();
+    assert!(plan.nothing_to_do(), "{plan:?}");
+    assert_eq!(
+        fs::read(here.music().join("edited.flac")).unwrap(),
+        b"with lyrics from here"
+    );
+    // Once the NAS's file changes, it goes to the trash and is replaced.
     put(&nas.root, "edited.flac", &data(950, 4), DEC_3 + 60);
     put(&nas.root, "plain.flac", &data(750, 5), DEC_3 + 60);
     let result = pull(&puller);

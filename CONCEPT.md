@@ -423,7 +423,9 @@ is out of reach. The code is the `nas` crate (no GTK), run on a thread by `app/s
   Hidden names are left out, as the scan does. `If-Range` dates are written in HTTP's fixed
   form ("Thu, 03 Dec"): Go's servers (rclone) don't parse "Thu, 3 Dec" (found on the phone).
 - **The plan** (`nas/src/plan.rs`, the phone's rules) before anything is written: *up to date*
-  when the record has the NAS's size and date and the copy here its size; *adopted* when a
+  when the record has the NAS's size and date, whatever the copy here is now (the owner,
+  2026-12-03: an edit here, lyrembed's or a tag editor's, stays until the NAS's file changes;
+  the phone also wants the copy's size, since its files don't change in place); *adopted* when a
   copy is here without a record, same size and no older (made by hand); else *downloaded*.
   Recorded files gone from the NAS are offered for removal, or forgotten when gone here too.
   The record is `nas-pulled.json` in the data folder, for one target folder (another folder

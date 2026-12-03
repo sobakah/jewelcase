@@ -4,6 +4,14 @@ All notable changes to Jewelcase are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- A file the pull from a NAS copied and you changed here since (lyrics embedded, tags edited)
+  keeps your changes until the file changes on the NAS. Then your version goes to the trash
+  and the NAS's takes its place.
+
 ## [0.16.0] — 2026-12-03
 
 The library database doesn't change; 0.15.0 still opens it.
