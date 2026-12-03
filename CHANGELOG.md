@@ -4,7 +4,9 @@ All notable changes to Jewelcase are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.16.0] — 2026-12-03
+
+The library database doesn't change; 0.15.0 still opens it.
 
 ### Added
 
@@ -315,7 +317,8 @@ complete local player.
 - **Install** on Fedora 45: download the RPM from the release and run
   `sudo dnf install ./jewelcase-0.5.0-1.fc45.x86_64.rpm`.
 
-[Unreleased]: https://github.com/sobakah/jewelcase/compare/0.15.0...HEAD
+[Unreleased]: https://github.com/sobakah/jewelcase/compare/0.16.0...HEAD
+[0.16.0]: https://github.com/sobakah/jewelcase/compare/0.15.0...0.16.0
 [0.15.0]: https://github.com/sobakah/jewelcase/compare/0.14.0...0.15.0
 [0.14.0]: https://github.com/sobakah/jewelcase/compare/0.13.1...0.14.0
 [0.13.1]: https://github.com/sobakah/jewelcase/compare/0.13.0...0.13.1

@@ -48,6 +48,14 @@
   </branding>
 
   <releases>
+    <release version="0.16.0" date="2026-12-03" type="development">
+      <description>
+        <ul>
+          <li>Your library from your NAS, copied into a music folder on your computer</li>
+          <li>A disc's sheen around the cover in the player</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.15.0" date="2026-12-02" type="development">
       <description>
         <ul>
