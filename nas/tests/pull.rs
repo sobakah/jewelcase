@@ -27,6 +27,8 @@ struct Behaviour {
     one_level: bool,
     /// Break the next GET off after this many body bytes.
     break_after: AtomicU64,
+    /// Answer a Range with 206 but from the file's start.
+    range_from_start: bool,
 }
 
 /// (method, path, depth, range, if-range).
@@ -277,7 +279,8 @@ fn serve(stream: impl Read + Write, root: &Path, seen: &Seen, behaviour: &Behavi
                 .strip_prefix("bytes=")
                 .and_then(|r| r.strip_suffix('-'))
                 .and_then(|n| n.parse().ok())
-                .filter(|_| if_range.is_empty() || if_range == modified);
+                .filter(|_| if_range.is_empty() || if_range == modified)
+                .map(|from| if behaviour.range_from_start { 0 } else { from });
             let (status, extra, body) = match from {
                 Some(from) => (
                     "206 Partial Content",
@@ -359,11 +362,34 @@ impl Here {
         self.dir.path().join("music")
     }
 
+    /// Where removed files go: the app's trash stands in.
+    fn trash(&self) -> PathBuf {
+        self.dir.path().join("trash")
+    }
+
+    /// What's in the trash, in the order it came.
+    fn trashed(&self) -> Vec<Vec<u8>> {
+        let mut names: Vec<_> = fs::read_dir(self.trash())
+            .map(|entries| entries.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        names.sort();
+        names.iter().map(|path| fs::read(path).unwrap()).collect()
+    }
+
+    fn target(&self) -> FolderTarget {
+        let trash = self.trash();
+        FolderTarget::with_remover(self.music(), move |path| {
+            fs::create_dir_all(&trash)?;
+            let n = fs::read_dir(&trash)?.count();
+            fs::rename(path, trash.join(format!("{n:03}")))
+        })
+    }
+
     fn puller(&self, nas: &StandIn, certificates: &str) -> Puller {
         let dav = WebDav::new(&nas.address, USER, PASSWORD, certificates).unwrap();
         let mut puller = Puller::new(
             Box::new(DavLibrary::new(dav, "Music")),
-            Box::new(FolderTarget::new(self.music())),
+            Box::new(self.target()),
             PulledFiles::new(self.record.clone(), &self.music()),
             Arc::new(AtomicBool::new(false)),
         );
@@ -503,6 +529,28 @@ fn a_broken_download_resumes_with_range_and_a_fixed_form_if_range() {
     assert_eq!(gets[1].4, "Thu, 03 Dec 2026 10:00:00 GMT");
 }
 
+/// A 206 that doesn't start where it was asked to: from the start, it's
+/// the whole file; the part isn't added to.
+#[test]
+fn a_range_answered_from_the_start_is_the_whole_file() {
+    let behaviour = Behaviour {
+        range_from_start: true,
+        ..Behaviour::default()
+    };
+    behaviour.break_after.store(30_000, Ordering::SeqCst);
+    let nas = stand_in(behaviour, false);
+    put(&nas.root, "A/big.flac", &data(100_000, 7), DEC_3);
+    let here = Here::new();
+    let puller = here.puller(&nas, "");
+    assert_eq!(pull(&puller).failed.len(), 1);
+    let result = pull(&puller);
+    assert!(result.failed.is_empty(), "{:?}", result.failed);
+    assert_eq!(
+        fs::read(here.music().join("A/big.flac")).unwrap(),
+        data(100_000, 7)
+    );
+}
+
 #[test]
 fn a_part_of_an_older_version_starts_over() {
     let behaviour = Behaviour::default();
@@ -590,6 +638,86 @@ fn a_copy_made_by_hand_is_adopted_and_only_own_copies_are_removed() {
     assert!(!here.music().join("hand.flac").exists());
     assert!(here.music().join("mine.flac").exists());
     assert!(puller.plan().unwrap().gone.is_empty());
+}
+
+/// A file here that the pull didn't write, or its own copy changed here
+/// since (lyrics embedded, tags edited), goes to the trash before the NAS's
+/// version takes its place; the pull's own unchanged copy is just replaced.
+#[test]
+fn a_file_changed_here_goes_to_the_trash_before_it_is_replaced() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "hand.flac", &data(800, 1), DEC_3);
+    put(&nas.root, "edited.flac", &data(900, 2), DEC_3);
+    put(&nas.root, "plain.flac", &data(700, 3), DEC_3);
+    let here = Here::new();
+    // Copied by hand, another version: not adopted.
+    fs::write(here.music().join("hand.flac"), b"my own version").unwrap();
+    let puller = here.puller(&nas, "");
+    let result = pull(&puller);
+    assert_eq!(result.downloaded, 3);
+    assert_eq!(
+        fs::read(here.music().join("hand.flac")).unwrap(),
+        data(800, 1)
+    );
+    assert_eq!(here.trashed(), [b"my own version".to_vec()]);
+    // The NAS's date: a copy made by hand later is adopted by the same rule.
+    let modified = fs::metadata(here.music().join("plain.flac"))
+        .unwrap()
+        .modified()
+        .unwrap();
+    assert_eq!(modified, UNIX_EPOCH + Duration::from_secs(DEC_3));
+
+    fs::write(here.music().join("edited.flac"), b"with lyrics from here").unwrap();
+    put(&nas.root, "edited.flac", &data(950, 4), DEC_3 + 60);
+    put(&nas.root, "plain.flac", &data(750, 5), DEC_3 + 60);
+    let result = pull(&puller);
+    assert_eq!(result.downloaded, 2);
+    assert_eq!(
+        fs::read(here.music().join("edited.flac")).unwrap(),
+        data(950, 4)
+    );
+    assert_eq!(
+        fs::read(here.music().join("plain.flac")).unwrap(),
+        data(750, 5)
+    );
+    assert_eq!(
+        here.trashed(),
+        [
+            b"my own version".to_vec(),
+            b"with lyrics from here".to_vec()
+        ]
+    );
+}
+
+/// Without a trash (a disk that has none), a file here isn't replaced.
+#[test]
+fn a_file_that_cant_go_to_the_trash_stays() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "hand.flac", &data(800, 1), DEC_3);
+    let here = Here::new();
+    fs::write(here.music().join("hand.flac"), b"my own version").unwrap();
+    let dav = WebDav::new(&nas.address, USER, PASSWORD, "").unwrap();
+    let mut puller = Puller::new(
+        Box::new(DavLibrary::new(dav, "Music")),
+        Box::new(FolderTarget::with_remover(here.music(), |_| {
+            Err(std::io::Error::other("no trash here"))
+        })),
+        PulledFiles::new(here.record.clone(), &here.music()),
+        Arc::new(AtomicBool::new(false)),
+    );
+    puller.reserve = 0;
+    let result = pull(&puller);
+    assert_eq!(result.downloaded, 0);
+    assert_eq!(result.failed.len(), 1);
+    assert!(
+        result.failed[0].1.contains("no trash here"),
+        "{:?}",
+        result.failed
+    );
+    assert_eq!(
+        fs::read(here.music().join("hand.flac")).unwrap(),
+        b"my own version"
+    );
 }
 
 #[test]

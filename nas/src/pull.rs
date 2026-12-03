@@ -36,17 +36,25 @@ pub trait PullTarget: Send + Sync {
     /// The music folder's files (not hidden ones).
     fn files(&self) -> io::Result<HashMap<String, LocalFile>>;
 
+    /// The file at `path` now, if there is one.
+    fn local(&self, path: &str) -> Option<LocalFile>;
+
     /// How much of `path` is downloaded already (its part file), 0 without one.
     fn part_size(&self, path: &str) -> u64;
 
     /// The part file of `path`, from its end (`append`) or emptied.
     fn open_part(&self, path: &str, append: bool) -> io::Result<Box<dyn Write>>;
 
-    /// The part file becomes `path`, replacing what was there.
-    fn commit(&self, path: &str) -> io::Result<()>;
+    /// The part file becomes `path` with the NAS's date (`modified`, Unix
+    /// ms, 0: unknown), replacing what was there.
+    fn commit(&self, path: &str, modified: i64) -> io::Result<()>;
 
     /// Removes a copy the pull made (after the user agreed).
     fn remove(&self, path: &str) -> io::Result<()>;
+
+    /// Moves the file at `path` out of the way (to the trash) before the
+    /// NAS's version takes its place.
+    fn set_aside(&self, path: &str) -> io::Result<()>;
 
     /// Free space where the folder is, bytes.
     fn free_bytes(&self) -> io::Result<u64>;
@@ -178,6 +186,16 @@ impl From<io::Error> for PullError {
     }
 }
 
+/// The file here is the pull's copy as it wrote it: the size and the NAS's
+/// date it was given then.
+fn is_own_copy(record: &Record, path: &str, here: &LocalFile) -> bool {
+    record.files.get(path)
+        == Some(&Pulled {
+            size: here.size,
+            modified: here.modified,
+        })
+}
+
 /// Room kept free besides the pull.
 pub const RESERVE: u64 = 1024 * 1024 * 1024;
 const BUFFER: usize = 64 * 1024;
@@ -240,12 +258,17 @@ impl Puller {
     /// `NoRoom` before anything is written when there isn't room for `plan`.
     pub fn check_room(&self, plan: &PullPlan) -> Result<(), PullError> {
         let here = self.target.files()?;
+        let record = self.record.load();
         let needed: u64 = plan
             .download
             .iter()
             .map(|file| {
-                // A file replaced frees its old copy; a part file is there already.
-                let old = here.get(&file.path).map_or(0, |f| f.size);
+                // The pull's own copy replaced frees its room (another file goes
+                // to the trash, which keeps it); a part file is there already.
+                let old = here
+                    .get(&file.path)
+                    .filter(|here| is_own_copy(&record, &file.path, here))
+                    .map_or(0, |f| f.size);
                 file.size
                     .saturating_sub(old)
                     .saturating_sub(self.target.part_size(&file.path))
@@ -416,7 +439,19 @@ impl Puller {
                 size, file.size
             )));
         }
-        self.target.commit(&file.path)?;
+        // Only the pull's own unchanged copy is replaced as it is: a file
+        // copied by hand, or a copy changed here since (lyrics embedded,
+        // tags edited), goes to the trash first; without a trash, it stays.
+        if let Some(here) = self.target.local(&file.path)
+            && !is_own_copy(record, &file.path, &here)
+        {
+            self.target.set_aside(&file.path).map_err(|err| {
+                PullError::Failed(format!(
+                    "the file here couldn't be moved to the trash: {err}"
+                ))
+            })?;
+        }
+        self.target.commit(&file.path, file.modified)?;
         record.parts.remove(&file.path);
         self.record.save(record)?;
         Ok(())

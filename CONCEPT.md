@@ -85,7 +85,7 @@ jewelcase/           # this repository (Cargo workspace root)
 - The user picks one or more music folders. The default is the XDG Music dir. The app runs natively, so folders are read directly.
 - The initial scan runs on a worker thread pool. lofty reads tags, and results are written to SQLite in batches. Progress shows in an `AdwBanner`.
 - Incremental updates come from inotify events. A periodic mtime check catches anything that was missed.
-- **The app never changes a music file.** The one writer in the music folder is the pull from a NAS (§6.5, the owner, 2026-12-03, as on Jewelcase Mobile): it only copies whole files from the NAS and moves only its own copies to the trash, after the user agreed.
+- **The app never changes a music file.** The one writer in the music folder is the pull from a NAS (§6.5, the owner, 2026-12-03, as on Jewelcase Mobile): it only copies whole files from the NAS and moves only its own copies to the trash, after the user agreed; a file it would replace goes to the trash first unless it's its own unchanged copy.
 - **Symlinks are not allowed (for now).** The scanner skips every symlink, whether it points to a file or a folder, and the folder chooser refuses a symlinked folder as a library folder, with a short explanation. This keeps out, for example, a link to a synced cloud copy of the library that would otherwise show every album twice. Files are identified by canonical path, so overlapping library folders (one inside another) are rejected too.
 
 ### 3.2 Schema (simplified)
@@ -432,7 +432,13 @@ is out of reach. The code is the `nas` crate (no GTK), run on a thread by `app/s
   downloaded already, plus 1 GB), else nothing is written. Each file goes into
   `.jcpull-<name>` beside its place, resumed with `Range` when the part is of the same version
   (recorded when it starts), checked against the listed size, then renamed into place. The
-  record is saved after each file. The file watcher ignores events on hidden names, so the
+  record is saved after each file. A file in place gets the NAS's date, so the pull's own
+  unchanged copy is known by size and date; any other file at that place (copied by hand
+  in another version, or a pulled copy changed here: lyrembed, a tag editor) goes to the
+  trash before the rename, and where it can't, the file isn't replaced (it counts as
+  failed). A desktop's files change in place, a phone's don't: the phone's rules alone
+  would have replaced them. A `206` must start at the byte asked for, or at 0 (then it's
+  the whole file). The file watcher ignores events on hidden names, so the
   parts' writes don't put the scan off. The library scans afterwards, also after *Stop*.
 - **Removal**: *Gone From the NAS* asks first, then moves only recorded copies to the trash
   (GIO; folders left empty go too). Where there's no trash (GIO refuses on some mounts), the
@@ -440,8 +446,9 @@ is out of reach. The code is the `nas` crate (no GTK), run on a thread by `app/s
 - **The Flatpak** has `--filesystem=xdg-music` (read-write) for it.
 - *As built (2026-12-03)*: tested against a WebDAV stand-in in `nas/tests/pull.rs` (listing
   and its fallbacks, Basic login, `Range`/`If-Range` in the fixed form, a broken download
-  resumed, a part of an older version started over, no room, adopted copies, only own copies
-  removed, HTTPS with a test authority, the mounted source); end to end headless against
+  resumed, a part of an older version started over, a 206 from byte 0, no room, adopted
+  copies, files changed here trashed before they're replaced (and kept without a trash),
+  only own copies removed, HTTPS with a test authority, the mounted source); end to end headless against
   `rclone serve webdav` in a network namespace with only loopback (5 files with `&`, `%` and
   umlauts identical; a changed file pulled again; a 37 MB pull stopped at 16.6 MB and resumed
   from there with a 206; *Move to Trash* clicked through its dialog, the copy in the scratch

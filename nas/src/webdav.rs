@@ -307,12 +307,43 @@ impl WebDav {
             .body(())
             .map_err(|e| DavError::Address(e.to_string()))?;
         let response = self.run(request)?;
-        let partial = response.status().as_u16() == 206;
+        let partial = if response.status().as_u16() == 206 {
+            // Where the bytes start: as asked, or from the file's start (the
+            // whole file); anything else would mix into the part.
+            let start = response
+                .headers()
+                .get("content-range")
+                .and_then(|v| v.to_str().ok())
+                .and_then(range_start);
+            match start {
+                Some(start) if start == from => from > 0,
+                Some(0) => false,
+                _ => {
+                    return Err(DavError::Answer(format!(
+                        "a range not from byte {from} for {path}"
+                    )));
+                }
+            }
+        } else {
+            false
+        };
         Ok(Download {
             reader: Box::new(response.into_body().into_reader()),
             partial,
         })
     }
+}
+
+/// The first byte of a `Content-Range: bytes 100-199/200`.
+fn range_start(value: &str) -> Option<u64> {
+    value
+        .trim()
+        .strip_prefix("bytes ")?
+        .split_once('-')?
+        .0
+        .trim()
+        .parse()
+        .ok()
 }
 
 /// `https://host[:port][/path]/` and its path; https:// when no scheme is

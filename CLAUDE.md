@@ -191,8 +191,9 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 - **Jewelcase never changes music files**; the companion tools do. Don't rewrite music files
   without asking. The one writer in the music folder is the pull from a NAS (the owner,
   2026-12-03, as on Jewelcase Mobile): it **only copies whole files from the NAS and moves only
-  its own copies to the trash** (those in its record, and only after the user agreed); never
-  another file of the music folder (CONCEPT.md §6.5).
+  its own copies to the trash** (those in its record, and only after the user agreed); a file
+  it would replace that isn't its own unchanged copy goes to the trash first (none: not
+  replaced). Never another file of the music folder (CONCEPT.md §6.5).
 - **Don't read or print secrets**: Spotify tokens, the gh token, the Soloist API key (soloistd's
   `config.json` holds it: read only the keys you need, e.g. `device_name`, `websocket`).
 - **Tests that open windows or play audio run in `build-aux/headless.sh`** (see Testing). If

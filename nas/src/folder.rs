@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use crate::plan::{LocalFile, RemoteFile};
 use crate::pull::{Opened, PullTarget, RemoteLibrary};
@@ -127,6 +127,18 @@ impl PullTarget for FolderTarget {
         walk(&self.root)
     }
 
+    fn local(&self, path: &str) -> Option<LocalFile> {
+        let meta = fs::symlink_metadata(self.place(path).ok()?).ok()?;
+        // A folder in the way is never set aside: the rename onto it fails.
+        if meta.is_dir() {
+            return None;
+        }
+        Some(LocalFile {
+            size: meta.len(),
+            modified: modified_ms(&meta),
+        })
+    }
+
     fn part_size(&self, path: &str) -> u64 {
         self.part(path)
             .and_then(fs::metadata)
@@ -147,8 +159,20 @@ impl PullTarget for FolderTarget {
         Ok(Box::new(io::BufWriter::with_capacity(256 * 1024, file)))
     }
 
-    fn commit(&self, path: &str) -> io::Result<()> {
-        fs::rename(self.part(path)?, self.place(path)?)
+    fn commit(&self, path: &str, modified: i64) -> io::Result<()> {
+        let part = self.part(path)?;
+        if modified > 0 {
+            // The NAS's date: a copy is then recognised as the pull's own.
+            OpenOptions::new()
+                .write(true)
+                .open(&part)?
+                .set_modified(UNIX_EPOCH + Duration::from_millis(modified as u64))?;
+        }
+        fs::rename(part, self.place(path)?)
+    }
+
+    fn set_aside(&self, path: &str) -> io::Result<()> {
+        (self.remover)(&self.place(path)?)
     }
 
     fn remove(&self, path: &str) -> io::Result<()> {
@@ -453,7 +477,7 @@ mod tests {
             let mut part = target.open_part("A/B/01.flac", true).unwrap();
             part.write_all(b"de").unwrap();
         }
-        target.commit("A/B/01.flac").unwrap();
+        target.commit("A/B/01.flac", 0).unwrap();
         assert_eq!(fs::read(dir.path().join("A/B/01.flac")).unwrap(), b"abcde");
         assert_eq!(target.part_size("A/B/01.flac"), 0);
         assert_eq!(target.files().unwrap()["A/B/01.flac"].size, 5);

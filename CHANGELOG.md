@@ -12,8 +12,9 @@ All notable changes to Jewelcase are documented here. The format follows
   your computer, and later only what's new or changed there (Preferences → Integrations →
   *NAS*: a WebDAV server, or the NAS's share mounted here). *Check* shows what a pull
   would do; the pull shows its progress in a banner, can be stopped, and goes on where it
-  stopped. Files you copied yourself are counted, not copied again, and copies of files gone
-  from the NAS go to the trash when you agree.
+  stopped. Files you copied yourself are counted, not copied again; a file here that differs
+  from the NAS's goes to the trash before it's replaced, and copies of files gone from the NAS
+  go to the trash when you agree.
 - **A disc's sheen in the player**: the full player's cover lies on fine grooves and two wedges
   of light in its colours, as in the album, playlist and artist panels.
 
