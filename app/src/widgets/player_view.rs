@@ -18,7 +18,7 @@ use gtk::glib;
 use jewelcase_core::library::covers::CoverSize;
 
 use super::mini_player::update_play_button;
-use super::{CoverImage, LyricsView, QueueView};
+use super::{CoverImage, DiscSheen, LyricsView, QueueView};
 use crate::application::JewelcaseApplication;
 use crate::objects::TrackObject;
 use crate::player::Player;
@@ -76,6 +76,8 @@ mod imp {
         pub overlay: TemplateChild<gtk::Overlay>,
         #[template_child]
         pub backdrop: TemplateChild<gtk::Picture>,
+        #[template_child]
+        pub sheen: TemplateChild<DiscSheen>,
         #[template_child]
         pub toolbar: TemplateChild<adw::ToolbarView>,
         #[template_child]
@@ -182,6 +184,7 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             CoverImage::ensure_type();
+            DiscSheen::ensure_type();
             crate::widgets::Visualizer::ensure_type();
             LyricsView::ensure_type();
             QueueView::ensure_type();
@@ -247,6 +250,7 @@ impl PlayerView {
         let player = JewelcaseApplication::get().player();
         // The overlay sizes itself from the controls, not the backdrop.
         imp.overlay.set_measure_overlay(&*imp.toolbar, true);
+        imp.sheen.follow(&imp.cover);
         // Another font or text size: the wide layout's measured minimum
         // (too_wide) no longer holds.
         if let Some(settings) = gtk::Settings::default() {

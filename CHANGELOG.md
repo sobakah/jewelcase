@@ -4,6 +4,13 @@ All notable changes to Jewelcase are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **A disc's sheen in the player**: the full player's cover lies on fine grooves and two wedges
+  of light in its colours, as in the album, playlist and artist panels.
+
 ## [0.15.0] — 2026-12-02
 
 The library database doesn't change; 0.14.0 still opens it.

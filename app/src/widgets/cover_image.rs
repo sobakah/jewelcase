@@ -40,6 +40,18 @@ mod imp {
         /// Drawn in a CD jewel case (a hidden extra: window.rs).
         #[property(get, set = Self::set_case)]
         pub case: Cell<bool>,
+        /// Called after each layout (the player's disc sheen follows it).
+        pub placed: Placed,
+    }
+
+    /// Callbacks run after a layout (no signal: grid tiles lay out often).
+    #[derive(Default)]
+    pub struct Placed(pub RefCell<Vec<Box<dyn Fn()>>>);
+
+    impl std::fmt::Debug for Placed {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "Placed({})", self.0.borrow().len())
+        }
     }
 
     impl Default for CoverImage {
@@ -64,6 +76,7 @@ mod imp {
                     .build(),
                 key: RefCell::default(),
                 case: Cell::new(false),
+                placed: Placed::default(),
             }
         }
     }
@@ -137,6 +150,9 @@ mod imp {
             ] {
                 child.allocate(side, side, baseline, Some(transform.clone()));
             }
+            for placed in self.placed.0.borrow().iter() {
+                placed();
+            }
         }
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             self.parent_snapshot(snapshot);
@@ -207,6 +223,11 @@ impl CoverImage {
     /// The cache key of the cover shown (`None` for other images).
     pub fn key(&self) -> Option<String> {
         self.imp().key.borrow().clone()
+    }
+
+    /// Runs `placed` after each layout of the cover.
+    pub fn connect_placed(&self, placed: impl Fn() + 'static) {
+        self.imp().placed.0.borrow_mut().push(Box::new(placed));
     }
 
     /// The picture showing the cover (empty while the placeholder shows).

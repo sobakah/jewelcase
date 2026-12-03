@@ -107,6 +107,7 @@ mod imp {
                                 radius,
                                 hues: sheen_hues(self.tint.get(), palette, dark),
                                 groove,
+                                reach: None,
                             });
                     draw(
                         snapshot,
@@ -204,11 +205,15 @@ impl CoverBackdrop {
 
 /// The sheen over the backdrop: centred on the cover (`radius` its half
 /// side), the wedges in `hues`, the grooves in `groove` (the text colour).
-struct Sheen {
-    center: graphene::Point,
-    radius: f32,
-    hues: [gdk::RGBA; 4],
-    groove: gdk::RGBA,
+/// `reach`: how far from the centre the sheen goes, fading out (`None`:
+/// to the area's far corner, at 15 % there; the panels' backdrop fades it
+/// out itself).
+pub(super) struct Sheen {
+    pub center: graphene::Point,
+    pub radius: f32,
+    pub hues: [gdk::RGBA; 4],
+    pub groove: gdk::RGBA,
+    pub reach: Option<f32>,
 }
 
 /// Where the backdrop is drawn: `width` × `height` at the top of a widget
@@ -294,12 +299,13 @@ fn draw(
 
 /// The grooves and the bow tie of light over `area`, strongest near the
 /// cover and fading away from it (the backdrop's fade ends them too).
-fn draw_sheen(snapshot: &gtk::Snapshot, area: &graphene::Rect, sheen: &Sheen) {
+pub(super) fn draw_sheen(snapshot: &gtk::Snapshot, area: &graphene::Rect, sheen: &Sheen) {
     let Sheen {
         center,
         radius,
         hues,
         groove,
+        reach,
     } = sheen;
     let corner = |x: f32, y: f32| (x - center.x()).hypot(y - center.y());
     let outer = [
@@ -311,6 +317,7 @@ fn draw_sheen(snapshot: &gtk::Snapshot, area: &graphene::Rect, sheen: &Sheen) {
     .into_iter()
     .fold(0.0, f32::max)
         + 8.0;
+    let outer = reach.map_or(outer, |reach| reach.min(outer));
     if outer <= *radius {
         return;
     }
@@ -327,11 +334,19 @@ fn draw_sheen(snapshot: &gtk::Snapshot, area: &graphene::Rect, sheen: &Sheen) {
         outer,
         0.0,
         1.0,
-        &[
-            gsk::ColorStop::new(0.0, gdk::RGBA::BLACK),
-            gsk::ColorStop::new(0.35, gdk::RGBA::BLACK),
-            gsk::ColorStop::new(1.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.15)),
-        ],
+        &match reach {
+            None => [
+                gsk::ColorStop::new(0.0, gdk::RGBA::BLACK),
+                gsk::ColorStop::new(0.35, gdk::RGBA::BLACK),
+                gsk::ColorStop::new(1.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.15)),
+            ],
+            // Gone at its reach.
+            Some(_) => [
+                gsk::ColorStop::new(0.0, gdk::RGBA::BLACK),
+                gsk::ColorStop::new(0.45, gdk::RGBA::BLACK),
+                gsk::ColorStop::new(1.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)),
+            ],
+        },
     );
     snapshot.pop();
 
@@ -393,7 +408,7 @@ fn draw_sheen(snapshot: &gtk::Snapshot, area: &graphene::Rect, sheen: &Sheen) {
 }
 
 /// A texture's main colours (`cover_palette`), from a smaller copy.
-fn texture_palette(texture: &gdk::Texture) -> Vec<[u8; 3]> {
+pub(super) fn texture_palette(texture: &gdk::Texture) -> Vec<[u8; 3]> {
     let mut downloader = gdk::TextureDownloader::new(texture);
     downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
     let (bytes, stride) = downloader.download_bytes();
@@ -457,7 +472,11 @@ fn cover_palette(pixels: &[[u8; 4]]) -> Vec<[u8; 3]> {
 /// on the page (`dark`: lifted to light tones), make most of each, so a
 /// grey cover shines silvery with a hint of colour and a colourful one in
 /// its own colours.
-fn sheen_hues(dominant: Option<[u8; 3]>, palette: &[[u8; 3]], dark: bool) -> [gdk::RGBA; 4] {
+pub(super) fn sheen_hues(
+    dominant: Option<[u8; 3]>,
+    palette: &[[u8; 3]],
+    dark: bool,
+) -> [gdk::RGBA; 4] {
     let base = dominant.or_else(|| palette.first().copied());
     let (hue, saturation, _) = base.map_or((210.0, 0.0, 0.0), hsv);
     let saturation = saturation.max(0.55);
