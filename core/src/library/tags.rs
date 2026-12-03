@@ -58,10 +58,38 @@ pub struct Lyrics {
 
 #[derive(Debug, thiserror::Error)]
 pub enum TagError {
-    #[error("cannot open file: {0}")]
+    /// The file couldn't be opened or read: no permission, a share gone.
+    #[error("cannot read file: {0}")]
     Io(#[from] std::io::Error),
-    #[error("cannot read tags: {0}")]
-    Lofty(#[from] lofty::error::FileParseError),
+    #[error("cannot read tags: {}", causes(.0))]
+    Lofty(lofty::error::FileParseError),
+}
+
+impl From<lofty::error::FileParseError> for TagError {
+    /// lofty's message is only "failed to parse file", also when the file
+    /// couldn't be read at all: an I/O error under it is the real cause.
+    fn from(err: lofty::error::FileParseError) -> Self {
+        let mut cause = std::error::Error::source(&err);
+        while let Some(error) = cause {
+            if let Some(io) = error.downcast_ref::<std::io::Error>() {
+                return Self::Io(std::io::Error::new(io.kind(), io.to_string()));
+            }
+            cause = error.source();
+        }
+        Self::Lofty(err)
+    }
+}
+
+/// An error and its causes, "a: b: c".
+fn causes(err: &dyn std::error::Error) -> String {
+    let mut text = err.to_string();
+    let mut cause = err.source();
+    while let Some(error) = cause {
+        text.push_str(": ");
+        text.push_str(&error.to_string());
+        cause = error.source();
+    }
+    text
 }
 
 /// Reads tags and stream properties. Pictures are not kept; use
@@ -392,6 +420,37 @@ mod tests {
         std::fs::write(&path, flac_with_comments(&["TITLE=Airbag"])).unwrap();
         let (tags, _) = read_tags(&path).unwrap();
         assert!(tags.isrcs.is_empty() && tags.isrc.is_none());
+    }
+
+    /// A file without read permission (as on a NAS share whose files lost
+    /// their mode) is skipped as unreadable, not as a file that couldn't
+    /// be parsed.
+    #[test]
+    fn an_unreadable_file_names_the_real_cause() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.flac");
+        std::fs::write(&path, flac_with_comments(&["TITLE=Airbag"])).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if File::open(&path).is_ok() {
+            // Root reads it anyway: nothing to test.
+            return;
+        }
+        let message = read_tags(&path).unwrap_err().to_string();
+        assert!(message.contains("ermission denied"), "{message}");
+        let message = read_front_cover(&path).unwrap_err().to_string();
+        assert!(message.contains("ermission denied"), "{message}");
+
+        // A file that isn't one still says what lofty found.
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::write(&path, b"not a flac file").unwrap();
+        let message = read_tags(&path).unwrap_err().to_string();
+        assert!(message.starts_with("cannot read tags: "), "{message}");
+        assert!(
+            message.len() > "cannot read tags: failed to parse file".len(),
+            "{message}"
+        );
     }
 
     #[test]
