@@ -48,6 +48,13 @@
   </branding>
 
   <releases>
+    <release version="0.16.1" date="2026-12-04" type="development">
+      <description>
+        <ul>
+          <li>A file pulled from your NAS and changed here keeps your changes until it changes on the NAS</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.16.0" date="2026-12-03" type="development">
       <description>
         <ul>

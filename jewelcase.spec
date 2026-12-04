@@ -6,7 +6,7 @@
 %global app_id io.github.sobakah.Jewelcase
 
 Name:           jewelcase
-Version:        0.16.0
+Version:        0.16.1
 Release:        1%{?dist}
 Summary:        Album-focused local music player
 
@@ -106,6 +106,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Fri Dec 04 2026 sobakah - 0.16.1-1
+- A pulled copy changed here keeps its changes until the NAS's file changes
+
 * Thu Dec 03 2026 sobakah - 0.16.0-1
 - Pull the library from a NAS into a music folder here
 - A disc's sheen around the full player's cover
