@@ -1,5 +1,7 @@
 //! What a pull does, worked out before anything is written (CONCEPT.md
-//! §6.5; Jewelcase Mobile's `nas/PullPlan.kt`, the same rules).
+//! §6.5). Jewelcase Mobile's `nas/PullPlan.kt` has the same rules but one:
+//! there a pulled copy is up to date only with its pulled size too, since a
+//! phone's files don't change in place.
 
 use std::collections::{HashMap, HashSet};
 

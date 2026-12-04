@@ -438,8 +438,8 @@ is out of reach. The code is the `nas` crate (no GTK), run on a thread by `app/s
   unchanged copy is known by size and date; any other file at that place (copied by hand
   in another version, or a pulled copy changed here: lyrembed, a tag editor) goes to the
   trash before the rename, and where it can't, the file isn't replaced (it counts as
-  failed). A desktop's files change in place, a phone's don't: the phone's rules alone
-  would have replaced them. A `206` must start at the byte asked for, or at 0 (then it's
+  failed). A pulled copy changed here gets this far only once the NAS's file has changed;
+  until then the plan counts it as up to date. A `206` must start at the byte asked for, or at 0 (then it's
   the whole file). The file watcher ignores events on hidden names, so the
   parts' writes don't put the scan off. The library scans afterwards, also after *Stop*.
 - **Removal**: *Gone From the NAS* asks first, then moves only recorded copies to the trash
