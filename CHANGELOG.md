@@ -6,6 +6,22 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A short bio for artists on Spotify**: the page of an artist who isn't in your library shows
+  their Wikipedia summary and a Wikipedia link, as library artists' pages do (needs online
+  lookups and Wikidata in Preferences). It's kept, so the page opens with it next time.
+
+### Fixed
+
+- Pictures in search results from Spotify stay when you search again: images already
+  downloaded didn't show, and stayed placeholders until something new was downloaded. The same
+  in a playlist's *Add Songs* search.
+- Pictures from Spotify appear sooner: several are downloaded at once, and each batch shows as
+  it arrives.
+- Artists from your library show their portrait in search results also before you've seen them
+  in the artist grid: searching for them looks them up, and the portrait appears once it's found.
+
 ## [0.16.1] — 2026-12-04
 
 The library database doesn't change; 0.16.0 still opens it.

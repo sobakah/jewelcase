@@ -111,6 +111,14 @@ pub enum Identity {
     NotFound,
 }
 
+/// An artist's Wikipedia summary and article, for artists outside the
+/// library.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ArtistBio {
+    pub bio: Option<String>,
+    pub wikipedia_url: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtistInfo {
     pub identity: Identity,
@@ -313,17 +321,42 @@ impl Client {
     /// The Wikidata item that names this MusicBrainz artist (P434), if
     /// exactly one does.
     fn wikidata_by_mbid(&self, mbid: &str) -> Result<Option<String>> {
+        self.wikidata_with(&format!("haswbstatement:P434={mbid}"))
+    }
+
+    /// The one Wikidata item matching `search` (a `haswbstatement:`).
+    fn wikidata_with(&self, search: &str) -> Result<Option<String>> {
         let json = self.json(
             "https://www.wikidata.org/w/api.php",
             &[
                 ("action", "query"),
                 ("list", "search"),
-                ("srsearch", &format!("haswbstatement:P434={mbid}")),
+                ("srsearch", search),
                 ("srlimit", "2"),
                 ("format", "json"),
             ],
         )?;
         Ok(parse_wikidata_search(&json))
+    }
+
+    /// A Spotify artist's Wikipedia article (in `language`, else English)
+    /// and its summary, found through Wikidata's Spotify artist ID (P1902):
+    /// exact, no search by name. Empty when Wikidata or Wikipedia doesn't
+    /// know them.
+    pub fn spotify_artist_bio(&self, spotify_id: &str, language: &str) -> Result<ArtistBio> {
+        let Some(search) = spotify_id_search(spotify_id) else {
+            return Ok(ArtistBio::default());
+        };
+        let Some(qid) = self.wikidata_with(&search)? else {
+            return Ok(ArtistBio::default());
+        };
+        let Some(url) = self.wikidata(&qid, language)?.wikipedia_url else {
+            return Ok(ArtistBio::default());
+        };
+        Ok(ArtistBio {
+            bio: self.wikipedia_summary(&url)?,
+            wikipedia_url: Some(url),
+        })
     }
 
     fn wikidata(&self, qid: &str, language: &str) -> Result<WikidataInfo> {
@@ -659,6 +692,13 @@ pub fn parse_release_isrcs(release: &Value) -> Vec<(u32, u32, String)> {
         }
     }
     isrcs
+}
+
+/// Wikidata's search for the item with this Spotify artist ID; `None` for
+/// what isn't one (base62), which would change the search.
+pub fn spotify_id_search(spotify_id: &str) -> Option<String> {
+    (!spotify_id.is_empty() && spotify_id.chars().all(|c| c.is_ascii_alphanumeric()))
+        .then(|| format!("haswbstatement:P1902={spotify_id}"))
 }
 
 pub fn parse_wikidata_search(json: &Value) -> Option<String> {
@@ -1025,6 +1065,18 @@ fn path_segment(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_spotify_id_is_searched_on_wikidata_as_is() {
+        assert_eq!(
+            spotify_id_search("3Nrfpe0tUJi4K4DXYWgMUX").as_deref(),
+            Some("haswbstatement:P1902=3Nrfpe0tUJi4K4DXYWgMUX")
+        );
+        // Anything else would be part of the search's syntax.
+        assert_eq!(spotify_id_search(""), None);
+        assert_eq!(spotify_id_search("abc OR haswbstatement:P31=Q5"), None);
+        assert_eq!(spotify_id_search("abc|def"), None);
+    }
 
     #[test]
     fn wikipedia_titles_are_one_path_segment() {

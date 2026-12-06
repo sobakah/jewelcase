@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use jewelcase_core::db::{ArtistMeta, Database};
+use jewelcase_core::db::{ArtistMeta, Database, SpotifyArtistBio};
 use jewelcase_core::library::covers::{self, CoverCache};
 use jewelcase_core::library::grouping::album_folder;
 use jewelcase_metadata::{
@@ -98,6 +98,13 @@ pub enum Job {
         name: String,
         titles: Vec<String>,
         reply: async_channel::Sender<Result<Vec<jewelcase_metadata::DeezerTrack>, String>>,
+    },
+    /// A Spotify artist's biography from Wikipedia (through Wikidata),
+    /// kept in the database; replies with it, or why it couldn't be asked.
+    SpotifyBio {
+        spotify_id: String,
+        language: String,
+        reply: async_channel::Sender<Result<SpotifyArtistBio, String>>,
     },
     /// A Deezer song's ISRC, to find it on Spotify when it's played.
     DeezerIsrc {
@@ -357,6 +364,28 @@ impl Worker {
                 reply,
             } => {
                 let _ = reply.send_blocking(self.popular_songs(&key, &name, titles));
+            }
+            Job::SpotifyBio {
+                spotify_id,
+                language,
+                reply,
+            } => {
+                let result = match self.client.spotify_artist_bio(&spotify_id, &language) {
+                    Ok(found) => {
+                        let bio = SpotifyArtistBio {
+                            language,
+                            bio: found.bio,
+                            wikipedia_url: found.wikipedia_url,
+                            checked: now(),
+                        };
+                        if let Err(err) = self.db.store_spotify_artist_bio(&spotify_id, &bio) {
+                            tracing::warn!("Cannot keep the biography: {err}");
+                        }
+                        Ok(bio)
+                    }
+                    Err(err) => Err(err.to_string()),
+                };
+                let _ = reply.send_blocking(result);
             }
             Job::DeezerIsrc { track_id, reply } => {
                 let _ = reply
@@ -883,6 +912,18 @@ pub fn now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
+/// A Spotify artist's kept biography still holds: in this language, and
+/// not older than a lookup's (a month; "not found" a week).
+pub fn bio_is_fresh(kept: &SpotifyArtistBio, language: &str, now: i64) -> bool {
+    let age = now - kept.checked;
+    let limit = if kept.wikipedia_url.is_some() {
+        REFRESH_DONE
+    } else {
+        REFRESH_FAILED
+    };
+    kept.language == language && (0..limit).contains(&age)
+}
+
 /// The UI language for Wikipedia links, e.g. "de".
 pub fn language() -> String {
     gtk::glib::language_names()
@@ -890,4 +931,32 @@ pub fn language() -> String {
         .map(|l| l.split(['_', '.', '@']).next().unwrap_or("").to_owned())
         .find(|l| l.len() == 2 || l.len() == 3)
         .unwrap_or_else(|| "en".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kept(found: bool, checked: i64) -> SpotifyArtistBio {
+        SpotifyArtistBio {
+            language: "de".into(),
+            bio: found.then(|| "A band.".into()),
+            wikipedia_url: found.then(|| "https://de.wikipedia.org/wiki/A".into()),
+            checked,
+        }
+    }
+
+    #[test]
+    fn a_kept_biography_holds_a_month_and_not_found_a_week() {
+        let day = 24 * 3600;
+        let now = 100 * day;
+        assert!(bio_is_fresh(&kept(true, now - 29 * day), "de", now));
+        assert!(!bio_is_fresh(&kept(true, now - 31 * day), "de", now));
+        assert!(bio_is_fresh(&kept(false, now - 6 * day), "de", now));
+        assert!(!bio_is_fresh(&kept(false, now - 8 * day), "de", now));
+        // Another language: asked again.
+        assert!(!bio_is_fresh(&kept(true, now - day), "en", now));
+        // A clock set back: asked again rather than kept for ever.
+        assert!(!bio_is_fresh(&kept(true, now + day), "de", now));
+    }
 }

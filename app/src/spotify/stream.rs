@@ -54,8 +54,18 @@ impl Spotify {
             .into_iter()
             .map(|(_, url)| url)
             .collect();
-        fetch_covers(wanted, || {
-            JewelcaseApplication::get().player().covers_arrived()
+        if wanted.is_empty() {
+            return;
+        }
+        gtk::glib::spawn_future_local(async move {
+            let fetched = gtk::gio::spawn_blocking(move || fetch_into_cache(&wanted))
+                .await
+                .unwrap_or_default();
+            // Shown before they arrived: show them now (the queue is
+            // redrawn, so not when all were there already).
+            if fetched.downloaded > 0 {
+                JewelcaseApplication::get().player().covers_arrived();
+            }
         });
     }
 }
@@ -63,6 +73,77 @@ impl Spotify {
 /// The cache key of a Spotify image's cover.
 pub fn image_cover_key(url: &str) -> String {
     jewelcase_core::library::covers::cover_key('s', url.as_bytes())
+}
+
+/// Images downloaded at once (Spotify's image server is a CDN, with no
+/// quota; one at a time, a search's 40 images took many seconds).
+const PARALLEL_DOWNLOADS: usize = 6;
+
+/// What a round of downloads left in the cache.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Fetched {
+    /// The URLs whose cover is in the cache now: there already, or
+    /// downloaded (in the order asked).
+    ready: Vec<String>,
+    /// How many of them were downloaded.
+    downloaded: usize,
+}
+
+/// Puts the images of `urls` into the cover cache: `has` tells which are
+/// there already, `download` fetches and stores one (`true`: stored),
+/// `PARALLEL_DOWNLOADS` at a time.
+fn fetch_all(
+    urls: &[String],
+    has: impl Fn(&str) -> bool,
+    download: impl Fn(&str) -> bool + Sync,
+) -> Fetched {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let missing: Vec<&String> = urls.iter().filter(|url| !has(url)).collect();
+    let stored: Vec<std::sync::atomic::AtomicBool> =
+        missing.iter().map(|_| Default::default()).collect();
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..PARALLEL_DOWNLOADS.min(missing.len()) {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(url) = missing.get(index) else { break };
+                    stored[index].store(download(url), Ordering::Relaxed);
+                }
+            });
+        }
+    });
+    let downloaded: std::collections::HashSet<&str> = missing
+        .iter()
+        .zip(&stored)
+        .filter(|(_, ok)| ok.load(Ordering::Relaxed))
+        .map(|(url, _)| url.as_str())
+        .collect();
+    let ready = urls
+        .iter()
+        .filter(|url| downloaded.contains(url.as_str()) || has(url))
+        .cloned()
+        .collect();
+    Fetched {
+        ready,
+        downloaded: downloaded.len(),
+    }
+}
+
+/// `fetch_all` with the cover cache and Spotify's image server.
+fn fetch_into_cache(urls: &[String]) -> Fetched {
+    let covers = crate::config::cover_cache();
+    fetch_all(
+        urls,
+        |url| covers.has(&image_cover_key(url)),
+        |url| match jewelcase_spotify::download_image(url) {
+            Ok(data) => covers.generate(&image_cover_key(url), data).is_ok(),
+            Err(err) => {
+                tracing::info!("Cannot load a cover: {err}");
+                false
+            }
+        },
+    )
 }
 
 /// Downloads Spotify images in batches; `done` gets each batch's URLs
@@ -75,54 +156,28 @@ pub fn fetch_covers_in_batches(urls: Vec<String>, done: impl Fn(Vec<String>) + '
     gtk::glib::spawn_future_local(async move {
         for chunk in urls.chunks(BATCH) {
             let chunk = chunk.to_vec();
-            let ready = gtk::gio::spawn_blocking(move || {
-                let covers = crate::config::cover_cache();
-                chunk
-                    .into_iter()
-                    .filter(|url| {
-                        let key = image_cover_key(url);
-                        covers.has(&key)
-                            || jewelcase_spotify::download_image(url)
-                                .ok()
-                                .is_some_and(|data| covers.generate(&key, data).is_ok())
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .await
-            .unwrap_or_default();
-            if !ready.is_empty() {
-                done(ready);
+            let fetched = gtk::gio::spawn_blocking(move || fetch_into_cache(&chunk))
+                .await
+                .unwrap_or_default();
+            if !fetched.ready.is_empty() {
+                done(fetched.ready);
             }
         }
     });
 }
 
 /// Downloads Spotify images into the cover cache (skipping cached ones);
-/// `done` runs on the main thread when any arrived.
+/// `done` runs on the main thread once they're there, also when all of
+/// them were there already (not when none could be downloaded).
 pub fn fetch_covers(urls: Vec<String>, done: impl FnOnce() + 'static) {
     if urls.is_empty() {
         return;
     }
     gtk::glib::spawn_future_local(async move {
-        let made = gtk::gio::spawn_blocking(move || {
-            let covers = crate::config::cover_cache();
-            let mut made = 0;
-            for url in urls {
-                let key = image_cover_key(&url);
-                if covers.has(&key) {
-                    continue;
-                }
-                match jewelcase_spotify::download_image(&url) {
-                    Ok(data) => made += usize::from(covers.generate(&key, data).is_ok()),
-                    Err(err) => tracing::info!("Cannot load a cover: {err}"),
-                }
-            }
-            made
-        })
-        .await
-        .unwrap_or(0);
-        // Shown before they arrived: show them now.
-        if made > 0 {
+        let fetched = gtk::gio::spawn_blocking(move || fetch_into_cache(&urls))
+            .await
+            .unwrap_or_default();
+        if !fetched.ready.is_empty() {
             done();
         }
     });
@@ -506,5 +561,76 @@ impl Spotify {
             Backend::Soloist => self.soloist_position(),
             Backend::Librespot => self.librespot_position(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use super::*;
+
+    fn urls(names: &[&str]) -> Vec<String> {
+        names
+            .iter()
+            .map(|n| format!("https://i.scdn.co/image/{n}"))
+            .collect()
+    }
+
+    /// A search shown again: its images were all in the cache, nothing was
+    /// downloaded, and the rows waiting for them never got them (only a
+    /// download counted as "arrived").
+    #[test]
+    fn cached_images_count_as_ready() {
+        let asked = Mutex::new(Vec::new());
+        let fetched = fetch_all(
+            &urls(&["a", "b"]),
+            |_| true,
+            |url| {
+                asked.lock().unwrap().push(url.to_owned());
+                true
+            },
+        );
+        assert_eq!(fetched.ready, urls(&["a", "b"]));
+        assert_eq!(fetched.downloaded, 0);
+        assert!(asked.lock().unwrap().is_empty(), "nothing downloaded again");
+    }
+
+    #[test]
+    fn missing_images_are_downloaded_and_failures_left_out() {
+        let all = urls(&["cached", "new", "broken"]);
+        let fetched = fetch_all(
+            &all,
+            |url| url.ends_with("cached"),
+            |url| url.ends_with("new"),
+        );
+        assert_eq!(fetched.ready, urls(&["cached", "new"]));
+        assert_eq!(fetched.downloaded, 1);
+    }
+
+    /// One at a time, a search's images took many seconds to appear.
+    #[test]
+    fn images_are_downloaded_side_by_side() {
+        let running = AtomicUsize::new(0);
+        let most = AtomicUsize::new(0);
+        let names: Vec<String> = (0..12).map(|i| i.to_string()).collect();
+        let all = urls(&names.iter().map(String::as_str).collect::<Vec<_>>());
+        let fetched = fetch_all(
+            &all,
+            |_| false,
+            |_| {
+                let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(now, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(30));
+                running.fetch_sub(1, Ordering::SeqCst);
+                true
+            },
+        );
+        assert_eq!(fetched.ready, all, "in the order asked");
+        assert_eq!(fetched.downloaded, 12);
+        assert!(most.load(Ordering::SeqCst) > 1, "more than one at once");
+        assert!(most.load(Ordering::SeqCst) <= PARALLEL_DOWNLOADS);
     }
 }

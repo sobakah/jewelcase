@@ -191,6 +191,8 @@ impl Section {
 #[derive(Debug, Default)]
 pub struct Shown {
     artists: Vec<i64>,
+    /// The library artists' portraits, updated when their lookup ends.
+    portraits: Vec<(i64, CoverImage)>,
     album_groups: Vec<String>,
     tracks: Vec<i64>,
     playlists: Vec<i64>,
@@ -290,6 +292,24 @@ mod imp {
             }
             self.kinds.set_active_name(Some("all"));
             self.sources.set_active_name(Some("everywhere"));
+            // A library artist's portrait that arrived after its row.
+            let library = JewelcaseApplication::get().library();
+            let changed = library.connect_local(
+                "artist-changed",
+                false,
+                glib::clone!(
+                    #[weak]
+                    obj,
+                    #[upgrade_or]
+                    None,
+                    move |values| {
+                        let id = values[1].get::<i64>().ok()?;
+                        obj.artist_changed(id);
+                        None
+                    }
+                ),
+            );
+            crate::widgets::disconnect_with(&*obj, &library, changed);
             crate::widgets::set_accessible_label(
                 self.kinds.upcast_ref::<gtk::Widget>(),
                 &gettext("What to Show"),
@@ -624,16 +644,37 @@ impl SearchView {
         let info = artist.artist();
         let picture = Self::small_cover(None);
         picture.set_placeholder_icon("avatar-default-symbolic");
-        let portrait = info
-            .portrait_key
-            .as_deref()
-            .and_then(|k| covers::portrait(k, CoverSize::Grid));
-        picture.set_texture(portrait.as_ref());
+        Self::show_portrait(&picture, info.portrait_key.as_deref());
+        self.imp()
+            .shown
+            .borrow_mut()
+            .portraits
+            .push((id, picture.clone()));
+        // Shown, so looked up if due, like an artist tile: one never
+        // scrolled to in the grid had no portrait here.
+        library.request_lookup(&artist);
         let row = Self::row(&info.name, &format::song_count(info.track_count), &picture);
         row.add_suffix(&Self::source_icon(true));
         row.set_action_name(Some("win.show-artist"));
         row.set_action_target_value(Some(&id.to_variant()));
         section.append(&row, true);
+    }
+
+    fn show_portrait(picture: &CoverImage, key: Option<&str>) {
+        let portrait = key.and_then(|k| covers::portrait(k, CoverSize::Grid));
+        picture.set_texture(portrait.as_ref());
+    }
+
+    /// An artist's lookup ended (`-1`: every artist's data changed).
+    fn artist_changed(&self, id: i64) {
+        let library = JewelcaseApplication::get().library();
+        for (artist_id, picture) in &self.imp().shown.borrow().portraits {
+            if (id == -1 || id == *artist_id)
+                && let Some(artist) = library.artist(*artist_id)
+            {
+                Self::show_portrait(picture, artist.artist().portrait_key.as_deref());
+            }
+        }
     }
 
     fn add_albums(&self, section: &Section, results: &SearchResults) {
@@ -701,10 +742,10 @@ impl SearchView {
                 .collect::<Vec<_>>()
                 .join(" — ")
         });
-        let cover = Self::small_cover(track.cover_key());
-        if let Some((Some(url), covers)) = spotify {
-            covers.push((cover.clone(), url));
-        }
+        let cover = match spotify {
+            Some((url, covers)) => Self::spotify_cover(url.as_ref(), covers),
+            None => Self::small_cover(track.cover_key()),
+        };
         let row = Self::row(&track.title(), &subtitle, &cover);
         row.add_suffix(
             &gtk::Label::builder()
@@ -891,12 +932,27 @@ impl SearchView {
         Self::load_covers(covers);
     }
 
-    /// Covers arrive after the rows.
+    /// A Spotify result's image: shown at once when it's in the cache,
+    /// else once `load_covers` downloaded it.
+    fn spotify_cover(url: Option<&String>, covers: &mut SpotifyCovers) -> CoverImage {
+        let key = url.map(|url| crate::spotify::image_cover_key(url));
+        let cover = Self::small_cover(key.as_deref());
+        if let Some(url) = url
+            && cover.key().is_none()
+        {
+            covers.push((cover.clone(), url.clone()));
+        }
+        cover
+    }
+
+    /// Covers not in the cache arrive after the rows, a batch at a time.
     fn load_covers(covers: SpotifyCovers) {
         let urls: Vec<String> = covers.iter().map(|(_, url)| url.clone()).collect();
-        crate::spotify::fetch_covers(urls, move || {
+        crate::spotify::fetch_covers_in_batches(urls, move |ready| {
             for (cover, url) in &covers {
-                cover.set_cover(Some(&crate::spotify::image_cover_key(url)));
+                if ready.contains(url) {
+                    cover.set_cover(Some(&crate::spotify::image_cover_key(url)));
+                }
             }
         });
     }
@@ -1006,11 +1062,8 @@ impl SearchView {
                 }
                 continue;
             }
-            let picture = Self::small_cover(None);
+            let picture = Self::spotify_cover(artist.image_url.as_ref(), covers);
             picture.set_placeholder_icon("avatar-default-symbolic");
-            if let Some(url) = &artist.image_url {
-                covers.push((picture.clone(), url.clone()));
-            }
             let subtitle = if artist.genres.is_empty() {
                 gettext("Artist")
             } else {
@@ -1043,10 +1096,7 @@ impl SearchView {
                 self.library_album(section, &group);
                 continue;
             }
-            let cover = Self::small_cover(None);
-            if let Some(url) = &album.image_url {
-                covers.push((cover.clone(), url.clone()));
-            }
+            let cover = Self::spotify_cover(album.image_url.as_ref(), covers);
             let mut subtitle = album.artist.clone();
             if let Some(year) = album.year {
                 subtitle.push_str(&format!(" · {year}"));
@@ -1145,10 +1195,7 @@ impl SearchView {
                 self.library_playlist(section, id);
                 continue;
             }
-            let cover = Self::small_cover(None);
-            if let Some(url) = &playlist.image_url {
-                covers.push((cover.clone(), url.clone()));
-            }
+            let cover = Self::spotify_cover(playlist.image_url.as_ref(), covers);
             let subtitle = playlist
                 .owner_name
                 .as_deref()

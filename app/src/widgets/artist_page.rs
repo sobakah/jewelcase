@@ -727,11 +727,53 @@ impl ArtistPage {
         imp.links.append(&button);
         imp.links.set_visible(true);
         self.set_follow(&artist.spotify_id, &artist.name);
+        self.fill_spotify_bio(&artist.spotify_id);
         if let Some(url) = artist.image_url.clone() {
             let portrait = imp.portrait.get();
             let key = artist.cover_key();
             crate::spotify::fetch_covers(vec![url], move || portrait.set_cover(key.as_deref()));
         }
+    }
+
+    /// A Spotify artist's biography from Wikipedia and a link to the
+    /// article, once found (kept in the database, like a library artist's).
+    fn fill_spotify_bio(&self, spotify_id: &str) {
+        let id = spotify_id.to_owned();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            async move {
+                let library = JewelcaseApplication::get().library();
+                let Some(found) = library.spotify_artist_bio(&id).await else {
+                    return;
+                };
+                let imp = page.imp();
+                if imp.spotify_id.borrow().as_deref() != Some(id.as_str()) {
+                    return;
+                }
+                imp.bio_box.set_visible(found.bio.is_some());
+                imp.bio.set_label(found.bio.as_deref().unwrap_or_default());
+                let Some(url) = found.wikipedia_url else {
+                    return;
+                };
+                // Shown already (the header was filled again meanwhile).
+                let mut child = imp.links.first_child();
+                while let Some(button) = child {
+                    if button.tooltip_text().as_deref() == Some(url.as_str()) {
+                        return;
+                    }
+                    child = button.next_sibling();
+                }
+                let button = gtk::Button::builder()
+                    .label(gettext("Wikipedia"))
+                    .tooltip_text(&url)
+                    .css_classes(["pill", "small"])
+                    .build();
+                button.connect_clicked(move |_| crate::spotify::open_in_browser(&url));
+                imp.links.append(&button);
+                page.update_link_row();
+            }
+        ));
     }
 
     fn next_generation(&self) -> u64 {

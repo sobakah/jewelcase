@@ -24,6 +24,8 @@ mod new_releases;
 pub use new_releases::{KnownAlbums, NewRelease};
 mod popular;
 pub use popular::PopularSong;
+mod spotify_bio;
+pub use spotify_bio::SpotifyArtistBio;
 mod spotify_library;
 mod stats;
 pub mod sync;
@@ -66,6 +68,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("db/033_popular_songs.sql")),
     M::up(include_str!("db/034_all_isrcs.sql")),
     M::up(include_str!("db/035_sync.sql")),
+    M::up(include_str!("db/036_spotify_artist_bio.sql")),
 ];
 
 /// Rebuilds the album table with AUTOINCREMENT, once

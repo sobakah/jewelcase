@@ -1162,8 +1162,12 @@ impl PlaylistPanel {
                     }) else {
                         continue;
                     };
+                    // In the cache: shown now; else once downloaded.
                     if let Some(url) = &track.image_url {
-                        covers.push((cover.clone(), url.clone()));
+                        cover.set_cover(Some(&crate::spotify::image_cover_key(url)));
+                        if cover.key().is_none() {
+                            covers.push((cover.clone(), url.clone()));
+                        }
                     }
                     (id, true)
                 }

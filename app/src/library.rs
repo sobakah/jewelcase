@@ -987,6 +987,41 @@ impl Library {
         answer.recv().await.map_err(|e| e.to_string())?
     }
 
+    /// A Spotify artist's biography: kept (a month, "not found" a week),
+    /// else asked for. `None` with online lookups or Wikidata off; the one
+    /// kept, however old, when it can't be asked now.
+    pub async fn spotify_artist_bio(
+        &self,
+        spotify_id: &str,
+    ) -> Option<jewelcase_core::db::SpotifyArtistBio> {
+        if !self.online_enabled() || !self.providers().wikidata {
+            return None;
+        }
+        let language = metadata::language();
+        let kept = self
+            .db()
+            .and_then(|db| db.spotify_artist_bio(spotify_id).ok().flatten());
+        if let Some(kept) = &kept
+            && metadata::bio_is_fresh(kept, &language, metadata::now())
+        {
+            return kept.clone().into();
+        }
+        let (reply, answer) = async_channel::bounded(1);
+        self.send_job(Job::SpotifyBio {
+            spotify_id: spotify_id.to_owned(),
+            language,
+            reply,
+        });
+        match answer.recv().await {
+            Ok(Ok(bio)) => Some(bio),
+            Ok(Err(err)) => {
+                tracing::info!("Cannot look up the biography of {spotify_id}: {err}");
+                kept
+            }
+            Err(_) => kept,
+        }
+    }
+
     /// A Deezer song's ISRC.
     pub async fn deezer_isrc(&self, track_id: u64) -> Result<Option<String>, String> {
         let (reply, answer) = async_channel::bounded(1);
