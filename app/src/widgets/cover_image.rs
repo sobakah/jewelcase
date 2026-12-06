@@ -37,6 +37,8 @@ mod imp {
         pub placeholder: gtk::Image,
         /// The cache key shown by `set_cover`.
         pub key: RefCell<Option<String>>,
+        /// The cache key `set_cover_soon` is reading.
+        pub wanted: RefCell<Option<String>>,
         /// Drawn in a CD jewel case (a hidden extra: window.rs).
         #[property(get, set = Self::set_case)]
         pub case: Cell<bool>,
@@ -75,6 +77,7 @@ mod imp {
                     .overflow(gtk::Overflow::Hidden)
                     .build(),
                 key: RefCell::default(),
+                wanted: RefCell::default(),
                 case: Cell::new(false),
                 placed: Placed::default(),
             }
@@ -210,14 +213,36 @@ glib::wrapper! {
 impl CoverImage {
     /// Shows the cover with this cache key, or the placeholder.
     pub fn set_cover(&self, key: Option<&str>) {
-        let imp = self.imp();
-        let size = match imp.kind.borrow().as_str() {
+        let texture = key.and_then(|key| covers::texture(key, self.size()));
+        self.show(texture.as_ref(), texture.as_ref().and(key));
+    }
+
+    /// As `set_cover` for a cover that's there ([`covers::has`]), read
+    /// off the main thread: the placeholder shows until it's ready, and a
+    /// cover set meanwhile wins.
+    pub fn set_cover_soon(&self, key: &str) {
+        self.show(None, None);
+        self.imp().wanted.replace(Some(key.to_owned()));
+        let size = self.size();
+        let key = key.to_owned();
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            let texture = covers::texture_soon(&key, size).await;
+            if let Some(cover) = weak.upgrade()
+                && cover.imp().wanted.borrow().as_deref() == Some(key.as_str())
+            {
+                cover.imp().wanted.replace(None);
+                cover.show(texture.as_ref(), texture.as_ref().and(Some(key.as_str())));
+            }
+        });
+    }
+
+    fn size(&self) -> CoverSize {
+        match self.imp().kind.borrow().as_str() {
             "panel" => CoverSize::Panel,
             "player" => CoverSize::Player,
             _ => CoverSize::Grid,
-        };
-        let texture = key.and_then(|key| covers::texture(key, size));
-        self.show(texture.as_ref(), texture.as_ref().and(key));
+        }
     }
 
     /// The cache key of the cover shown (`None` for other images).
@@ -243,6 +268,8 @@ impl CoverImage {
     /// `key`: the cover cache key of `texture`, if it's a cover.
     fn show(&self, texture: Option<&gtk::gdk::Texture>, key: Option<&str>) {
         let imp = self.imp();
+        // Shown now: a cover still being read for it isn't wanted.
+        imp.wanted.replace(None);
         // Before the picture changes: the backdrop asks for it then.
         imp.key.replace(key.map(str::to_owned));
         imp.picture.set_paintable(texture);

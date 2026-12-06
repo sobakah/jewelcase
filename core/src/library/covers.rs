@@ -572,7 +572,7 @@ mod tests {
         assert!(!cache.path("missing", CoverSize::Player).is_file());
     }
 
-    /// Preferences → Storage: Spotify's pictures go, at once (also new
+    /// *Kept on This Computer*: Spotify's pictures go, at once (also new
     /// ones), album covers and chosen pictures stay.
     #[test]
     fn spotify_pictures_are_counted_and_removed_alone() {

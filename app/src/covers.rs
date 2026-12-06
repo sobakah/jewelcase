@@ -108,6 +108,30 @@ pub fn texture(key: &str, size: CoverSize) -> Option<gdk::Texture> {
     load(Kind::Cover, key, size)
 }
 
+/// Whether the cover is there to show (in memory or on disk), without
+/// reading it.
+pub fn has(key: &str, size: CoverSize) -> bool {
+    let cache_key = (Kind::Cover, key.to_owned(), size);
+    CACHE.with_borrow(|cache| cache.entries.contains_key(&cache_key))
+        || path(Kind::Cover, key, size).is_file()
+}
+
+/// As [`texture`], with a cover not in memory read and decoded in a
+/// worker thread, for many covers at once (search results).
+pub async fn texture_soon(key: &str, size: CoverSize) -> Option<gdk::Texture> {
+    let cache_key = (Kind::Cover, key.to_owned(), size);
+    if let Some(texture) = CACHE.with_borrow_mut(|cache| cache.get(&cache_key)) {
+        return Some(texture);
+    }
+    let path = path(Kind::Cover, key, size);
+    let texture = gtk::gio::spawn_blocking(move || gdk::Texture::from_filename(&path).ok())
+        .await
+        .ok()
+        .flatten()?;
+    CACHE.with_borrow_mut(|cache| cache.insert(cache_key, texture.clone()));
+    Some(texture)
+}
+
 pub fn portrait(key: &str, size: CoverSize) -> Option<gdk::Texture> {
     load(Kind::Portrait, key, size)
 }

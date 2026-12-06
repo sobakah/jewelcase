@@ -147,34 +147,44 @@ fn total_text(amount: CacheAmount) -> String {
     }
 }
 
-/// How much is kept: all, or with `before` (Unix seconds) what was kept
-/// before then.
-async fn measure(item: Item, before: Option<i64>) -> CacheAmount {
-    match item {
-        Item::Pictures => gio::spawn_blocking(move || {
-            let before = before.map(|secs| UNIX_EPOCH + Duration::from_secs(secs.max(0) as u64));
-            let (count, bytes) = crate::config::cover_cache().usage(&SPOTIFY_PICTURES, before);
-            CacheAmount {
-                entries: count as u64,
-                bytes,
-            }
-        })
-        .await
-        .unwrap_or_default(),
-        Item::Answers(kind) => JewelcaseApplication::get()
-            .library()
-            .db()
-            .and_then(|db| db.cache_amount(kind, before).ok())
-            .unwrap_or_default(),
-    }
+/// How much of each kind is kept: all, or with `before` (Unix seconds)
+/// what was kept before then. Read once for all kinds, in a worker with its
+/// own connection: the tables are counted and summed whole.
+async fn measure(before: Option<i64>) -> Vec<(Item, CacheAmount)> {
+    gio::spawn_blocking(move || {
+        let db = jewelcase_core::db::Database::open(&crate::config::database_path())
+            .map_err(|err| tracing::warn!("Cannot measure what's kept: {err}"))
+            .ok();
+        Item::all()
+            .map(|item| {
+                let amount = match item {
+                    Item::Pictures => {
+                        let before =
+                            before.map(|secs| UNIX_EPOCH + Duration::from_secs(secs.max(0) as u64));
+                        let (count, bytes) =
+                            crate::config::cover_cache().usage(&SPOTIFY_PICTURES, before);
+                        CacheAmount {
+                            entries: count as u64,
+                            bytes,
+                        }
+                    }
+                    Item::Answers(kind) => db
+                        .as_ref()
+                        .and_then(|db| db.cache_amount(kind, before).ok())
+                        .unwrap_or_default(),
+                };
+                (item, amount)
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
 }
 
-async fn measure_all(before: Option<i64>) -> CacheAmount {
-    let mut total = CacheAmount::default();
-    for item in Item::all() {
-        total = total + measure(item, before).await;
-    }
-    total
+fn sum(amounts: &[(Item, CacheAmount)]) -> CacheAmount {
+    amounts
+        .iter()
+        .fold(CacheAmount::default(), |total, (_, amount)| total + *amount)
 }
 
 /// Clears it (all, or what was kept before `before`); `false` if that failed.
@@ -228,12 +238,16 @@ impl Section {
     fn refresh(self: &Rc<Self>) {
         let section = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let total = measure_all(None).await;
+            let amounts = measure(None).await;
             if let Some(row) = section.total.upgrade() {
-                row.set_subtitle(&total_text(total));
+                row.set_subtitle(&total_text(sum(&amounts)));
             }
             for (item, row, button) in &section.kinds {
-                let amount = measure(*item, None).await;
+                let amount = amounts
+                    .iter()
+                    .find(|(kind, _)| kind == item)
+                    .map(|(_, amount)| *amount)
+                    .unwrap_or_default();
                 if let (Some(row), Some(button)) = (row.upgrade(), button.upgrade()) {
                     row.set_subtitle(&format!("{}\n{}", item.what(), amount_text(*item, amount)));
                     button.set_sensitive(amount.entries > 0);
@@ -418,7 +432,7 @@ fn ask_older(section: &Rc<Section>) {
             .collect();
         async move {
             for (age, row) in rows {
-                let amount = measure_all(Some(age.cutoff())).await;
+                let amount = sum(&measure(Some(age.cutoff())).await);
                 row.set_subtitle(&if amount.entries == 0 {
                     gettext("Nothing kept")
                 } else {

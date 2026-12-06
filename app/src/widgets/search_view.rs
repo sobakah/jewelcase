@@ -216,6 +216,9 @@ mod imp {
         /// older answers are dropped.
         pub spotify_generation: std::cell::Cell<u64>,
         pub spotify_timer: std::cell::RefCell<Option<glib::SourceId>>,
+        /// The listed library artists are looked up (if due) once typing
+        /// stops, not for every keystroke's results.
+        pub lookup_timer: std::cell::RefCell<Option<glib::SourceId>>,
         /// Spotify's answers this session, by query (lowercase).
         pub spotify_cache:
             std::cell::RefCell<HashMap<String, Rc<jewelcase_spotify::SearchResults>>>,
@@ -393,6 +396,9 @@ impl SearchView {
         if let Some(timer) = imp.spotify_timer.take() {
             timer.remove();
         }
+        if let Some(timer) = imp.lookup_timer.take() {
+            timer.remove();
+        }
     }
 
     /// The kind and source chosen in the filters.
@@ -442,6 +448,7 @@ impl SearchView {
         imp.stack.set_visible_child_name("results");
         let sections = self.build_sections();
         self.add_artists(&sections.artists, &results);
+        self.look_up_artists_later();
         self.add_albums(&sections.albums, &results);
         self.add_songs(&sections.songs, &results);
         self.add_playlists(&sections.playlists, &results);
@@ -650,14 +657,38 @@ impl SearchView {
             .borrow_mut()
             .portraits
             .push((id, picture.clone()));
-        // Shown, so looked up if due, like an artist tile: one never
-        // scrolled to in the grid had no portrait here.
-        library.request_lookup(&artist);
         let row = Self::row(&info.name, &format::song_count(info.track_count), &picture);
         row.add_suffix(&Self::source_icon(true));
         row.set_action_name(Some("win.show-artist"));
         row.set_action_target_value(Some(&id.to_variant()));
         section.append(&row, true);
+    }
+
+    /// The listed library artists are looked up if due, like artist tiles
+    /// (one never scrolled to in the grid had no portrait here): once the
+    /// search settles, so each keystroke's results don't queue lookups.
+    fn look_up_artists_later(&self) {
+        if self.imp().shown.borrow().artists.is_empty() {
+            return;
+        }
+        let timer = glib::timeout_add_local_once(
+            SPOTIFY_DELAY,
+            glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move || {
+                    view.imp().lookup_timer.replace(None);
+                    let library = JewelcaseApplication::get().library();
+                    let artists = view.imp().shown.borrow().artists.clone();
+                    for id in artists {
+                        if let Some(artist) = library.artist(id) {
+                            library.request_lookup(&artist);
+                        }
+                    }
+                }
+            ),
+        );
+        self.imp().lookup_timer.replace(Some(timer));
     }
 
     fn show_portrait(picture: &CoverImage, key: Option<&str>) {
@@ -668,11 +699,9 @@ impl SearchView {
     /// An artist's lookup ended (`-1`: every artist's data changed).
     fn artist_changed(&self, id: i64) {
         let library = JewelcaseApplication::get().library();
-        for (artist_id, picture) in &self.imp().shown.borrow().portraits {
-            if (id == -1 || id == *artist_id)
-                && let Some(artist) = library.artist(*artist_id)
-            {
-                Self::show_portrait(picture, artist.artist().portrait_key.as_deref());
+        for (artist_id, picture) in changed_portraits(&self.imp().shown.borrow().portraits, id) {
+            if let Some(artist) = library.artist(artist_id) {
+                Self::show_portrait(&picture, artist.artist().portrait_key.as_deref());
             }
         }
     }
@@ -935,12 +964,15 @@ impl SearchView {
     /// A Spotify result's image: shown at once when it's in the cache,
     /// else once `load_covers` downloaded it.
     fn spotify_cover(url: Option<&String>, covers: &mut SpotifyCovers) -> CoverImage {
-        let key = url.map(|url| crate::spotify::image_cover_key(url));
-        let cover = Self::small_cover(key.as_deref());
-        if let Some(url) = url
-            && cover.key().is_none()
-        {
-            covers.push((cover.clone(), url.clone()));
+        let cover = Self::small_cover(None);
+        if let Some(url) = url {
+            let key = crate::spotify::image_cover_key(url);
+            // Read off the main thread: a search lists dozens.
+            if covers::has(&key, CoverSize::Grid) {
+                cover.set_cover_soon(&key);
+            } else {
+                covers.push((cover.clone(), url.clone()));
+            }
         }
         cover
     }
@@ -1226,9 +1258,32 @@ impl Default for SearchView {
     }
 }
 
+/// The listed portraits an artist's lookup changed (`-1`: every artist's).
+fn changed_portraits<T: Clone>(portraits: &[(i64, T)], changed: i64) -> Vec<(i64, T)> {
+    portraits
+        .iter()
+        .filter(|(id, _)| changed == -1 || changed == *id)
+        .cloned()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Portraits found after the results were listed replace their
+    /// placeholders: only the looked-up artist's, or all after a change to
+    /// every artist.
+    #[test]
+    fn a_lookup_updates_the_portraits_it_changed() {
+        let shown = [(1, "YEONJUN"), (2, "Stray Kids"), (1, "YEONJUN again")];
+        assert_eq!(
+            changed_portraits(&shown, 1),
+            [(1, "YEONJUN"), (1, "YEONJUN again")]
+        );
+        assert_eq!(changed_portraits(&shown, 3), []);
+        assert_eq!(changed_portraits(&shown, -1).len(), 3);
+    }
 
     #[test]
     fn a_kind_keeps_its_own_results() {
