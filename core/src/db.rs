@@ -24,6 +24,8 @@ mod new_releases;
 pub use new_releases::{KnownAlbums, NewRelease};
 mod popular;
 pub use popular::PopularSong;
+mod online_cache;
+pub use online_cache::CacheKind;
 mod spotify_bio;
 pub use spotify_bio::SpotifyArtistBio;
 mod spotify_library;
@@ -69,6 +71,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("db/034_all_isrcs.sql")),
     M::up(include_str!("db/035_sync.sql")),
     M::up(include_str!("db/036_spotify_artist_bio.sql")),
+    M::up(include_str!("db/037_online_cache.sql")),
 ];
 
 /// Rebuilds the album table with AUTOINCREMENT, once

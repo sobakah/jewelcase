@@ -210,14 +210,26 @@ struct DeezerSong {
 }
 
 impl DeezerSong {
-    /// The library's copy, or the Spotify version (found once: its ISRC
-    /// from Deezer, then a search); `None` with a message if not found.
+    /// The library's copy, or the Spotify version (found once and kept:
+    /// its ISRC from Deezer, then a search); `None` with a message if not
+    /// found.
     async fn track(self: &Rc<Self>) -> Option<TrackObject> {
         if let Some(track) = self.track.borrow().clone() {
             return Some(track);
         }
         let app = JewelcaseApplication::get();
         let song = &self.song;
+        let not_found = || {
+            app.spotify().message(
+                // Translators: {} is a song title.
+                &gettext("“{}” wasn’t found on Spotify").replace("{}", &song.title),
+            )
+        };
+        if let Some(track) = kept_match(song.id) {
+            self.track.replace(Some(track.clone()));
+            self.set_menu(Some(&track));
+            return Some(track);
+        }
         let isrc = app.library().deezer_isrc(song.id).await.ok().flatten();
         let found = app
             .spotify()
@@ -229,15 +241,23 @@ impl DeezerSong {
                 isrc,
             )
             .await;
+        // Kept once found (a miss isn't: it may only mean Spotify couldn't
+        // be asked).
+        if let Some(uri) = found
+            .as_ref()
+            .and_then(|t| app.spotify().stand_in_uri(t.id()))
+            && let Some(mut db) = app.library().db()
+            && let Err(err) =
+                db.store_deezer_spotify_match(song.id as i64, Some(&uri), crate::metadata::now())
+        {
+            tracing::warn!("Cannot keep the song's Spotify match: {err}");
+        }
         match &found {
             Some(track) => {
                 self.track.replace(Some(track.clone()));
                 self.set_menu(Some(track));
             }
-            None => app.spotify().message(
-                // Translators: {} is a song title.
-                &gettext("“{}” wasn’t found on Spotify").replace("{}", &song.title),
-            ),
+            None => not_found(),
         }
         found
     }
@@ -300,6 +320,18 @@ impl DeezerSong {
     }
 }
 
+/// The Spotify song a Deezer song was found as before, if it's still known
+/// to stream.
+fn kept_match(deezer_id: u64) -> Option<TrackObject> {
+    let library = JewelcaseApplication::get().library();
+    let id = {
+        let db = library.db()?;
+        let (uri, _) = db.deezer_spotify_match(deezer_id as i64).ok()??;
+        db.stream_track_for_uri(&uri?).ok()??
+    };
+    library.tracks(&[id]).remove(&id).map(TrackObject::new)
+}
+
 /// "Popular on Deezer": library songs play from the library; the others
 /// from Spotify, looked up when clicked.
 fn deezer_column(songs: Vec<DeezerTrack>) -> gtk::Widget {
@@ -349,15 +381,19 @@ fn deezer_column(songs: Vec<DeezerTrack>) -> gtk::Widget {
             downloads.push((url, cover, cover_key));
         }
         list.append(&row);
+        // Found on Spotify before: its full menu at once.
+        let known = local
+            .clone()
+            .or_else(|| streamable.then(|| kept_match(song.id)).flatten());
         let entry = Rc::new(DeezerSong {
             song,
-            track: RefCell::new(local.clone()),
+            track: RefCell::new(known.clone()),
             row,
             line,
             menu: RefCell::new(None),
         });
         if streamable {
-            entry.set_menu(local.as_ref());
+            entry.set_menu(known.as_ref());
         }
         entries.push(entry);
     }

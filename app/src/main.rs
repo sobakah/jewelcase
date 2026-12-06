@@ -22,6 +22,7 @@ mod rename;
 mod romanizer;
 mod sorting;
 mod spotify;
+mod storage;
 mod style;
 mod sync;
 mod theme;

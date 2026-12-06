@@ -34,6 +34,36 @@ fn after_first_page(first: &[SpotifyAlbum], rest: Vec<SpotifyAlbum>) -> Vec<Spot
 /// counts requests to artists over a day (for all apps on the account),
 /// and all of a prolific artist's releases take several (10 each).
 const DISCOGRAPHY_AGE_S: i64 = 7 * 24 * 3600;
+/// An album's songs are read again after this long (they hardly ever
+/// change; the stored ones play meanwhile).
+const ALBUM_TRACKS_AGE_S: i64 = 90 * 24 * 3600;
+/// An artist name Spotify didn't know is asked again after this long; a
+/// found one is kept (Preferences → Storage forgets it).
+const ARTIST_MISS_AGAIN_S: i64 = 30 * 24 * 3600;
+
+/// A kept answer still holds: `limit` seconds, or for ever with `None`.
+/// One from the future (a clock set back) doesn't.
+fn still_holds(checked: i64, limit: Option<i64>, now: i64) -> bool {
+    let age = now - checked;
+    age >= 0 && limit.is_none_or(|limit| age < limit)
+}
+
+/// A kept name match: found ones for good, misses a month.
+fn artist_match_holds(found: bool, checked: i64, now: i64) -> bool {
+    still_holds(checked, (!found).then_some(ARTIST_MISS_AGAIN_S), now)
+}
+
+/// A song's links as kept: [[artist ID, name], …].
+fn links_to_json(links: &TrackLinks) -> String {
+    serde_json::to_string(&links.artists).unwrap_or_else(|_| "[]".into())
+}
+
+fn links_from_json(album_id: Option<String>, artists: &str) -> Option<TrackLinks> {
+    Some(TrackLinks {
+        album_id,
+        artists: serde_json::from_str(artists).ok()?,
+    })
+}
 
 /// An artist's releases on Spotify, and when Spotify said so.
 pub struct Discography {
@@ -192,6 +222,15 @@ fn now() -> i64 {
 }
 
 impl Spotify {
+    /// Forgets the answers kept for this session (Preferences → Kept on
+    /// This Computer cleared them in the database).
+    pub fn forget_kept(&self) {
+        let mut library = self.imp().library.borrow_mut();
+        library.albums.clear();
+        library.artist_ids.clear();
+        library.links.clear();
+    }
+
     /// Saved albums and followed artists need a newer login.
     pub fn needs_library_permission(&self) -> bool {
         self.imp().library.borrow().needs_permission
@@ -324,7 +363,8 @@ impl Spotify {
     }
 
     /// The Spotify ID of a library artist: from the online lookup
-    /// (Wikidata), else a search by name (remembered for the session).
+    /// (Wikidata), else a search by name, kept (found ones for good,
+    /// "not found" a month).
     pub async fn artist_id_for(
         &self,
         name: &str,
@@ -335,6 +375,19 @@ impl Spotify {
         }
         if let Some(found) = self.imp().library.borrow().artist_ids.get(name) {
             return Ok(found.clone());
+        }
+        let library = JewelcaseApplication::get().library();
+        if let Some((found, checked)) = library
+            .db()
+            .and_then(|db| db.spotify_artist_match(name).ok().flatten())
+            && artist_match_holds(found.is_some(), checked, now())
+        {
+            self.imp()
+                .library
+                .borrow_mut()
+                .artist_ids
+                .insert(name.to_owned(), found.clone());
+            return Ok(found);
         }
         if !self.is_connected() {
             return Ok(None);
@@ -355,6 +408,11 @@ impl Spotify {
                 return Err(super::answer_error(&err));
             }
         };
+        if let Some(mut db) = library.db()
+            && let Err(err) = db.store_spotify_artist_match(name, found.as_deref(), now())
+        {
+            tracing::warn!("Cannot keep the artist's Spotify ID: {err}");
+        }
         self.imp()
             .library
             .borrow_mut()
@@ -367,18 +425,21 @@ impl Spotify {
     /// them, Spotify songs to stream otherwise. `None` if Spotify can't be
     /// asked.
     pub async fn album_tracks(&self, album_id: &str) -> Option<Vec<TrackObject>> {
-        let cached = self.imp().library.borrow().albums.get(album_id).cloned();
+        let cached = self
+            .imp()
+            .library
+            .borrow()
+            .albums
+            .get(album_id)
+            .cloned()
+            .or_else(|| self.stored_album_tracks(album_id));
         let tracks = match cached {
             Some(tracks) => tracks,
             None => {
                 let id = album_id.to_owned();
                 match self.call(move |client| client.album(&id)).await {
                     Ok((_, tracks)) => {
-                        self.imp()
-                            .library
-                            .borrow_mut()
-                            .albums
-                            .insert(album_id.to_owned(), tracks.clone());
+                        self.keep_album_tracks(album_id, &tracks);
                         tracks
                     }
                     Err(err) => {
@@ -439,11 +500,57 @@ impl Spotify {
         )
     }
 
-    /// Where a Spotify song's album and artist pages are; asked once per
-    /// session. `None` if Spotify can't be asked.
+    /// An album's songs as kept in the database (for this session too),
+    /// while they hold.
+    fn stored_album_tracks(&self, album_id: &str) -> Option<Vec<jewelcase_spotify::AlbumTrack>> {
+        let library = JewelcaseApplication::get().library();
+        let (json, read) = library.db()?.spotify_album_tracks(album_id).ok()??;
+        if !still_holds(read, Some(ALBUM_TRACKS_AGE_S), now()) {
+            return None;
+        }
+        // Written by another version: read anew.
+        let tracks: Vec<jewelcase_spotify::AlbumTrack> = serde_json::from_str(&json).ok()?;
+        self.imp()
+            .library
+            .borrow_mut()
+            .albums
+            .insert(album_id.to_owned(), tracks.clone());
+        Some(tracks)
+    }
+
+    /// Keeps an album's songs for the session and in the database.
+    fn keep_album_tracks(&self, album_id: &str, tracks: &[jewelcase_spotify::AlbumTrack]) {
+        self.imp()
+            .library
+            .borrow_mut()
+            .albums
+            .insert(album_id.to_owned(), tracks.to_vec());
+        let library = JewelcaseApplication::get().library();
+        if let (Some(mut db), Ok(json)) = (library.db(), serde_json::to_string(tracks))
+            && let Err(err) = db.store_spotify_album_tracks(album_id, &json, now())
+        {
+            tracing::warn!("Cannot keep the album's songs: {err}");
+        }
+    }
+
+    /// Where a Spotify song's album and artist pages are: kept (they don't
+    /// change), else asked once. `None` if Spotify can't be asked.
     pub async fn track_links(&self, uri: &str) -> Option<TrackLinks> {
         if let Some(links) = self.imp().library.borrow().links.get(uri) {
             return Some(links.clone());
+        }
+        let library = JewelcaseApplication::get().library();
+        if let Some(links) = library
+            .db()
+            .and_then(|db| db.spotify_track_links(uri).ok().flatten())
+            .and_then(|(album_id, artists)| links_from_json(album_id, &artists))
+        {
+            self.imp()
+                .library
+                .borrow_mut()
+                .links
+                .insert(uri.to_owned(), links.clone());
+            return Some(links);
         }
         let id = uri.strip_prefix("spotify:track:")?.to_owned();
         let track = match self.call(move |client| client.track(&id)).await {
@@ -462,6 +569,16 @@ impl Spotify {
                 .filter_map(|(id, name)| Some((id.clone()?, name.clone())))
                 .collect(),
         };
+        if let Some(mut db) = library.db()
+            && let Err(err) = db.store_spotify_track_links(
+                uri,
+                links.album_id.as_deref(),
+                &links_to_json(&links),
+                now(),
+            )
+        {
+            tracing::warn!("Cannot keep the song's links: {err}");
+        }
         self.imp()
             .library
             .borrow_mut()
@@ -479,11 +596,7 @@ impl Spotify {
         let id = album_id.to_owned();
         match self.call(move |client| client.album(&id)).await {
             Ok((album, tracks)) => {
-                self.imp()
-                    .library
-                    .borrow_mut()
-                    .albums
-                    .insert(album_id.to_owned(), tracks);
+                self.keep_album_tracks(album_id, &tracks);
                 Some(album_from(&album))
             }
             Err(err) => {
@@ -755,6 +868,58 @@ mod tests {
         let first_old = stored(10, now - week, Some(52));
         assert_eq!(plan(Some(&first_old), Ask::All, now), Plan::From(0));
         assert_eq!(plan(Some(&all), Ask::All, now), Plan::Keep);
+    }
+
+    /// Asked once, not every session: albums' songs, songs' links and
+    /// artists found by name were forgotten at quit.
+    #[test]
+    fn kept_answers_hold_their_time() {
+        let now = 1_000_000_000;
+        let day = 24 * 3600;
+        assert!(still_holds(now - 89 * day, Some(ALBUM_TRACKS_AGE_S), now));
+        assert!(!still_holds(now - 91 * day, Some(ALBUM_TRACKS_AGE_S), now));
+        assert!(still_holds(now - 3000 * day, None, now));
+        assert!(!still_holds(now + day, None, now), "a clock set back");
+        // A found artist for good, a miss a month.
+        assert!(artist_match_holds(true, now - 3000 * day, now));
+        assert!(artist_match_holds(false, now - 29 * day, now));
+        assert!(!artist_match_holds(false, now - 31 * day, now));
+    }
+
+    #[test]
+    fn a_songs_links_are_kept_as_json() {
+        let links = TrackLinks {
+            album_id: Some("al".into()),
+            artists: vec![("1".into(), "RM".into()), ("2".into(), "eAeon".into())],
+        };
+        let back = links_from_json(links.album_id.clone(), &links_to_json(&links)).unwrap();
+        assert_eq!(back.artists, links.artists);
+        assert_eq!(back.album_id.as_deref(), Some("al"));
+        assert!(links_from_json(None, "not json").is_none());
+    }
+
+    #[test]
+    fn an_albums_songs_are_kept_as_json() {
+        let tracks = vec![jewelcase_spotify::AlbumTrack {
+            track: jewelcase_spotify::Track {
+                uri: "spotify:track:x".into(),
+                name: "Song".into(),
+                artists: vec!["A".into()],
+                artist_ids: vec![Some("a".into())],
+                duration_ms: 1000,
+                is_playable: true,
+                ..Default::default()
+            },
+            disc: 1,
+            number: 2,
+        }];
+        let json = serde_json::to_string(&tracks).unwrap();
+        let back: Vec<jewelcase_spotify::AlbumTrack> = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, tracks);
+        // A field a later version adds or drops doesn't lose the row.
+        let older = r#"[{"track":{"uri":"spotify:track:x","name":"Song"},"disc":1,"number":2}]"#;
+        let read: Vec<jewelcase_spotify::AlbumTrack> = serde_json::from_str(older).unwrap();
+        assert_eq!(read[0].track.name, "Song");
     }
 
     #[test]

@@ -647,6 +647,25 @@ Spotify's albums and artists are shown **apart from the library**, never mixed i
 - **Permissions**: `user-library-read` and `user-follow-read`. Logins from before ask to connect again: Spotify answers 403, and the shelves show "Connect Again".
 - **Saving and following**: a Spotify album's panel has a Save button (+, a check mark once saved) next to Shuffle; artist pages have Follow / Following next to their links, for Spotify artists and for library artists whose Spotify ID is known (the online lookup, or found by name while connected). Both use `PUT`/`DELETE /me/library?uris=spotify:album:…|spotify:artist:…` (the per-type endpoints are gone since February 2026; Spotify's reference lists albums but not artists, its migration guide shows artists too). The change shows at once (the database is updated, the shelves follow); a toast says so with Undo. Permissions `user-library-modify` and `user-follow-modify`; a login without them gets Spotify's 403 and a notice with Connect Again. Preferences → Spotify has Connect Again next to Disconnect (a new login while connected: playlists stay; cancelled, the old login stays in use; another account's login drops the old account's playlists like Disconnect).
 
+### 9.10 Kept answers: fewer requests, quicker pages
+Every answer from an online source that doesn't change soon is kept in the database or the cover cache, so it isn't asked for again (owner, 2026-12-06: anything that limits API use or requests to free services, and any local cache that makes the app quicker, is worth it). What's kept, and how long:
+
+| What | Where | Kept |
+|---|---|---|
+| An artist's first page of releases (§9.8) | `spotify_discography` | a week |
+| A Spotify album's songs | `spotify_album_tracks` (migration 037, JSON of `AlbumTrack`) | 90 days; the session's copy in memory first |
+| A Spotify song's album and artists (the player's links) | `spotify_track_links` | for good |
+| A library artist found on Spotify by name (`artist_id_for`) | `spotify_artist_match` | found for good, not found 30 days |
+| A Deezer top song found on Spotify (Popular, §4.2) | `deezer_spotify_match` | found for good (a miss isn't kept: `find_song` doesn't tell a miss from Spotify not answering); the row has its full menu at once |
+| Deezer's top songs | `deezer_popular` | a day |
+| LRCLIB's lyrics (§5) | `online_lyrics` | found for good, not found 30 days |
+| Romanizations (§5.1) | `romanized` | for good |
+| Spotify artists' biographies (§8) | `spotify_artist_bio` | a month, not found a week |
+| Spotify's pictures | the cover cache (`s` keys) | until the weekly cleanup finds them unused for a day |
+| Cover textures | memory, 400 | the least recently used quarter goes when full |
+
+Preferences → Online → *Kept on This Computer* (`app/src/storage.rs`) shows each kind with its count (pictures with their size) and clears it on its own after asking (`Database::clear_cache(CacheKind)`, `CoverCache::remove_kinds`); the user's own data stays (saved albums, followed artists, chosen pictures, album covers from the files, new releases' albums). Clearing Spotify's answers also forgets the session's (`Spotify::forget_kept`). Not kept across sessions: Spotify search results (they change, and are kept per query for the session).
+
 ### 9.9 Other streaming services (looked at Nov 2026, not pursued)
 **Decision:** Spotify stays the only streaming service. Of the others, only **YouTube Music** would have been of use to the owner, and it has no official route (below). Nothing was tried in code; the facts about the services come from community and third-party sources, not their developer documentation.
 

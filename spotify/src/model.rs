@@ -58,8 +58,11 @@ impl Device {
     }
 }
 
-/// A track (also from a playlist, the player or a search).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// A track (also from a playlist, the player or a search). Serialized to
+/// keep albums' songs in the database (`#[serde(default)]`: rows written
+/// before a field existed still read).
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Track {
     pub uri: String,
     pub id: Option<String>,
@@ -187,7 +190,7 @@ impl Album {
 }
 
 /// A song of an album, in album order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AlbumTrack {
     /// With the album's name and cover filled in.
     pub track: Track,

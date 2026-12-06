@@ -134,6 +134,41 @@ impl CoverCache {
     /// 'e', 'f' album covers, 's' Spotify images, 'm' mosaics) and isn't
     /// in `keep`, once they're a day old (one just made may not be
     /// referred to yet). Returns how many.
+    /// How many pictures (keys) of these kinds are in the cache folder,
+    /// and their files' size in bytes. Not the chosen folder: those are
+    /// the user's, not a cache.
+    pub fn usage(&self, kinds: &[char]) -> (usize, u64) {
+        let mut keys = std::collections::HashSet::new();
+        let mut bytes = 0;
+        for entry in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let key = name.split(['-', '.']).next().unwrap_or_default();
+            if !key.starts_with(kinds) {
+                continue;
+            }
+            bytes += entry.metadata().map_or(0, |m| m.len());
+            keys.insert(key.to_owned());
+        }
+        (keys.len(), bytes)
+    }
+
+    /// Removes every picture of these kinds from the cache folder (they're
+    /// downloaded again when shown); the chosen folder stays. Returns how
+    /// many pictures (keys).
+    pub fn remove_kinds(&self, kinds: &[char]) -> usize {
+        let mut removed = std::collections::HashSet::new();
+        for entry in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let key = name.split(['-', '.']).next().unwrap_or_default();
+            if key.starts_with(kinds) && fs::remove_file(entry.path()).is_ok() {
+                removed.insert(key.to_owned());
+            }
+        }
+        removed.len()
+    }
+
     pub fn remove_unused(&self, keep: &std::collections::HashSet<String>, kinds: &[char]) -> usize {
         const MIN_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
         let entries = self
@@ -516,6 +551,26 @@ mod tests {
         // Nothing stored: the grid path, missing.
         assert!(!cache.has("missing"));
         assert!(!cache.path("missing", CoverSize::Player).is_file());
+    }
+
+    /// Preferences → Storage: Spotify's pictures go, at once (also new
+    /// ones), album covers and chosen pictures stay.
+    #[test]
+    fn spotify_pictures_are_counted_and_removed_alone() {
+        let root = tempfile::TempDir::new().unwrap();
+        let cache =
+            CoverCache::new(root.path().join("cache")).with_chosen_dir(root.path().join("data"));
+        for key in ["sone", "stwo", "ealbum"] {
+            cache.write_thumbnails(key, &picture(800, 800)).unwrap();
+        }
+        cache.write_thumbnails("cmine", &picture(50, 50)).unwrap();
+        let (pictures, bytes) = cache.usage(&['s']);
+        assert_eq!(pictures, 2);
+        assert!(bytes > 0);
+        assert_eq!(cache.remove_kinds(&['s']), 2);
+        assert_eq!(cache.usage(&['s']), (0, 0));
+        assert!(!cache.has("sone"));
+        assert!(cache.has("ealbum") && cache.has("cmine"));
     }
 
     #[test]

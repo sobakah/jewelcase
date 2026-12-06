@@ -232,6 +232,12 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
   combination if there is one. Shuffle and repeat have one that names the current mode (the
   owner's choice). Tooltips use GTK's own timing (the owner had a one-second wait removed).
 - Settings are GSettings keys in `data/io.github.sobakah.Jewelcase.gschema.xml.in`.
+- **Keep what's learnt online, and cache what's slow** (the owner, 2026-12-06): anything that
+  saves requests to Spotify's API or to free services (MusicBrainz, Wikidata, LRCLIB, Deezer),
+  and any local cache that makes the app quicker, is worth doing unasked; suggest the larger
+  ones. Answers that don't change are kept for good, misses and changing ones for a while;
+  each kept kind gets a row in Preferences → Online → *Kept on This Computer*
+  (`app/src/storage.rs`, `CacheKind`). The list of what's kept: CONCEPT.md §9.10.
 - A hidden extra, not in the README: ↑ ↑ ↓ ↓ ← → ← → B A in the main window toggles `jewel-cases`
   (album covers drawn in CD jewel cases, `widgets/cover_image.rs` `draw_case`).
 - Companion tools (`app/src/tools.rs`, `tools/`): cdport and lyrembed are used over D-Bus whenever

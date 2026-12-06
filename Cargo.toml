@@ -47,6 +47,7 @@ rand = "0.9"
 rusqlite = "0.37"
 rusqlite_migration = "2"
 sha2 = "0.11"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 unicode-script = "0.5"
 ureq = "3"

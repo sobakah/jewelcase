@@ -8,17 +8,30 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Added
 
+- **Kept on This Computer** (Preferences → Online): what Jewelcase keeps from online sources,
+  by kind (pictures from Spotify, Spotify's answers, Deezer's popular songs, lyrics from
+  LRCLIB, romanized lyrics, biographies), with how much there is; each can be cleared on its
+  own.
 - **A short bio for artists on Spotify**: the page of an artist who isn't in your library shows
   their Wikipedia summary and a Wikipedia link, as library artists' pages do (needs online
   lookups and Wikidata in Preferences). It's kept, so the page opens with it next time.
+
+### Changed
+
+- **Fewer requests to Spotify and Deezer**: a Spotify album's songs, where a Spotify song's
+  album and artists are, and artists found on Spotify by name are kept between starts, not
+  asked for again each time. A song from Deezer's popular list found on Spotify once plays at
+  once the next time, with its full menu.
+- Pictures from Spotify appear sooner: several are downloaded at once, and each batch shows as
+  it arrives.
+- Scrolling a large library keeps the covers it just showed in memory: a full cache dropped
+  all of them, and they were read from disk again.
 
 ### Fixed
 
 - Pictures in search results from Spotify stay when you search again: images already
   downloaded didn't show, and stayed placeholders until something new was downloaded. The same
   in a playlist's *Add Songs* search.
-- Pictures from Spotify appear sooner: several are downloaded at once, and each batch shows as
-  it arrives.
 - Artists from your library show their portrait in search results also before you've seen them
   in the artist grid: searching for them looks them up, and the portrait appears once it's found.
 

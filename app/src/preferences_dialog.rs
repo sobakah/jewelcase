@@ -54,6 +54,8 @@ mod imp {
         #[template_child]
         pub delete_stats_row: TemplateChild<adw::ButtonRow>,
         #[template_child]
+        pub storage_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
         pub lyrics_layout_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub start_view_row: TemplateChild<adw::ComboRow>,
@@ -228,6 +230,7 @@ mod imp {
             settings
                 .bind("visualizer", &*self.visualizer_row, "active")
                 .build();
+            crate::storage::fill(obj.upcast_ref(), &self.storage_group);
             self.delete_stats_row.connect_activated(glib::clone!(
                 #[weak]
                 obj,
