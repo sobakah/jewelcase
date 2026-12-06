@@ -101,7 +101,7 @@ fn album_ids_autoincrement(conn: &mut Connection) -> Result<()> {
     Ok(())
 }
 
-/// Development builds of 0.6.0 ran a first version of
+/// Early development builds ran a first version of
 /// `029_new_releases.sql` without `new_release.seen` (added to the same
 /// file the same day): their databases get it here, before migrating on.
 /// Don't edit a migration once it has run anywhere; add one.

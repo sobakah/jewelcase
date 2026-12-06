@@ -132,7 +132,7 @@ build-aux/  headless.sh (test session), flatpak/ (test and release Flatpak manif
   "-dirty" with uncommitted changes).
 - Target: Fedora 45 (GNOME 51, GTK 4.24, libadwaita 1.10). Other distributions are meant to come
   through the Flatpak, not through lower version floors or native packages.
-- Repository: `sobakah/jewelcase` on GitHub, public (since 0.6.0): everything committed, history
+- Repository: `sobakah/jewelcase` on GitHub, public: everything committed, history
   included, can be read by anyone; personal details belong in `CLAUDE.local.md`.
 
 ## Commands
@@ -223,7 +223,7 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. They are authored as
   `sobakah <88095929+sobakah@users.noreply.github.com>` (the repository's git config): the
   owner's name and personal email must not appear in commits (the history was rewritten for
-  that at 0.6.0).
+  that before the repository went public).
 - **Change UI elements everywhere they appear**, unasked: grips, panel slides, buttons. Grep for
   the style class or widget (`.grip`, `SlideView`, `panel-close-handle`, `sheet-close-handle`) and
   bring every place in line, or say why one can't follow.
@@ -334,11 +334,11 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
    `main` and the tag.
 5. The tag starts `.github/workflows/rpm.yml` (plain version tags only; it checks the tag against
    `meson.build`): it builds the RPMs in a clean Fedora 45 container (20–30 min) and the release
-   Flatpak bundle (`make flatpak-release` in a privileged one), and creates a **draft**
-   pre-release titled "Jewelcase X.Y.Z" with both and the version's CHANGELOG section as notes.
-   Check it (`gh release view X.Y.Z`, download the RPM and inspect it), then publish it with
-   `gh release edit X.Y.Z --draft=false --prerelease`. Don't also create the release by hand: that
-   leaves a duplicate draft.
+   Flatpak bundle (`make flatpak-release` in a privileged one), and creates a **draft** release
+   titled "Jewelcase X.Y.Z" with both and the version's CHANGELOG section as notes (a
+   pre-release only for tags with "-"). Check it (`gh release view X.Y.Z`, download the RPM and
+   inspect it), then publish it with `gh release edit X.Y.Z --draft=false --latest`. Don't also
+   create the release by hand: that leaves a duplicate draft.
 6. Installed copies find the release through their update banner (`app/src/updates.rs`: GitHub
    releases via `gh api` or HTTPS, tags with or without `v`, any `*.x86_64.rpm` asset, installed
    with `pkexec dnf install`, restarted with `exec jewelcase`). The release Flatpak's banner names
@@ -358,7 +358,7 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 - Rendering SVGs for review: Python with `gi` `Rsvg` 2.0 and cairo works. Compare app icons against
   `/usr/share/icons/hicolor/scalable/apps/org.gnome.*.svg` at 64 px.
 - GitHub redirects `sobakah/gatefold` to `sobakah/jewelcase`, also for the API, so old installs
-  find new releases. `releases/latest` answers 404 while every release is a pre-release.
+  find new releases.
 - Logs of Gatefold builds are under `journalctl --user -t gatefold`.
 - soloistd's `device_name` is the owner's config; don't change it unasked.
 - **Never edit a migration** (`core/src/db/0NN_*.sql`) once a build has run it, development builds
@@ -431,19 +431,18 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 
 ## Open items
 
-- In 0.16.0 (2026-12-03, the owner asked): the pull from the NAS (CONCEPT.md §6.5) and the disc
-  sheen in the full player. The owner ran a pull from the mounted share in the test Flatpak;
-  WebDAV is tested against a stand-in and rclone over loopback, not the real NAS. The desktop
-  logs in as its own user, which the owner added to nas-services' `secrets/webdav_htpasswd`
-  and its `docs/jewelcase.md` (2026-12-03).
-- Unreleased (2026-12-03, the owner asked): a pulled copy changed here stays until the NAS's
-  file changes (`nas/src/plan.rs`); the phone's rule replaced it.
-
-- In 0.15.0 (2026-11-26, the owner asked, with Jewelcase Mobile 707a75e): syncing with a device
-  is opt-in (`sync-on-devices`; once, `sync-opt-in` keeps the devices known and not turned off).
-  Not tried in the running app: check the sync with the phone still runs after updating.
-- In 0.15.0 (2026-11-26, the owner asked, after Jewelcase Mobile d97f2bf): the shuffle spreads
-  an artist's songs and albums out (`core/src/spread.rs`, CONCEPT.md §7). Tested in the core,
+- 1.0.0 released 2026-12-06 (the owner asked), with Jewelcase Mobile 1.0.0; the pre-releases
+  before it stay on GitHub as an archive and aren't mentioned in the repository.
+- The pull from the NAS (CONCEPT.md §6.5, 2026-12-03, the owner asked): the owner ran a pull
+  from the mounted share in the test Flatpak; WebDAV is tested against a stand-in and rclone
+  over loopback, not the real NAS. The desktop logs in as its own user, which the owner added to
+  nas-services' `secrets/webdav_htpasswd` and its `docs/jewelcase.md` (2026-12-03). A pulled
+  copy changed here stays until the NAS's file changes (`nas/src/plan.rs`), the phone's rule.
+- Syncing with a device is opt-in (2026-11-26, the owner asked, with Jewelcase Mobile 707a75e;
+  `sync-on-devices`; once, `sync-opt-in` keeps the devices known and not turned off). Not tried
+  in the running app: check the sync with the phone still runs after updating.
+- The shuffle spreads an artist's songs and albums out (2026-11-26, the owner asked, after
+  Jewelcase Mobile d97f2bf) (`core/src/spread.rs`, CONCEPT.md §7). Tested in the core,
   not tried in the running app. Jewelcase Mobile has the same algorithm in Kotlin
   (`playback/SpreadShuffle.kt`): change both together.
 - The artist page has two ↻ icons with different jobs ("Look Up Again" for the artist's

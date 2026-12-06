@@ -291,7 +291,7 @@ fn clean_covers(db: &mut Database, covers: &CoverCache) -> Result<(), DbError> {
     if removed > 0 {
         tracing::info!("Removed {removed} unused covers from the cache");
     }
-    // What versions before 0.6.0 wrote: once.
+    // What earlier versions wrote (repeated sizes): once.
     const REPEATS_KEY: &str = "cover-repeats-removed";
     if db.app_state(REPEATS_KEY)?.is_none() {
         let repeated = covers.remove_repeated_sizes();

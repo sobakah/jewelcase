@@ -236,7 +236,7 @@
     <key name="skipped-updates" type="as">
       <default>[]</default>
       <summary>Updates skipped</summary>
-      <description>Updates the user chose to skip, e.g. “jewelcase:0.5.1” or “soloist:&lt;ETag&gt;”; not offered again.</description>
+      <description>Updates the user chose to skip, e.g. “jewelcase:1.2.0” or “soloist:&lt;ETag&gt;”; not offered again.</description>
     </key>
     <key name="statistics-period" type="s">
       <choices>

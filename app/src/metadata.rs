@@ -278,7 +278,7 @@ impl Worker {
         if removed > 0 {
             tracing::info!("Removed {removed} unused portraits from the cache");
         }
-        // What versions before 0.6.0 wrote: once.
+        // What earlier versions wrote (repeated sizes): once.
         const REPEATS_KEY: &str = "portrait-repeats-removed";
         if matches!(self.db.app_state(REPEATS_KEY), Ok(None)) {
             let repeated = self.portraits.remove_repeated_sizes();

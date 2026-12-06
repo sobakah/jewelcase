@@ -66,8 +66,8 @@ struct LoadedLibrary {
     index: jewelcase_core::matching::MatchIndex,
 }
 
-/// Once: custom playlist covers from the cache folder, where versions up
-/// to 0.5.1 kept them, into the data folder (`config::cover_cache`).
+/// Once: custom playlist covers from the cache folder, where earlier
+/// versions kept them, into the data folder (`config::cover_cache`).
 fn move_chosen_covers(db: &mut Database) {
     const KEY: &str = "chosen-covers-moved";
     if db.app_state(KEY).ok().flatten().is_some() {

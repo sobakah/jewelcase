@@ -1,10 +1,10 @@
 # Builds the Fedora RPM in a clean Fedora 45 container (CONCEPT.md §12),
 # and the release Flatpak as a bundle for image-based systems (README.md).
 #
-# - Pushing a version tag like 0.5.0 (no "v") builds it and puts the
+# - Pushing a version tag like 1.2.0 (no "v") builds it and puts the
 #   packages and the bundle on a draft release (a pre-release for 0.x versions and tags
 #   with "-"); check it, then publish it on GitHub. Its notes are the
-#   version's section of CHANGELOG.md (`## [0.5.0] — date`).
+#   version's section of CHANGELOG.md (`## [1.2.0] — date`).
 # - "Run workflow" in the Actions tab builds it as a test; tick "release"
 #   to also make a draft release for the version in meson.build.
 name: RPM and Flatpak

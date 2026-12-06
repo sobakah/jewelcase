@@ -6,7 +6,7 @@
 %global app_id io.github.sobakah.Jewelcase
 
 Name:           jewelcase
-Version:        0.16.1
+Version:        1.0.0
 Release:        1%{?dist}
 Summary:        Album-focused local music player
 
@@ -106,82 +106,5 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
-* Fri Dec 04 2026 sobakah - 0.16.1-1
-- A pulled copy changed here keeps its changes until the NAS's file changes
-
-* Thu Dec 03 2026 sobakah - 0.16.0-1
-- Pull the library from a NAS into a music folder here
-- A disc's sheen around the full player's cover
-
-* Wed Dec 02 2026 sobakah - 0.15.0-1
-- lyrembed on a server for albums in its music folder
-- Syncing with a device is opt-in
-- Shuffle spreads artists and albums out
-
-* Wed Nov 25 2026 sobakah - 0.14.0-1
-- Search filters by kind and source, with more results from Spotify
-- Choose several songs in albums and playlists
-- A playlist's cover from the albums in it
-- A disc's sheen behind the album, playlist and artist panels
-
-* Mon Nov 23 2026 sobakah - 0.13.1-1
-- A phone over USB syncs with its newest sync folder
-- Published playlists show Spotify's cover and show only once
-
-* Mon Nov 23 2026 sobakah - 0.13.0-1
-- Sync with Jewelcase Mobile through a shared folder or a USB-connected phone
-- Choose which devices to sync with
-
-* Sun Nov 22 2026 sobakah - 0.12.0-1
-- Spotify songs match files by any of their ISRCs
-
-* Sat Nov 21 2026 sobakah - 0.11.0-1
-- Popular songs on artist pages: your most played, optionally Deezer's
-- Every song in the queue has a menu with Go to Album and Go to Artist
-- Add to Playlist opens as a menu and can be sorted
-- The visualizer follows its setting again
-
-* Sat Nov 21 2026 sobakah - 0.10.0-1
-- Window layout keeps what was opened last in view as the window narrows
-- Nothing is cut off at the window's edge at any width
-- Playlists glide to their new places like albums and artists
-- Artist pages read their first 10 releases from Spotify (Show All)
-
-* Fri Nov 20 2026 sobakah - 0.9.0-1
-- Large playlists scroll smoothly and open at once
-- Albums glide to their places when a panel opens, closes or is resized
-- Artist pages open beside the artist grid
-- Lyrics of Spotify songs start at their first line
-- Covers of new releases from the bell show
-
-* Sat Nov 14 2026 sobakah - 0.8.0-1
-- Choose the app icon's disc in Preferences
-- A Flatpak bundle for image-based systems
-- Next on a Spotify song no longer skips the song after it
-- The mini player's visualizer is centred again
-
-* Fri Nov 13 2026 sobakah - 0.7.0-1
-- Spotify playlists can show only the songs in the library
-- Spotify songs no longer jump to the next one after a seek
-- The player closes again when clicking beside it; no × in the player
-- New releases: albums named after a single, releases by two artists
-
-* Thu Nov 12 2026 sobakah - 0.6.1-1
-- App icon as large as other apps' icons
-- Smaller Spotify icon; the artist lines up with the song title
-
-* Thu Nov 12 2026 sobakah - 0.6.0-1
-- New releases of followed Spotify artists under a bell (from Deezer)
-- Artists sortable; Spotify's albums and artists sorted like the library
-- New app icon; half the cover cache; chosen playlist covers kept
-
-* Wed Nov 11 2026 sobakah - 0.5.1-1
-- Editing tags works with cdport 1.0.0; D-Bus setup offered again
-- Spinner while loading from Spotify; mode tooltips on Shuffle and Repeat
-- Visualizer off by default and smoother; tooltips without the long wait
-
-* Wed Nov 11 2026 sobakah - 0.5.0-1
-- Pre-release: a GNOME music player for an album library with Spotify
-  woven in (playlists both ways, saved albums, followed artists,
-  streaming through Spotify Soloist); lyrics with romanization, smart
-  shuffle, listening statistics; lyrembed and cdport as companion tools
+* Sun Dec 06 2026 sobakah - 1.0.0-1
+- The first release

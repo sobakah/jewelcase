@@ -32,7 +32,7 @@ Jewelcase is built around your local library: covers to browse, albums and artis
 
 ## Install
 
-Jewelcase is in pre-release, for Fedora 45. Download the RPM from the [releases page](https://github.com/sobakah/jewelcase/releases) and install it:
+Jewelcase is for Fedora 45. Download the RPM from the [releases page](https://github.com/sobakah/jewelcase/releases) and install it:
 
 ```sh
 sudo dnf install ./jewelcase-*.x86_64.rpm

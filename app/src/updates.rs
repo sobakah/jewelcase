@@ -546,8 +546,8 @@ fn releases(repo: &str) -> Result<(Value, bool), String> {
     Ok((value, false))
 }
 
-/// The newest release of `repo` above `current` (drafts aside; pre-
-/// releases count, Jewelcase's are all pre-releases for now).
+/// The newest release of `repo` above `current` (drafts aside;
+/// pre-releases count too).
 fn newest_release(repo: &'static str, current: &str) -> Result<Option<Release>, String> {
     let current = parse_version(current).ok_or("unknown version")?;
     let (value, via_gh) = releases(repo)?;
