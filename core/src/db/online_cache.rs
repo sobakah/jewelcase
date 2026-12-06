@@ -1,12 +1,12 @@
 //! Answers from Spotify, Deezer, LRCLIB, Wikipedia and lyrembed kept to
 //! save requests and time (CONCEPT.md §9.10), and clearing them by kind
-//! (Preferences → Storage).
+//! (Preferences → Online → *Kept on This Computer*).
 
 use rusqlite::{OptionalExtension, params};
 
 use super::{Database, Result};
 
-/// What Preferences → Storage clears, each kind on its own.
+/// What Preferences → *Kept on This Computer* clears, each kind on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CacheKind {
     /// Discographies, albums' songs, songs' links, artists found by name,
@@ -22,6 +22,102 @@ pub enum CacheKind {
     Biographies,
 }
 
+/// How much of a kind is kept: its entries, and about how many bytes
+/// their rows' values take (not the database file's pages).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CacheAmount {
+    pub entries: u64,
+    pub bytes: u64,
+}
+
+impl std::ops::Add for CacheAmount {
+    type Output = CacheAmount;
+
+    fn add(self, other: CacheAmount) -> CacheAmount {
+        CacheAmount {
+            entries: self.entries + other.entries,
+            bytes: self.bytes + other.bytes,
+        }
+    }
+}
+
+/// How a table's rows are dated (Unix seconds), for *Clear Older Data*.
+enum Dated {
+    /// By a column of its own.
+    Column(&'static str),
+    /// By its parent's row: `key` is `parent`'s `parent_key`, dated by
+    /// `parent`'s `column`; one without a parent counts as old.
+    Parent {
+        key: &'static str,
+        parent: &'static str,
+        parent_key: &'static str,
+        column: &'static str,
+    },
+    /// Not dated: it goes only when the whole kind is cleared.
+    Never,
+}
+
+/// A table a kind is kept in.
+struct Part {
+    table: &'static str,
+    /// Its rows are the kind's entries (else they're parts of them).
+    counted: bool,
+    dated: Dated,
+    /// Only these rows are the kind's.
+    only: Option<&'static str>,
+}
+
+const fn part(table: &'static str, counted: bool, dated: Dated) -> Part {
+    Part {
+        table,
+        counted,
+        dated,
+        only: None,
+    }
+}
+
+const SPOTIFY: &[Part] = &[
+    part("spotify_album_tracks", true, Dated::Column("read")),
+    part("spotify_track_links", true, Dated::Column("read")),
+    part("spotify_artist_match", true, Dated::Column("checked")),
+    part("spotify_discography_read", true, Dated::Column("read")),
+    part(
+        "spotify_discography",
+        false,
+        Dated::Parent {
+            key: "artist_id",
+            parent: "spotify_discography_read",
+            parent_key: "artist_id",
+            column: "read",
+        },
+    ),
+    Part {
+        table: "spotify_artist",
+        counted: true,
+        dated: Dated::Never,
+        only: Some("followed_position IS NULL"),
+    },
+];
+
+const DEEZER: &[Part] = &[
+    part("deezer_popular_read", true, Dated::Column("read")),
+    part("deezer_spotify_match", true, Dated::Column("checked")),
+    part(
+        "deezer_popular",
+        false,
+        Dated::Parent {
+            key: "artist_id",
+            parent: "deezer_popular_read",
+            parent_key: "artist_id",
+            column: "read",
+        },
+    ),
+];
+
+const LYRICS: &[Part] = &[part("online_lyrics", true, Dated::Column("checked"))];
+const ROMANIZATIONS: &[Part] = &[part("romanized", true, Dated::Column("checked"))];
+const BIOGRAPHIES: &[Part] = &[part("spotify_artist_bio", true, Dated::Column("checked"))];
+
 impl CacheKind {
     pub const ALL: [CacheKind; 5] = [
         CacheKind::Spotify,
@@ -31,82 +127,114 @@ impl CacheKind {
         CacheKind::Biographies,
     ];
 
-    /// The tables it's kept in; the first ones are counted.
-    fn tables(self) -> &'static [&'static str] {
+    /// The tables it's kept in.
+    fn parts(self) -> &'static [Part] {
         match self {
-            CacheKind::Spotify => &[
-                "spotify_album_tracks",
-                "spotify_track_links",
-                "spotify_artist_match",
-                "spotify_discography_read",
-                "spotify_discography",
-            ],
-            CacheKind::Deezer => &[
-                "deezer_popular_read",
-                "deezer_spotify_match",
-                "deezer_popular",
-            ],
-            CacheKind::Lyrics => &["online_lyrics"],
-            CacheKind::Romanizations => &["romanized"],
-            CacheKind::Biographies => &["spotify_artist_bio"],
-        }
-    }
-
-    /// How many of its tables count entries (the rest are their parts).
-    fn counted(self) -> usize {
-        match self {
-            CacheKind::Spotify => 4,
-            CacheKind::Deezer => 2,
-            _ => 1,
+            CacheKind::Spotify => SPOTIFY,
+            CacheKind::Deezer => DEEZER,
+            CacheKind::Lyrics => LYRICS,
+            CacheKind::Romanizations => ROMANIZATIONS,
+            CacheKind::Biographies => BIOGRAPHIES,
         }
     }
 }
 
+impl Part {
+    /// Its rows of the kind: all, or with `before` those kept before it
+    /// (`?1`); `None` when no row of it can be older (not dated).
+    fn rows(&self, before: Option<i64>) -> Option<String> {
+        let mut terms: Vec<String> = self.only.iter().map(|only| only.to_string()).collect();
+        if before.is_some() {
+            terms.push(match self.dated {
+                Dated::Column(column) => format!("{column} < ?1"),
+                Dated::Parent {
+                    key,
+                    parent,
+                    parent_key,
+                    column,
+                } => {
+                    format!("{key} NOT IN (SELECT {parent_key} FROM {parent} WHERE {column} >= ?1)")
+                }
+                Dated::Never => return None,
+            });
+        }
+        Some(if terms.is_empty() {
+            "1".into()
+        } else {
+            terms.join(" AND ")
+        })
+    }
+}
+
 impl Database {
-    /// How many answers of this kind are kept.
-    pub fn cache_entries(&self, kind: CacheKind) -> Result<u64> {
-        let mut total = 0;
-        for table in &kind.tables()[..kind.counted()] {
-            let count: i64 =
-                self.conn
-                    .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-                        row.get(0)
-                    })?;
-            total += count.max(0) as u64;
+    /// How much of this kind is kept: all of it, or with `before` (Unix
+    /// seconds) what was kept before then.
+    pub fn cache_amount(&self, kind: CacheKind, before: Option<i64>) -> Result<CacheAmount> {
+        let mut amount = CacheAmount::default();
+        for part in kind.parts() {
+            let Some(rows) = part.rows(before) else {
+                continue;
+            };
+            let size = self.row_size(part.table)?;
+            let sql = format!(
+                "SELECT COUNT(*), IFNULL(SUM({size}), 0) FROM {} WHERE {rows}",
+                part.table
+            );
+            let (count, bytes): (i64, i64) = match before {
+                Some(before) => self
+                    .conn
+                    .query_row(&sql, [before], |row| Ok((row.get(0)?, row.get(1)?)))?,
+                None => self
+                    .conn
+                    .query_row(&sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?,
+            };
+            if part.counted {
+                amount.entries += count.max(0) as u64;
+            }
+            amount.bytes += bytes.max(0) as u64;
         }
-        if kind == CacheKind::Spotify {
-            total += self.unfollowed_artists()?;
-        }
-        Ok(total)
+        Ok(amount)
     }
 
-    fn unfollowed_artists(&self) -> Result<u64> {
-        let count: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM spotify_artist WHERE followed_position IS NULL",
-            [],
-            |row| row.get(0),
-        )?;
-        Ok(count.max(0) as u64)
+    /// A row's values' length in bytes, as SQL over the table's columns.
+    fn row_size(&self, table: &str) -> Result<String> {
+        let mut statement = self
+            .conn
+            .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))?;
+        let columns = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(columns
+            .iter()
+            .map(|column| format!("IFNULL(LENGTH(CAST(\"{column}\" AS BLOB)), 0)"))
+            .collect::<Vec<_>>()
+            .join(" + "))
     }
 
-    /// Forgets the answers of this kind: they're asked for again when
+    /// Forgets the answers of this kind: all, or with `before` (Unix
+    /// seconds) those kept before then. They're asked for again when
     /// needed. What's the user's (saved albums, followed artists) stays.
-    pub fn clear_cache(&mut self, kind: CacheKind) -> Result<()> {
+    pub fn clear_cache(&mut self, kind: CacheKind, before: Option<i64>) -> Result<()> {
         let tx = self.conn.transaction()?;
-        for table in kind.tables() {
-            tx.execute(&format!("DELETE FROM {table}"), [])?;
+        for part in kind.parts() {
+            let Some(rows) = part.rows(before) else {
+                continue;
+            };
+            let sql = format!("DELETE FROM {} WHERE {rows}", part.table);
+            match before {
+                Some(before) => tx.execute(&sql, [before])?,
+                None => tx.execute(&sql, [])?,
+            };
         }
         if kind == CacheKind::Spotify {
-            tx.execute(
-                "DELETE FROM spotify_artist WHERE followed_position IS NULL",
-                [],
-            )?;
-            // Albums only discographies listed (not saved, not a new
-            // release's).
+            // Albums nothing kept lists any more: not saved, not a new
+            // release's, in no discography, their songs not kept.
             tx.execute(
                 "DELETE FROM spotify_album WHERE saved_position IS NULL
                    AND spotify_id NOT IN (SELECT spotify_album_id FROM new_release
-                                          WHERE spotify_album_id IS NOT NULL)",
+                                          WHERE spotify_album_id IS NOT NULL)
+                   AND spotify_id NOT IN (SELECT album_id FROM spotify_discography)
+                   AND spotify_id NOT IN (SELECT album_id FROM spotify_album_tracks)",
                 [],
             )?;
         }
@@ -323,16 +451,104 @@ mod tests {
         db.store_discography("visited", &[album("listed")], 1, None)
             .unwrap();
 
-        assert_eq!(db.cache_entries(CacheKind::Spotify).unwrap(), 4);
-        db.clear_cache(CacheKind::Spotify).unwrap();
-        assert_eq!(db.cache_entries(CacheKind::Spotify).unwrap(), 0);
+        assert_eq!(entries(&db, CacheKind::Spotify), 4);
+        assert!(db.cache_amount(CacheKind::Spotify, None).unwrap().bytes > 0);
+        db.clear_cache(CacheKind::Spotify, None).unwrap();
+        assert_eq!(entries(&db, CacheKind::Spotify), 0);
         assert_eq!(db.spotify_album_tracks("a").unwrap(), None);
         assert_eq!(db.spotify_artist_match("A").unwrap(), None);
         assert!(db.spotify_artist("followed").unwrap().is_some());
         assert!(db.spotify_artist("visited").unwrap().is_none());
         assert_eq!(db.saved_albums().unwrap().len(), 1);
         // The other kinds are still there.
-        assert_eq!(db.cache_entries(CacheKind::Deezer).unwrap(), 1);
-        assert_eq!(db.cache_entries(CacheKind::Biographies).unwrap(), 1);
+        assert_eq!(entries(&db, CacheKind::Deezer), 1);
+        assert_eq!(entries(&db, CacheKind::Biographies), 1);
+    }
+
+    fn entries(db: &Database, kind: CacheKind) -> u64 {
+        db.cache_amount(kind, None).unwrap().entries
+    }
+
+    /// *Clear Older Data*: of every kind, what was kept before the time
+    /// goes; the newer stays, and so do undated rows (artists known from
+    /// Spotify) and the user's own.
+    #[test]
+    fn older_answers_go_and_newer_ones_stay() {
+        let mut db = Database::open_in_memory().unwrap();
+        let album = |id: &str| SpotifyAlbum {
+            spotify_id: id.into(),
+            name: id.into(),
+            ..Default::default()
+        };
+        let artist = |id: &str| SpotifyArtist {
+            spotify_id: id.into(),
+            name: id.into(),
+            ..Default::default()
+        };
+        db.store_spotify_album_tracks("old", "[]", 10).unwrap();
+        db.store_spotify_album_tracks("new", "[]", 100).unwrap();
+        db.store_spotify_track_links("spotify:track:old", None, "[]", 10)
+            .unwrap();
+        db.store_spotify_track_links("spotify:track:new", None, "[]", 100)
+            .unwrap();
+        db.store_spotify_artist(&artist("visited")).unwrap();
+        db.store_discography("old artist", &[album("listed old")], 10, None)
+            .unwrap();
+        db.store_discography("new artist", &[album("listed new")], 100, None)
+            .unwrap();
+        db.store_deezer_spotify_match(1, None, 10).unwrap();
+        db.store_deezer_spotify_match(2, None, 100).unwrap();
+        db.set_romanized("old", None, 10).unwrap();
+        db.set_romanized("new", None, 100).unwrap();
+        for (id, checked) in [("old", 10), ("new", 100)] {
+            db.store_spotify_artist_bio(
+                id,
+                &SpotifyArtistBio {
+                    language: "en".into(),
+                    checked,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        }
+
+        // Album songs, links, a discography; "visited" has no time.
+        assert_eq!(
+            db.cache_amount(CacheKind::Spotify, Some(50))
+                .unwrap()
+                .entries,
+            3
+        );
+        for kind in CacheKind::ALL {
+            db.clear_cache(kind, Some(50)).unwrap();
+        }
+        assert_eq!(db.spotify_album_tracks("old").unwrap(), None);
+        assert!(db.spotify_album_tracks("new").unwrap().is_some());
+        assert_eq!(db.spotify_track_links("spotify:track:old").unwrap(), None);
+        assert!(
+            db.spotify_track_links("spotify:track:new")
+                .unwrap()
+                .is_some()
+        );
+        assert!(db.spotify_artist("visited").unwrap().is_some());
+        assert_eq!(db.deezer_spotify_match(1).unwrap(), None);
+        assert!(db.deezer_spotify_match(2).unwrap().is_some());
+        assert_eq!(db.romanized("old", 0).unwrap(), None);
+        assert!(db.romanized("new", 0).unwrap().is_some());
+        assert_eq!(entries(&db, CacheKind::Biographies), 1);
+        // The old discography and its album went; the new one's stayed.
+        let listed: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM spotify_discography", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(listed, 1);
+        assert!(db.spotify_album("listed old").unwrap().is_none());
+        assert!(db.spotify_album("listed new").unwrap().is_some());
+        assert_eq!(
+            db.cache_amount(CacheKind::Spotify, Some(50)).unwrap(),
+            CacheAmount::default()
+        );
     }
 }

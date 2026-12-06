@@ -9,9 +9,10 @@ All notable changes to Jewelcase are documented here. The format follows
 ### Added
 
 - **Kept on This Computer** (Preferences → Online): what Jewelcase keeps from online sources,
-  by kind (pictures from Spotify, Spotify's answers, Deezer's popular songs, lyrics from
-  LRCLIB, romanized lyrics, biographies), with how much there is; each can be cleared on its
-  own.
+  folded under the total it takes; unfolded, each kind (pictures from Spotify, Spotify's
+  answers, Deezer's popular songs, lyrics from LRCLIB, romanized lyrics, biographies) with how
+  much there is, and each can be cleared on its own. *Clear Older Data…* clears what was kept
+  longer ago than a week, a month, three months or a year, of every kind at once.
 - **A short bio for artists on Spotify**: the page of an artist who isn't in your library shows
   their Wikipedia summary and a Wikipedia link, as library artists' pages do (needs online
   lookups and Wikidata in Preferences). It's kept, so the page opens with it next time.

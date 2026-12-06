@@ -25,7 +25,7 @@ pub use new_releases::{KnownAlbums, NewRelease};
 mod popular;
 pub use popular::PopularSong;
 mod online_cache;
-pub use online_cache::CacheKind;
+pub use online_cache::{CacheAmount, CacheKind};
 mod spotify_bio;
 pub use spotify_bio::SpotifyArtistBio;
 mod spotify_library;

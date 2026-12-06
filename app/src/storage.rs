@@ -1,23 +1,67 @@
 //! Preferences → Online → *Kept on This Computer* (CONCEPT.md §9.10): what
-//! Jewelcase keeps from online sources, by kind, each cleared on its own.
-//! Nothing here is the user's own: saved albums, followed artists, chosen
-//! pictures and the library's covers stay.
+//! Jewelcase keeps from online sources, folded under its total; unfolded,
+//! each kind with how much and *Clear*. Below it, *Clear Older Data…* for
+//! every kind at once. Nothing here is the user's own: saved albums,
+//! followed artists, chosen pictures and the library's covers stay.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use adw::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::{gio, glib};
-use jewelcase_core::db::CacheKind;
+use jewelcase_core::db::{CacheAmount, CacheKind};
 
 use crate::application::JewelcaseApplication;
 
 /// The cover cache's kind of Spotify's pictures (`cover_key('s', …)`).
 const SPOTIFY_PICTURES: [char; 1] = ['s'];
 
-/// One row: Spotify's pictures (files), or answers in the database.
+/// One kind: Spotify's pictures (files), or answers in the database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Item {
     Pictures,
     Answers(CacheKind),
+}
+
+/// *Clear Older Data*: what was kept longer ago than this goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Age {
+    Week,
+    Month,
+    ThreeMonths,
+    Year,
+}
+
+impl Age {
+    const ALL: [Age; 4] = [Age::Week, Age::Month, Age::ThreeMonths, Age::Year];
+
+    fn days(self) -> u64 {
+        match self {
+            Age::Week => 7,
+            Age::Month => 30,
+            Age::ThreeMonths => 90,
+            Age::Year => 365,
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            Age::Week => gettext("Older Than a Week"),
+            Age::Month => gettext("Older Than a Month"),
+            Age::ThreeMonths => gettext("Older Than Three Months"),
+            Age::Year => gettext("Older Than a Year"),
+        }
+    }
+
+    /// The time this long ago, in Unix seconds.
+    fn cutoff(self) -> i64 {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        now - (self.days() * 24 * 3600) as i64
+    }
 }
 
 impl Item {
@@ -36,7 +80,7 @@ impl Item {
         }
     }
 
-    /// What it holds, before the count.
+    /// What it holds, before the amount.
     fn what(self) -> String {
         match self {
             Item::Pictures => gettext("Covers and artist pictures"),
@@ -79,49 +123,68 @@ impl Item {
     }
 }
 
-/// "12 pictures · 3.4 MB", "250 kept", "Nothing kept".
-fn amount(item: Item, count: u64, bytes: u64) -> String {
-    if count == 0 {
+/// "12 pictures · 3.4 MB", "250 kept · 1.2 MB", "Nothing kept".
+fn amount_text(item: Item, amount: CacheAmount) -> String {
+    if amount.entries == 0 {
         return gettext("Nothing kept");
     }
-    match item {
-        Item::Pictures => format!(
-            "{} · {}",
-            ngettext("{} picture", "{} pictures", count as u32).replace("{}", &count.to_string()),
-            glib::format_size(bytes)
-        ),
-        Item::Answers(_) => {
-            ngettext("{} kept", "{} kept", count as u32).replace("{}", &count.to_string())
-        }
+    let count = amount.entries as u32;
+    let entries = match item {
+        Item::Pictures => ngettext("{} picture", "{} pictures", count),
+        Item::Answers(_) => ngettext("{} kept", "{} kept", count),
+    }
+    .replace("{}", &amount.entries.to_string());
+    format!("{entries} · {}", glib::format_size(amount.bytes))
+}
+
+/// "3.4 MB in all", "Nothing kept".
+fn total_text(amount: CacheAmount) -> String {
+    if amount.entries == 0 {
+        gettext("Nothing kept")
+    } else {
+        // Translators: {} is a size, e.g. "3.4 MB".
+        gettext("{} in all").replace("{}", &glib::format_size(amount.bytes))
     }
 }
 
-/// How much is kept: (count, bytes; bytes only for pictures).
-async fn measure(item: Item) -> (u64, u64) {
+/// How much is kept: all, or with `before` (Unix seconds) what was kept
+/// before then.
+async fn measure(item: Item, before: Option<i64>) -> CacheAmount {
     match item {
-        Item::Pictures => gio::spawn_blocking(|| {
-            let (count, bytes) = crate::config::cover_cache().usage(&SPOTIFY_PICTURES);
-            (count as u64, bytes)
+        Item::Pictures => gio::spawn_blocking(move || {
+            let before = before.map(|secs| UNIX_EPOCH + Duration::from_secs(secs.max(0) as u64));
+            let (count, bytes) = crate::config::cover_cache().usage(&SPOTIFY_PICTURES, before);
+            CacheAmount {
+                entries: count as u64,
+                bytes,
+            }
         })
         .await
-        .unwrap_or((0, 0)),
-        Item::Answers(kind) => {
-            let library = JewelcaseApplication::get().library();
-            let count = library
-                .db()
-                .and_then(|db| db.cache_entries(kind).ok())
-                .unwrap_or(0);
-            (count, 0)
-        }
+        .unwrap_or_default(),
+        Item::Answers(kind) => JewelcaseApplication::get()
+            .library()
+            .db()
+            .and_then(|db| db.cache_amount(kind, before).ok())
+            .unwrap_or_default(),
     }
 }
 
-/// Clears it; `false` if that failed.
-async fn clear(item: Item) -> bool {
+async fn measure_all(before: Option<i64>) -> CacheAmount {
+    let mut total = CacheAmount::default();
+    for item in Item::all() {
+        total = total + measure(item, before).await;
+    }
+    total
+}
+
+/// Clears it (all, or what was kept before `before`); `false` if that failed.
+async fn clear(item: Item, before: Option<i64>) -> bool {
     match item {
         Item::Pictures => {
-            gio::spawn_blocking(|| {
-                crate::config::cover_cache().remove_kinds(&SPOTIFY_PICTURES);
+            gio::spawn_blocking(move || {
+                let before =
+                    before.map(|secs| UNIX_EPOCH + Duration::from_secs(secs.max(0) as u64));
+                crate::config::cover_cache().remove_kinds(&SPOTIFY_PICTURES, before);
             })
             .await
             .ok();
@@ -130,7 +193,10 @@ async fn clear(item: Item) -> bool {
         }
         Item::Answers(kind) => {
             let app = JewelcaseApplication::get();
-            let result = app.library().db().map(|mut db| db.clear_cache(kind));
+            let result = app
+                .library()
+                .db()
+                .map(|mut db| db.clear_cache(kind, before));
             if kind == CacheKind::Spotify {
                 app.spotify().forget_kept();
             }
@@ -146,8 +212,51 @@ async fn clear(item: Item) -> bool {
     }
 }
 
-/// Fills the group with a row for each kind.
+/// The section's widgets, refreshed after a clear. Held by its buttons'
+/// handlers; it holds the widgets weakly, so nothing keeps itself alive.
+struct Section {
+    dialog: glib::WeakRef<adw::PreferencesDialog>,
+    total: glib::WeakRef<adw::ExpanderRow>,
+    kinds: Vec<(
+        Item,
+        glib::WeakRef<adw::ActionRow>,
+        glib::WeakRef<gtk::Button>,
+    )>,
+}
+
+impl Section {
+    fn refresh(self: &Rc<Self>) {
+        let section = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let total = measure_all(None).await;
+            if let Some(row) = section.total.upgrade() {
+                row.set_subtitle(&total_text(total));
+            }
+            for (item, row, button) in &section.kinds {
+                let amount = measure(*item, None).await;
+                if let (Some(row), Some(button)) = (row.upgrade(), button.upgrade()) {
+                    row.set_subtitle(&format!("{}\n{}", item.what(), amount_text(*item, amount)));
+                    button.set_sensitive(amount.entries > 0);
+                }
+            }
+        });
+    }
+
+    fn toast(&self, text: &str) {
+        if let Some(dialog) = self.dialog.upgrade() {
+            dialog.add_toast(adw::Toast::new(text));
+        }
+    }
+}
+
+/// Fills the group: the total with each kind folded under it, and
+/// *Clear Older Data…*.
 pub fn fill(dialog: &adw::PreferencesDialog, group: &adw::PreferencesGroup) {
+    let total = adw::ExpanderRow::builder()
+        .title(gettext("Kept on This Computer"))
+        .build();
+    group.add(&total);
+    let mut kinds = Vec::new();
     for item in Item::all() {
         let row = adw::ActionRow::builder()
             .title(item.title())
@@ -165,33 +274,40 @@ pub fn fill(dialog: &adw::PreferencesDialog, group: &adw::PreferencesGroup) {
             &gettext("Clear {}").replace("{}", &item.title()),
         );
         row.add_suffix(&button);
-        group.add(&row);
-        refresh(&row, &button, item);
-        button.connect_clicked(glib::clone!(
-            #[weak]
-            dialog,
-            #[weak]
-            row,
-            move |button| ask(&dialog, &row, button, item)
-        ));
+        total.add_row(&row);
+        kinds.push((item, row, button));
     }
+    let older = adw::ButtonRow::builder()
+        .title(gettext("Clear _Older Data…"))
+        .use_underline(true)
+        .build();
+    group.add(&older);
+
+    let section = Rc::new(Section {
+        dialog: dialog.downgrade(),
+        total: total.downgrade(),
+        kinds: kinds
+            .iter()
+            .map(
+                |(item, row, button): &(Item, adw::ActionRow, gtk::Button)| {
+                    (*item, row.downgrade(), button.downgrade())
+                },
+            )
+            .collect(),
+    });
+    for (item, _, button) in &kinds {
+        let item = *item;
+        let section = Rc::clone(&section);
+        button.connect_clicked(move |_| ask(&section, item));
+    }
+    {
+        let section = Rc::clone(&section);
+        older.connect_activated(move |_| ask_older(&section));
+    }
+    section.refresh();
 }
 
-fn refresh(row: &adw::ActionRow, button: &gtk::Button, item: Item) {
-    glib::spawn_future_local(glib::clone!(
-        #[weak]
-        row,
-        #[weak]
-        button,
-        async move {
-            let (count, bytes) = measure(item).await;
-            row.set_subtitle(&format!("{}\n{}", item.what(), amount(item, count, bytes)));
-            button.set_sensitive(count > 0);
-        }
-    ));
-}
-
-fn ask(dialog: &adw::PreferencesDialog, row: &adw::ActionRow, button: &gtk::Button, item: Item) {
+fn ask(section: &Rc<Section>, item: Item) {
     let alert = adw::AlertDialog::new(
         // Translators: {} is what is cleared, e.g. "Lyrics From LRCLIB".
         Some(&gettext("Clear {}?").replace("{}", &item.title())),
@@ -204,31 +320,134 @@ fn ask(dialog: &adw::PreferencesDialog, row: &adw::ActionRow, button: &gtk::Butt
     alert.set_response_appearance("clear", adw::ResponseAppearance::Destructive);
     alert.set_default_response(Some("cancel"));
     alert.set_close_response("cancel");
-    alert.connect_response(
-        Some("clear"),
-        glib::clone!(
-            #[weak]
-            dialog,
-            #[weak]
-            row,
-            #[weak]
-            button,
-            move |_, _| {
-                button.set_sensitive(false);
-                glib::spawn_future_local(async move {
-                    let done = clear(item).await;
-                    dialog.add_toast(adw::Toast::new(&if done {
-                        // Translators: {} is what was cleared.
-                        gettext("{} cleared").replace("{}", &item.title())
-                    } else {
-                        gettext("It couldn’t be cleared")
-                    }));
-                    refresh(&row, &button, item);
-                });
-            }
-        ),
+    let held = Rc::clone(section);
+    alert.connect_response(Some("clear"), move |_, _| {
+        let section = Rc::clone(&held);
+        glib::spawn_future_local(async move {
+            let done = clear(item, None).await;
+            section.toast(&if done {
+                // Translators: {} is what was cleared.
+                gettext("{} cleared").replace("{}", &item.title())
+            } else {
+                gettext("It couldn’t be cleared")
+            });
+            section.refresh();
+        });
+    });
+    alert.present(section.dialog.upgrade().as_ref());
+}
+
+/// *Clear Older Data…*: an age for every kind at once, each choice with
+/// how much it would clear.
+fn ask_older(section: &Rc<Section>) {
+    let alert = adw::AlertDialog::new(
+        Some(&gettext("Clear Older Data")),
+        Some(&gettext(
+            "It’s asked for or made again when it’s needed. Your saved albums, followed artists and the pictures you chose stay.",
+        )),
     );
-    alert.present(Some(dialog));
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let chosen = Rc::new(RefCell::new(Age::Month));
+    let amounts: Rc<RefCell<Vec<(Age, CacheAmount)>>> = Rc::default();
+    let mut first: Option<gtk::CheckButton> = None;
+    let mut rows = Vec::new();
+    for age in Age::ALL {
+        let check = gtk::CheckButton::builder()
+            .valign(gtk::Align::Center)
+            .build();
+        if let Some(first) = &first {
+            check.set_group(Some(first));
+        } else {
+            first = Some(check.clone());
+        }
+        check.set_active(age == Age::Month);
+        let row = adw::ActionRow::builder()
+            .title(age.label())
+            .activatable_widget(&check)
+            .build();
+        row.add_prefix(&check);
+        list.append(&row);
+        rows.push((age, row, check));
+    }
+    alert.set_extra_child(Some(&list));
+    alert.add_responses(&[
+        ("cancel", &gettext("_Cancel")),
+        ("clear", &gettext("_Clear")),
+    ]);
+    alert.set_response_appearance("clear", adw::ResponseAppearance::Destructive);
+    alert.set_response_enabled("clear", false);
+    alert.set_default_response(Some("cancel"));
+    alert.set_close_response("cancel");
+
+    let enable = {
+        // Weak: the alert holds the check buttons, which hold this.
+        let alert = alert.downgrade();
+        let chosen = Rc::clone(&chosen);
+        let amounts = Rc::clone(&amounts);
+        move || {
+            let Some(alert) = alert.upgrade() else { return };
+            let age = *chosen.borrow();
+            let any = amounts
+                .borrow()
+                .iter()
+                .any(|(a, amount)| *a == age && amount.entries > 0);
+            alert.set_response_enabled("clear", any);
+        }
+    };
+    let enable = Rc::new(enable);
+    for (age, _, check) in &rows {
+        let age = *age;
+        let chosen = Rc::clone(&chosen);
+        let enable = Rc::clone(&enable);
+        check.connect_toggled(move |check| {
+            if check.is_active() {
+                *chosen.borrow_mut() = age;
+                enable();
+            }
+        });
+    }
+    glib::spawn_future_local({
+        let amounts = Rc::clone(&amounts);
+        let enable = Rc::clone(&enable);
+        let rows: Vec<(Age, adw::ActionRow)> = rows
+            .iter()
+            .map(|(age, row, _)| (*age, row.clone()))
+            .collect();
+        async move {
+            for (age, row) in rows {
+                let amount = measure_all(Some(age.cutoff())).await;
+                row.set_subtitle(&if amount.entries == 0 {
+                    gettext("Nothing kept")
+                } else {
+                    glib::format_size(amount.bytes).to_string()
+                });
+                amounts.borrow_mut().push((age, amount));
+                enable();
+            }
+        }
+    });
+
+    let held = Rc::clone(section);
+    alert.connect_response(Some("clear"), move |_, _| {
+        let section = Rc::clone(&held);
+        let before = chosen.borrow().cutoff();
+        glib::spawn_future_local(async move {
+            let mut done = true;
+            for item in Item::all() {
+                done &= clear(item, Some(before)).await;
+            }
+            section.toast(&if done {
+                gettext("Older data cleared")
+            } else {
+                gettext("It couldn’t be cleared")
+            });
+            section.refresh();
+        });
+    });
+    alert.present(section.dialog.upgrade().as_ref());
 }
 
 #[cfg(test)]
@@ -240,5 +459,17 @@ mod tests {
         let items: Vec<Item> = Item::all().collect();
         assert_eq!(items.len(), 1 + CacheKind::ALL.len());
         assert_eq!(items[0], Item::Pictures);
+    }
+
+    #[test]
+    fn the_ages_count_back_from_now() {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let week = Age::Week.cutoff();
+        assert!((now - week - 7 * 24 * 3600).abs() <= 1);
+        assert!(Age::Year.cutoff() < Age::ThreeMonths.cutoff());
+        assert!(Age::ThreeMonths.cutoff() < Age::Month.cutoff());
     }
 }

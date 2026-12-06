@@ -500,10 +500,8 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
       }
     }
 
-    Adw.PreferencesGroup storage_group {
-      title: _("Kept on This Computer");
-      description: _("Answers from online sources are kept so they aren’t asked for again. Cleared ones are asked for again when they’re needed.");
-    }
+    // Kept on This Computer (app/src/storage.rs fills it).
+    Adw.PreferencesGroup storage_group {}
   }
 
   Adw.PreferencesPage {

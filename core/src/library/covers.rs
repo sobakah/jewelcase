@@ -130,16 +130,16 @@ impl CoverCache {
         Ok(moved.len())
     }
 
-    /// Removes cached images whose key starts with one of `kinds` (e.g.
-    /// 'e', 'f' album covers, 's' Spotify images, 'm' mosaics) and isn't
-    /// in `keep`, once they're a day old (one just made may not be
-    /// referred to yet). Returns how many.
-    /// How many pictures (keys) of these kinds are in the cache folder,
-    /// and their files' size in bytes. Not the chosen folder: those are
-    /// the user's, not a cache.
-    pub fn usage(&self, kinds: &[char]) -> (usize, u64) {
-        let mut keys = std::collections::HashSet::new();
-        let mut bytes = 0;
+    /// The pictures (keys) of these kinds in the cache folder, with their
+    /// files and sizes; with `before`, only those whose newest file was
+    /// written before it. Not the chosen folder: those are the user's, not
+    /// a cache.
+    fn kind_entries(
+        &self,
+        kinds: &[char],
+        before: Option<std::time::SystemTime>,
+    ) -> std::collections::HashMap<String, Vec<(PathBuf, u64, std::time::SystemTime)>> {
+        let mut keys: std::collections::HashMap<String, Vec<_>> = Default::default();
         for entry in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
@@ -147,28 +147,47 @@ impl CoverCache {
             if !key.starts_with(kinds) {
                 continue;
             }
-            bytes += entry.metadata().map_or(0, |m| m.len());
-            keys.insert(key.to_owned());
+            let (len, modified) = entry.metadata().map_or((0, std::time::UNIX_EPOCH), |m| {
+                (m.len(), m.modified().unwrap_or(std::time::UNIX_EPOCH))
+            });
+            keys.entry(key.to_owned())
+                .or_default()
+                .push((entry.path(), len, modified));
         }
+        if let Some(before) = before {
+            keys.retain(|_, files| files.iter().all(|(_, _, modified)| *modified < before));
+        }
+        keys
+    }
+
+    /// How many pictures (keys) of these kinds are in the cache folder,
+    /// and their files' size in bytes; with `before`, only those written
+    /// before it (Preferences → *Clear Older Data*).
+    pub fn usage(&self, kinds: &[char], before: Option<std::time::SystemTime>) -> (usize, u64) {
+        let keys = self.kind_entries(kinds, before);
+        let bytes = keys.values().flatten().map(|(_, len, _)| len).sum();
         (keys.len(), bytes)
     }
 
-    /// Removes every picture of these kinds from the cache folder (they're
-    /// downloaded again when shown); the chosen folder stays. Returns how
-    /// many pictures (keys).
-    pub fn remove_kinds(&self, kinds: &[char]) -> usize {
-        let mut removed = std::collections::HashSet::new();
-        for entry in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
-            let name = entry.file_name();
-            let Some(name) = name.to_str() else { continue };
-            let key = name.split(['-', '.']).next().unwrap_or_default();
-            if key.starts_with(kinds) && fs::remove_file(entry.path()).is_ok() {
-                removed.insert(key.to_owned());
+    /// Removes the pictures of these kinds from the cache folder (they're
+    /// downloaded again when shown), all or those written before `before`;
+    /// the chosen folder stays. Returns how many pictures (keys).
+    pub fn remove_kinds(&self, kinds: &[char], before: Option<std::time::SystemTime>) -> usize {
+        let mut removed = 0;
+        for files in self.kind_entries(kinds, before).values() {
+            let mut gone = false;
+            for (path, _, _) in files {
+                gone |= fs::remove_file(path).is_ok();
             }
+            removed += usize::from(gone);
         }
-        removed.len()
+        removed
     }
 
+    /// Removes cached images whose key starts with one of `kinds` (e.g.
+    /// 'e', 'f' album covers, 's' Spotify images, 'm' mosaics) and isn't
+    /// in `keep`, once they're a day old (one just made may not be
+    /// referred to yet). Returns how many.
     pub fn remove_unused(&self, keep: &std::collections::HashSet<String>, kinds: &[char]) -> usize {
         const MIN_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
         let entries = self
@@ -564,13 +583,41 @@ mod tests {
             cache.write_thumbnails(key, &picture(800, 800)).unwrap();
         }
         cache.write_thumbnails("cmine", &picture(50, 50)).unwrap();
-        let (pictures, bytes) = cache.usage(&['s']);
+        let (pictures, bytes) = cache.usage(&['s'], None);
         assert_eq!(pictures, 2);
         assert!(bytes > 0);
-        assert_eq!(cache.remove_kinds(&['s']), 2);
-        assert_eq!(cache.usage(&['s']), (0, 0));
+        assert_eq!(cache.remove_kinds(&['s'], None), 2);
+        assert_eq!(cache.usage(&['s'], None), (0, 0));
         assert!(!cache.has("sone"));
         assert!(cache.has("ealbum") && cache.has("cmine"));
+    }
+
+    /// Preferences → *Clear Older Data*: a picture goes when all its files
+    /// were written before the time.
+    #[test]
+    fn older_spotify_pictures_go_and_newer_ones_stay() {
+        let root = tempfile::TempDir::new().unwrap();
+        let cache = CoverCache::new(root.path().join("cache"));
+        for key in ["sold", "snew"] {
+            cache.write_thumbnails(key, &picture(800, 800)).unwrap();
+        }
+        let now = std::time::SystemTime::now();
+        let month_ago = now - std::time::Duration::from_secs(40 * 24 * 3600);
+        for entry in fs::read_dir(root.path().join("cache")).unwrap().flatten() {
+            if entry.file_name().to_string_lossy().starts_with("sold") {
+                fs::File::options()
+                    .write(true)
+                    .open(entry.path())
+                    .unwrap()
+                    .set_modified(month_ago)
+                    .unwrap();
+            }
+        }
+        let week_ago = now - std::time::Duration::from_secs(7 * 24 * 3600);
+        assert_eq!(cache.usage(&['s'], Some(week_ago)).0, 1);
+        assert_eq!(cache.remove_kinds(&['s'], Some(week_ago)), 1);
+        assert!(!cache.has("sold"));
+        assert!(cache.has("snew"));
     }
 
     #[test]
