@@ -53,8 +53,6 @@ enum Dated {
         parent_key: &'static str,
         column: &'static str,
     },
-    /// Not dated: it goes only when the whole kind is cleared.
-    Never,
 }
 
 /// A table a kind is kept in.
@@ -63,8 +61,6 @@ struct Part {
     /// Its rows are the kind's entries (else they're parts of them).
     counted: bool,
     dated: Dated,
-    /// Only these rows are the kind's.
-    only: Option<&'static str>,
 }
 
 const fn part(table: &'static str, counted: bool, dated: Dated) -> Part {
@@ -72,7 +68,6 @@ const fn part(table: &'static str, counted: bool, dated: Dated) -> Part {
         table,
         counted,
         dated,
-        only: None,
     }
 }
 
@@ -91,12 +86,8 @@ const SPOTIFY: &[Part] = &[
             column: "read",
         },
     ),
-    Part {
-        table: "spotify_artist",
-        counted: true,
-        dated: Dated::Never,
-        only: Some("followed_position IS NULL"),
-    },
+    // Not `spotify_artist`: the statistics read its names to keep a joint
+    // credit such as "Earth, Wind & Fire" whole (`known_artist_names`).
 ];
 
 const DEEZER: &[Part] = &[
@@ -141,28 +132,22 @@ impl CacheKind {
 
 impl Part {
     /// Its rows of the kind: all, or with `before` those kept before it
-    /// (`?1`); `None` when no row of it can be older (not dated).
-    fn rows(&self, before: Option<i64>) -> Option<String> {
-        let mut terms: Vec<String> = self.only.iter().map(|only| only.to_string()).collect();
-        if before.is_some() {
-            terms.push(match self.dated {
-                Dated::Column(column) => format!("{column} < ?1"),
-                Dated::Parent {
-                    key,
-                    parent,
-                    parent_key,
-                    column,
-                } => {
-                    format!("{key} NOT IN (SELECT {parent_key} FROM {parent} WHERE {column} >= ?1)")
-                }
-                Dated::Never => return None,
-            });
+    /// (`?1`).
+    fn rows(&self, before: Option<i64>) -> String {
+        if before.is_none() {
+            return "1".into();
         }
-        Some(if terms.is_empty() {
-            "1".into()
-        } else {
-            terms.join(" AND ")
-        })
+        match self.dated {
+            Dated::Column(column) => format!("{column} < ?1"),
+            Dated::Parent {
+                key,
+                parent,
+                parent_key,
+                column,
+            } => {
+                format!("{key} NOT IN (SELECT {parent_key} FROM {parent} WHERE {column} >= ?1)")
+            }
+        }
     }
 }
 
@@ -172,9 +157,7 @@ impl Database {
     pub fn cache_amount(&self, kind: CacheKind, before: Option<i64>) -> Result<CacheAmount> {
         let mut amount = CacheAmount::default();
         for part in kind.parts() {
-            let Some(rows) = part.rows(before) else {
-                continue;
-            };
+            let rows = part.rows(before);
             let size = self.row_size(part.table)?;
             let sql = format!(
                 "SELECT COUNT(*), IFNULL(SUM({size}), 0) FROM {} WHERE {rows}",
@@ -217,9 +200,7 @@ impl Database {
     pub fn clear_cache(&mut self, kind: CacheKind, before: Option<i64>) -> Result<()> {
         let tx = self.conn.transaction()?;
         for part in kind.parts() {
-            let Some(rows) = part.rows(before) else {
-                continue;
-            };
+            let rows = part.rows(before);
             let sql = format!("DELETE FROM {} WHERE {rows}", part.table);
             match before {
                 Some(before) => tx.execute(&sql, [before])?,
@@ -229,14 +210,7 @@ impl Database {
         if kind == CacheKind::Spotify {
             // Albums nothing kept lists any more: not saved, not a new
             // release's, in no discography, their songs not kept.
-            tx.execute(
-                "DELETE FROM spotify_album WHERE saved_position IS NULL
-                   AND spotify_id NOT IN (SELECT spotify_album_id FROM new_release
-                                          WHERE spotify_album_id IS NOT NULL)
-                   AND spotify_id NOT IN (SELECT album_id FROM spotify_discography)
-                   AND spotify_id NOT IN (SELECT album_id FROM spotify_album_tracks)",
-                [],
-            )?;
+            tx.execute(super::spotify_library::DELETE_UNUSED_ALBUMS, [])?;
         }
         tx.commit()?;
         Ok(())
@@ -451,18 +425,37 @@ mod tests {
         db.store_discography("visited", &[album("listed")], 1, None)
             .unwrap();
 
-        assert_eq!(entries(&db, CacheKind::Spotify), 4);
+        assert_eq!(entries(&db, CacheKind::Spotify), 3);
         assert!(db.cache_amount(CacheKind::Spotify, None).unwrap().bytes > 0);
         db.clear_cache(CacheKind::Spotify, None).unwrap();
         assert_eq!(entries(&db, CacheKind::Spotify), 0);
         assert_eq!(db.spotify_album_tracks("a").unwrap(), None);
         assert_eq!(db.spotify_artist_match("A").unwrap(), None);
         assert!(db.spotify_artist("followed").unwrap().is_some());
-        assert!(db.spotify_artist("visited").unwrap().is_none());
         assert_eq!(db.saved_albums().unwrap().len(), 1);
         // The other kinds are still there.
         assert_eq!(entries(&db, CacheKind::Deezer), 1);
         assert_eq!(entries(&db, CacheKind::Biographies), 1);
+    }
+
+    /// Clearing Spotify's answers used to delete the artists not followed,
+    /// whose names the statistics need to keep a joint credit whole.
+    #[test]
+    fn clearing_spotify_leaves_the_names_the_statistics_need() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.store_spotify_artist(&SpotifyArtist {
+            spotify_id: "ewf".into(),
+            name: "Earth, Wind & Fire".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        db.clear_cache(CacheKind::Spotify, None).unwrap();
+        assert!(
+            db.known_artist_names()
+                .unwrap()
+                .contains("earth, wind & fire")
+        );
+        assert!(db.spotify_artist("ewf").unwrap().is_some());
     }
 
     fn entries(db: &Database, kind: CacheKind) -> u64 {
@@ -470,8 +463,7 @@ mod tests {
     }
 
     /// *Clear Older Data*: of every kind, what was kept before the time
-    /// goes; the newer stays, and so do undated rows (artists known from
-    /// Spotify) and the user's own.
+    /// goes; the newer stays, and so does the user's own.
     #[test]
     fn older_answers_go_and_newer_ones_stay() {
         let mut db = Database::open_in_memory().unwrap();
@@ -512,7 +504,7 @@ mod tests {
             .unwrap();
         }
 
-        // Album songs, links, a discography; "visited" has no time.
+        // Album songs, links, a discography.
         assert_eq!(
             db.cache_amount(CacheKind::Spotify, Some(50))
                 .unwrap()

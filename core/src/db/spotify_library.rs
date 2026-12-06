@@ -164,6 +164,15 @@ fn is_listed(conn: &rusqlite::Connection, list: LibraryList, spotify_id: &str) -
         .unwrap_or(false))
 }
 
+/// Deletes the Spotify albums nothing needs any more: not saved, not a new
+/// release's, in no discography, their songs not kept.
+pub(super) const DELETE_UNUSED_ALBUMS: &str =
+    "DELETE FROM spotify_album WHERE saved_position IS NULL
+   AND spotify_id NOT IN (SELECT spotify_album_id FROM new_release
+                          WHERE spotify_album_id IS NOT NULL)
+   AND spotify_id NOT IN (SELECT album_id FROM spotify_discography)
+   AND spotify_id NOT IN (SELECT album_id FROM spotify_album_tracks)";
+
 impl Database {
     /// The saved albums as Spotify lists them now (the latest first).
     pub fn replace_saved_albums(&mut self, albums: &[SpotifyAlbum]) -> Result<()> {
@@ -176,12 +185,7 @@ impl Database {
                 params![album.spotify_id, position as i64],
             )?;
         }
-        // Albums nothing shows any more.
-        tx.execute(
-            "DELETE FROM spotify_album WHERE saved_position IS NULL
-               AND spotify_id NOT IN (SELECT album_id FROM spotify_discography)",
-            [],
-        )?;
+        tx.execute(DELETE_UNUSED_ALBUMS, [])?;
         tx.commit()?;
         Ok(())
     }
@@ -400,6 +404,35 @@ mod tests {
             image_url: Some(format!("https://i/{id}")),
             upc: None,
         }
+    }
+
+    /// A saved-albums sync deleted every unsaved album outside a
+    /// discography, also a new release's and one whose songs are kept.
+    #[test]
+    fn a_sync_of_saved_albums_keeps_albums_still_needed() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.store_spotify_album(&album("kept", "MAXIDENT")).unwrap();
+        db.store_spotify_album_tracks("kept", "[]", 1).unwrap();
+        db.store_spotify_album(&album("bell", "ATE")).unwrap();
+        db.replace_new_releases(
+            "skz",
+            &[crate::db::NewRelease {
+                deezer_id: 1,
+                artist_spotify_id: "skz".into(),
+                title: "ATE".into(),
+                kind: "album".into(),
+                release_date: "2026-12-01".into(),
+                spotify_album_id: Some("bell".into()),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+        db.store_spotify_album(&album("gone", "NOEASY")).unwrap();
+
+        db.replace_saved_albums(&[]).unwrap();
+        assert!(db.spotify_album("kept").unwrap().is_some());
+        assert!(db.spotify_album("bell").unwrap().is_some());
+        assert!(db.spotify_album("gone").unwrap().is_none());
     }
 
     #[test]

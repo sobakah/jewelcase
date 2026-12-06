@@ -35,6 +35,8 @@ All notable changes to Jewelcase are documented here. The format follows
   in a playlist's *Add Songs* search.
 - Artists from your library show their portrait in search results also before you've seen them
   in the artist grid: searching for them looks them up, and the portrait appears once it's found.
+- A new release opened from the bell, or a Spotify album whose songs are kept, no longer loses
+  its details when your saved albums are read from Spotify again.
 
 ## [0.16.1] — 2026-12-04
 

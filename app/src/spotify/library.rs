@@ -4,6 +4,7 @@
 //! album panels whose songs play from the library when it has them and
 //! stream otherwise.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use gettextrs::gettext;
@@ -38,7 +39,7 @@ const DISCOGRAPHY_AGE_S: i64 = 7 * 24 * 3600;
 /// change; the stored ones play meanwhile).
 const ALBUM_TRACKS_AGE_S: i64 = 90 * 24 * 3600;
 /// An artist name Spotify didn't know is asked again after this long; a
-/// found one is kept (Preferences → Storage forgets it).
+/// found one is kept (*Kept on This Computer* clears it).
 const ARTIST_MISS_AGAIN_S: i64 = 30 * 24 * 3600;
 
 /// A kept answer still holds: `limit` seconds, or for ever with `None`.
@@ -188,6 +189,26 @@ pub struct TrackLinks {
     pub album_id: Option<String>,
     /// (Spotify ID, name), the main artist first.
     pub artists: Vec<(String, String)>,
+}
+
+/// An album's songs kept this session, else `stored` (the database's),
+/// then kept for the session too. The session's list is no longer borrowed
+/// when `stored` runs or its answer is put in.
+fn kept_album(
+    state: &RefCell<LibraryState>,
+    album_id: &str,
+    stored: impl FnOnce() -> Option<Vec<jewelcase_spotify::AlbumTrack>>,
+) -> Option<Vec<jewelcase_spotify::AlbumTrack>> {
+    let in_session = state.borrow().albums.get(album_id).cloned();
+    if in_session.is_some() {
+        return in_session;
+    }
+    let tracks = stored()?;
+    state
+        .borrow_mut()
+        .albums
+        .insert(album_id.to_owned(), tracks.clone());
+    Some(tracks)
 }
 
 pub fn album_from(album: &jewelcase_spotify::Album) -> SpotifyAlbum {
@@ -425,14 +446,9 @@ impl Spotify {
     /// them, Spotify songs to stream otherwise. `None` if Spotify can't be
     /// asked.
     pub async fn album_tracks(&self, album_id: &str) -> Option<Vec<TrackObject>> {
-        let cached = self
-            .imp()
-            .library
-            .borrow()
-            .albums
-            .get(album_id)
-            .cloned()
-            .or_else(|| self.stored_album_tracks(album_id));
+        let cached = kept_album(&self.imp().library, album_id, || {
+            self.stored_album_tracks(album_id)
+        });
         let tracks = match cached {
             Some(tracks) => tracks,
             None => {
@@ -500,8 +516,7 @@ impl Spotify {
         )
     }
 
-    /// An album's songs as kept in the database (for this session too),
-    /// while they hold.
+    /// An album's songs as kept in the database, while they hold.
     fn stored_album_tracks(&self, album_id: &str) -> Option<Vec<jewelcase_spotify::AlbumTrack>> {
         let library = JewelcaseApplication::get().library();
         let (json, read) = library.db()?.spotify_album_tracks(album_id).ok()??;
@@ -509,13 +524,7 @@ impl Spotify {
             return None;
         }
         // Written by another version: read anew.
-        let tracks: Vec<jewelcase_spotify::AlbumTrack> = serde_json::from_str(&json).ok()?;
-        self.imp()
-            .library
-            .borrow_mut()
-            .albums
-            .insert(album_id.to_owned(), tracks.clone());
-        Some(tracks)
+        serde_json::from_str(&json).ok()
     }
 
     /// Keeps an album's songs for the session and in the database.
@@ -819,6 +828,34 @@ impl Spotify {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn album_track(id: &str) -> jewelcase_spotify::AlbumTrack {
+        jewelcase_spotify::AlbumTrack {
+            track: jewelcase_spotify::Track {
+                id: Some(id.into()),
+                ..Default::default()
+            },
+            disc: 1,
+            number: 1,
+        }
+    }
+
+    #[test]
+    fn an_album_from_the_database_is_kept_for_the_session() {
+        // Read from the database while the session's list was still
+        // borrowed, it panicked (already borrowed).
+        let state = RefCell::new(LibraryState::default());
+        let songs = kept_album(&state, "a", || {
+            assert!(state.try_borrow_mut().is_ok(), "still borrowed");
+            Some(vec![album_track("t")])
+        });
+        assert_eq!(songs.map(|songs| songs.len()), Some(1));
+        assert!(state.borrow().albums.contains_key("a"));
+        // Next time from the session, the database isn't asked.
+        let again = kept_album(&state, "a", || panic!("asked the database"));
+        assert!(again.is_some());
+        assert_eq!(kept_album(&state, "b", || None), None);
+    }
 
     fn album(id: &str) -> SpotifyAlbum {
         SpotifyAlbum {
