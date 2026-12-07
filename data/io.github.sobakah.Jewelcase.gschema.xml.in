@@ -54,6 +54,15 @@
         <choice value="pearl"/>
         <choice value="cross"/>
         <choice value="camouflage"/>
+        <choice value="prism"/>
+        <choice value="clear"/>
+        <choice value="brat"/>
+        <choice value="colour-code"/>
+        <choice value="pool"/>
+        <choice value="bolt"/>
+        <choice value="crossing"/>
+        <choice value="constructivist"/>
+        <choice value="white"/>
       </choices>
       <default>"water-slide"</default>
       <summary>App icon</summary>

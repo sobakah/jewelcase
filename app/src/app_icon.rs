@@ -27,7 +27,7 @@ use crate::config::{APP_ID, RESOURCE_BASE_PATH, is_development, is_flatpak};
 
 /// The setting's values, in the picker's order; the first is the installed
 /// icon.
-pub const ICONS: [&str; 9] = [
+pub const ICONS: [&str; 18] = [
     "water-slide",
     "two-slides",
     "waves",
@@ -37,6 +37,15 @@ pub const ICONS: [&str; 9] = [
     "pearl",
     "cross",
     "camouflage",
+    "prism",
+    "clear",
+    "brat",
+    "colour-code",
+    "pool",
+    "bolt",
+    "crossing",
+    "constructivist",
+    "white",
 ];
 
 /// In every icon Jewelcase writes (each disc's comment has it), so only
@@ -65,6 +74,15 @@ pub fn title(icon: &str) -> String {
         "pearl" => gettext("Pearl"),
         "cross" => gettext("Pink Cross"),
         "camouflage" => gettext("Camouflage"),
+        "prism" => gettext("Prism"),
+        "clear" => gettext("Red Tape"),
+        "brat" => gettext("Lime"),
+        "colour-code" => gettext("Colour Code"),
+        "pool" => gettext("Pool"),
+        "bolt" => gettext("Lightning Bolt"),
+        "crossing" => gettext("Zebra Crossing"),
+        "constructivist" => gettext("Diagonals"),
+        "white" => gettext("White"),
         _ => gettext("Water Slide"),
     }
 }

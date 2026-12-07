@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Jewelcase with another disc (Preferences → App Icon): Power, Corruption & Lies: the colour code -->
+  <g transform="translate(11 12) scale(1.128) translate(-10 -28)">
+    <clipPath id="disc"><circle cx="63" cy="71" r="36"/></clipPath>
+    
+    <!-- the case: its edge, the frame, the tray, the hinge -->
+    <rect x="10" y="34" width="94" height="86" rx="8" fill="#77767b"/>
+    <rect x="10" y="28" width="94" height="86" rx="8" fill="#deddda"/>
+    <rect x="24" y="32" width="76" height="78" rx="4" fill="#3d3846"/>
+    <path d="M18 28h4v86h-4a8 8 0 0 1-8-8V36a8 8 0 0 1 8-8z" fill="#c0bfbc"/>
+    <path d="M16 40v8M16 94v8" stroke="#deddda" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- the disc and its print -->
+    <g clip-path="url(#disc)">
+      <rect width="128" height="128" fill="#2b1d22"/>
+      <rect x="59.4" y="38.4" width="7.2" height="7.2" fill="#e01b24" transform="rotate(0.0 63.0 42.0)"/>
+      <rect x="70.5" y="40.6" width="7.2" height="7.2" fill="#ff7800" transform="rotate(22.5 74.1 44.2)"/>
+      <rect x="79.9" y="46.9" width="7.2" height="7.2" fill="#f6d32d" transform="rotate(45.0 83.5 50.5)"/>
+      <rect x="86.2" y="56.3" width="7.2" height="7.2" fill="#33d17a" transform="rotate(67.5 89.8 59.9)"/>
+      <rect x="88.4" y="67.4" width="7.2" height="7.2" fill="#26a269" transform="rotate(90.0 92.0 71.0)"/>
+      <rect x="86.2" y="78.5" width="7.2" height="7.2" fill="#2ec27e" transform="rotate(112.5 89.8 82.1)"/>
+      <rect x="79.9" y="87.9" width="7.2" height="7.2" fill="#62a0ea" transform="rotate(135.0 83.5 91.5)"/>
+      <rect x="70.5" y="94.2" width="7.2" height="7.2" fill="#1c71d8" transform="rotate(157.5 74.1 97.8)"/>
+      <rect x="59.4" y="96.4" width="7.2" height="7.2" fill="#9141ac" transform="rotate(180.0 63.0 100.0)"/>
+      <rect x="48.3" y="94.2" width="7.2" height="7.2" fill="#c061cb" transform="rotate(202.5 51.9 97.8)"/>
+      <rect x="38.9" y="87.9" width="7.2" height="7.2" fill="#f66151" transform="rotate(225.0 42.5 91.5)"/>
+      <rect x="32.6" y="78.5" width="7.2" height="7.2" fill="#ffbe6f" transform="rotate(247.5 36.2 82.1)"/>
+      <rect x="30.4" y="67.4" width="7.2" height="7.2" fill="#deddda" transform="rotate(270.0 34.0 71.0)"/>
+      <rect x="32.6" y="56.3" width="7.2" height="7.2" fill="#865e3c" transform="rotate(292.5 36.2 59.9)"/>
+      <rect x="38.9" y="46.9" width="7.2" height="7.2" fill="#8ff0a4" transform="rotate(315.0 42.5 50.5)"/>
+      <rect x="48.3" y="40.6" width="7.2" height="7.2" fill="#99c1f1" transform="rotate(337.5 51.9 44.2)"/>
+    </g>
+    <circle cx="63" cy="71" r="35.25" fill="none" stroke="#c0bfbc" stroke-width="1.5"/>
+    <circle cx="63" cy="71" r="11" fill="#deddda"/>
+    <circle cx="63" cy="71" r="5.5" fill="#3d3846"/>
+
+    <!-- glare on the clear lid -->
+    <path d="M24 32h32l-32 42z" fill="#ffffff" opacity="0.3"/>
+    <path d="M64 32h10l-50 66v-13z" fill="#ffffff" opacity="0.22"/>
+
+  </g>
+</svg>

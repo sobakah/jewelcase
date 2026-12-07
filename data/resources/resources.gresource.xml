@@ -28,6 +28,15 @@
     <file compressed="true">icons/scalable/apps/jewelcase-icon-pearl.svg</file>
     <file compressed="true">icons/scalable/apps/jewelcase-icon-cross.svg</file>
     <file compressed="true">icons/scalable/apps/jewelcase-icon-camouflage.svg</file>
+    <file compressed="true">icons/scalable/apps/jewelcase-icon-prism.svg</file>
+    <file compressed="true">icons/scalable/apps/jewelcase-icon-clear.svg</file>
+    <file compressed="true">icons/scalable/apps/jewelcase-icon-brat.svg</file>
+    <file compressed="true">icons/scalable/apps/jewelcase-icon-colour-code.svg</file>
+    <file compressed="true">icons/scalable/apps/jewelcase-icon-pool.svg</file>
+    <file compressed="true">icons/scalable/apps/jewelcase-icon-bolt.svg</file>
+    <file compressed="true">icons/scalable/apps/jewelcase-icon-crossing.svg</file>
+    <file compressed="true">icons/scalable/apps/jewelcase-icon-constructivist.svg</file>
+    <file compressed="true">icons/scalable/apps/jewelcase-icon-white.svg</file>
     <!-- Every other symbolic icon Jewelcase uses, copied from adwaita-icon-theme
          51 (LGPL-3.0-only OR CC-BY-SA-3.0). The desktop's icon theme wins where
          it has the icon; these fill its gaps (KDE's Breeze lacks several), so

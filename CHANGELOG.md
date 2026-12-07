@@ -6,6 +6,12 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Nine more discs for the app icon** (Preferences → Library → *App Icon*), nods to famous
+  album covers: Prism, Red Tape, Lime, Colour Code, Pool, Lightning Bolt, Zebra Crossing,
+  Diagonals and White.
+
 ## [1.1.0] — 2026-12-07
 
 The library database gains a table; once this version has opened it, 1.0.0 can't open it any
