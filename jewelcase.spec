@@ -6,7 +6,7 @@
 %global app_id io.github.sobakah.Jewelcase
 
 Name:           jewelcase
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Album-focused local music player
 
@@ -106,5 +106,8 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Mon Dec 07 2026 sobakah - 1.1.0-1
+- Cantonese lyrics romanized in Jyutping
+
 * Sun Dec 06 2026 sobakah - 1.0.0-1
 - The first release

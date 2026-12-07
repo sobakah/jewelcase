@@ -6,6 +6,11 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-07
+
+The library database gains a table; once this version has opened it, 1.0.0 can't open it any
+more.
+
 ### Added
 
 - **Cantonese lyrics in Jyutping**: songs whose language tag is `yue` or whose genre is
@@ -71,5 +76,6 @@ more.
   choose to.
 - **Install** on Fedora 45 with the RPM, or anywhere with the Flatpak bundle.
 
-[Unreleased]: https://github.com/sobakah/jewelcase/compare/1.0.0...HEAD
+[Unreleased]: https://github.com/sobakah/jewelcase/compare/1.1.0...HEAD
+[1.1.0]: https://github.com/sobakah/jewelcase/compare/1.0.0...1.1.0
 [1.0.0]: https://github.com/sobakah/jewelcase/releases/tag/1.0.0
