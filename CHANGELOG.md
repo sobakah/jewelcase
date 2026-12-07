@@ -10,7 +10,9 @@ All notable changes to Jewelcase are documented here. The format follows
 
 - **Cantonese lyrics in Jyutping**: songs whose language tag is `yue` or whose genre is
   Cantopop (also Cantonese, Hong Kong, HK-Pop) have their Chinese romanized as Cantonese
-  instead of Pīnyīn, with lyrembed 1.3.0 or later.
+  instead of Pīnyīn, with lyrembed 1.3.0 or later. For a Spotify song with Chinese lyrics,
+  Wikidata is asked whether its artist sings Cantopop; the answer is kept with the
+  biographies in *Kept on This Computer*.
 
 ### Changed
 

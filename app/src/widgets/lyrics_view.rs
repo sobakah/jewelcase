@@ -403,6 +403,7 @@ impl LyricsView {
             #[weak(rename_to = view)]
             self,
             async move {
+                let lyrics = spotify_cantonese_hint(lyrics).await;
                 let Some(romanized) = crate::romanizer::romanize(&lyrics).await else {
                     return;
                 };
@@ -791,6 +792,45 @@ enum Scroll {
     /// The top: before the first line (a seek back to the start, a
     /// position put right after a stale one).
     Top,
+}
+
+/// A Spotify song's Chinese lyrics as Cantonese when its main artist sings
+/// in Cantonese by their genres on Wikidata (Spotify's artists have no
+/// genres any more). Only lyrics with Han and no kana are asked about, and
+/// only of a lyrembed that romanizes Cantonese.
+async fn spotify_cantonese_hint(lyrics: jewelcase_lyrics::Lyrics) -> jewelcase_lyrics::Lyrics {
+    let app = JewelcaseApplication::get();
+    let Some(track) = app.player().current_track() else {
+        return lyrics;
+    };
+    if !track.is_stand_in()
+        || lyrics.language.is_some()
+        || !lyrics.reads_as_chinese()
+        || !crate::romanizer::available()
+        || !app.tools().detected().romanizes_cantonese()
+    {
+        return lyrics;
+    }
+    let Some(uri) = app.spotify().stand_in_uri(track.id()) else {
+        return lyrics;
+    };
+    let Some(artist) = app
+        .spotify()
+        .track_links(&uri)
+        .await
+        .and_then(|links| links.artists.into_iter().next())
+    else {
+        return lyrics;
+    };
+    if app.library().spotify_artist_cantonese(&artist.0).await {
+        tracing::debug!("{} sings in Cantonese (Wikidata)", artist.1);
+        jewelcase_lyrics::Lyrics {
+            language: Some("yue".to_owned()),
+            ..lyrics
+        }
+    } else {
+        lyrics
+    }
 }
 
 /// Loads a file's lyrics (on a worker thread): Cantopop genres read its

@@ -18,7 +18,7 @@ pub enum CacheKind {
     Lyrics,
     /// Romanized lyrics.
     Romanizations,
-    /// Spotify artists' biographies.
+    /// Spotify artists' biographies, and whether they sing in Cantonese.
     Biographies,
 }
 
@@ -107,7 +107,11 @@ const DEEZER: &[Part] = &[
 
 const LYRICS: &[Part] = &[part("online_lyrics", true, Dated::Column("checked"))];
 const ROMANIZATIONS: &[Part] = &[part("romanized", true, Dated::Column("checked"))];
-const BIOGRAPHIES: &[Part] = &[part("spotify_artist_bio", true, Dated::Column("checked"))];
+const BIOGRAPHIES: &[Part] = &[
+    part("spotify_artist_bio", true, Dated::Column("checked")),
+    // Read from Wikidata as the biographies are, for Cantonese lyrics.
+    part("spotify_artist_cantonese", false, Dated::Column("checked")),
+];
 
 impl CacheKind {
     pub const ALL: [CacheKind; 5] = [

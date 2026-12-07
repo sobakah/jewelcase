@@ -117,6 +117,9 @@ pub enum Identity {
 pub struct ArtistBio {
     pub bio: Option<String>,
     pub wikipedia_url: Option<String>,
+    /// Whether Wikidata's genres make them a Cantonese singer
+    /// ([`sings_cantonese`]); `None`: Wikidata doesn't know them.
+    pub cantonese: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -350,13 +353,32 @@ impl Client {
         let Some(qid) = self.wikidata_with(&search)? else {
             return Ok(ArtistBio::default());
         };
-        let Some(url) = self.wikidata(&qid, language)?.wikipedia_url else {
-            return Ok(ArtistBio::default());
+        let info = self.wikidata(&qid, language)?;
+        let cantonese = Some(sings_cantonese(&info.genres));
+        let Some(url) = info.wikipedia_url else {
+            return Ok(ArtistBio {
+                cantonese,
+                ..ArtistBio::default()
+            });
         };
         Ok(ArtistBio {
             bio: self.wikipedia_summary(&url)?,
             wikipedia_url: Some(url),
+            cantonese,
         })
+    }
+
+    /// Whether a Spotify artist sings in Cantonese, by their genres on
+    /// Wikidata ([`sings_cantonese`]), found through their Spotify ID as
+    /// the biography is (two requests). `None`: Wikidata doesn't know them.
+    pub fn spotify_artist_cantonese(&self, spotify_id: &str) -> Result<Option<bool>> {
+        let Some(search) = spotify_id_search(spotify_id) else {
+            return Ok(None);
+        };
+        let Some(qid) = self.wikidata_with(&search)? else {
+            return Ok(None);
+        };
+        Ok(Some(sings_cantonese(&self.wikidata(&qid, "en")?.genres)))
     }
 
     fn wikidata(&self, qid: &str, language: &str) -> Result<WikidataInfo> {
@@ -808,6 +830,21 @@ pub struct WikidataInfo {
     pub spotify_id: Option<String>,
     /// In `language`, else English.
     pub wikipedia_url: Option<String>,
+    /// Their genres' items (`P136`).
+    pub genres: Vec<String>,
+}
+
+/// Wikidata's Cantopop and Hong Kong hip hop.
+const CANTONESE_GENRES: &[&str] = &["Q853873", "Q5895294"];
+/// Wikidata's Mandopop and Taiwanese Mandopop.
+const MANDARIN_GENRES: &[&str] = &["Q973150", "Q30912564"];
+
+/// Whether an artist's Wikidata genres (`P136` items) make their Chinese
+/// lyrics Cantonese: Cantopop, and not Mandopop as well (Jacky Cheung has
+/// both, so his songs aren't hinted either way).
+pub fn sings_cantonese(genres: &[String]) -> bool {
+    let has = |list: &[&str]| genres.iter().any(|genre| list.contains(&genre.as_str()));
+    has(CANTONESE_GENRES) && !has(MANDARIN_GENRES)
 }
 
 pub fn parse_wikidata(json: &Value, qid: &str, language: &str) -> Option<WikidataInfo> {
@@ -831,10 +868,20 @@ pub fn parse_wikidata(json: &Value, qid: &str, language: &str) -> Option<Wikidat
             Some(format!("https://{lang}.wikipedia.org/wiki/{title}"))
         })
     };
+    let genres = entity
+        .get("claims")
+        .and_then(|claims| claims.get("P136"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|claim| claim.pointer("/mainsnak/datavalue/value/id")?.as_str())
+        .map(str::to_owned)
+        .collect();
     Some(WikidataInfo {
         image_file: claim("P18"),
         spotify_id: claim("P1902"),
         wikipedia_url: sitelink(language).or_else(|| sitelink("en")),
+        genres,
     })
 }
 
@@ -1208,6 +1255,30 @@ mod tests {
             english.wikipedia_url.as_deref(),
             Some("https://en.wikipedia.org/wiki/BTS")
         );
+        assert!(info.genres.is_empty());
+    }
+
+    #[test]
+    fn cantonese_singers_by_their_wikidata_genres() {
+        // Eason Chan's genres as Wikidata has them (2026-12-07).
+        let json = json!({"entities": {"Q704041": {
+            "claims": {
+                "P136": [
+                    {"mainsnak": {"datavalue": {"value": {"entity-type": "item", "id": "Q853873"}}}},
+                    {"mainsnak": {"snaktype": "somevalue"}}
+                ]
+            },
+            "sitelinks": {}
+        }}});
+        let info = parse_wikidata(&json, "Q704041", "en").unwrap();
+        assert_eq!(info.genres, ["Q853873"]);
+        assert!(sings_cantonese(&info.genres));
+        let genres = |ids: &[&str]| ids.iter().map(|&id| id.to_owned()).collect::<Vec<_>>();
+        // Jacky Cheung: Cantopop and Mandopop.
+        assert!(!sings_cantonese(&genres(&["Q853873", "Q973150"])));
+        assert!(sings_cantonese(&genres(&["Q5895294"])));
+        assert!(!sings_cantonese(&genres(&["Q973150"])));
+        assert!(!sings_cantonese(&[]));
     }
 
     #[test]

@@ -97,6 +97,17 @@ impl Detected {
         }
     }
 
+    /// The lyrembed that romanizes for display (here, else the server)
+    /// reads Chinese as Cantonese when asked.
+    pub fn romanizes_cantonese(&self) -> bool {
+        if self.can_romanize_here() {
+            self.romanizes_cantonese_here()
+        } else {
+            self.server_info()
+                .is_some_and(lyrembed_server::Info::romanizes_cantonese)
+        }
+    }
+
     /// The server's information, when it answered.
     pub fn server_info(&self) -> Option<&lyrembed_server::Info> {
         self.server.as_ref().and_then(|s| s.info.as_ref().ok())

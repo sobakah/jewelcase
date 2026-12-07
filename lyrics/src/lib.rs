@@ -74,6 +74,14 @@ impl Lyrics {
         }
     }
 
+    /// Han characters and no kana: lyrembed reads them as Chinese (Mandarin
+    /// unless hinted), so whether the singer sings in Cantonese matters.
+    pub fn reads_as_chinese(&self) -> bool {
+        let has =
+            |test: fn(char) -> bool| self.lines.iter().any(|line| line.primary.chars().any(test));
+        has(is_han) && !has(is_kana)
+    }
+
     /// These lyrics as Cantonese when the song's genres say so (Cantopop,
     /// Hong Kong ...) and the language tag doesn't say more than
     /// "Chinese": most Cantopop is written in standard Chinese, which
@@ -141,6 +149,14 @@ pub enum LyricsState {
     Lyrics(Lyrics),
     Instrumental,
     None,
+}
+
+fn is_han(c: char) -> bool {
+    matches!(c, '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3134F}')
+}
+
+fn is_kana(c: char) -> bool {
+    matches!(c, '\u{3040}'..='\u{309F}' | '\u{30A0}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}' | '\u{FF66}'..='\u{FF9D}')
 }
 
 /// Whether a genre names Cantonese music: Cantopop, Cantonese, Hong Kong
@@ -471,6 +487,20 @@ mod tests {
                 .han_hint(),
             None
         );
+    }
+
+    #[test]
+    fn han_without_kana_reads_as_chinese() {
+        let lyrics = |text: &str| match from_online(None, Some(text), false) {
+            LyricsState::Lyrics(lyrics) => lyrics,
+            _ => panic!("no lyrics"),
+        };
+        assert!(lyrics("我愛你\nI love you").reads_as_chinese());
+        assert!(
+            !lyrics("東京の夜\n夜空").reads_as_chinese(),
+            "kana in another line"
+        );
+        assert!(!lyrics("사랑해\nlove").reads_as_chinese());
     }
 
     #[test]

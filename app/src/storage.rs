@@ -94,7 +94,9 @@ impl Item {
                 gettext("For Spotify songs, also the songs LRCLIB doesn’t have")
             }
             Item::Answers(CacheKind::Romanizations) => gettext("Made by lyrembed for display"),
-            Item::Answers(CacheKind::Biographies) => gettext("From Wikipedia"),
+            Item::Answers(CacheKind::Biographies) => {
+                gettext("From Wikipedia, and whether they sing in Cantonese")
+            }
         }
     }
 

@@ -1022,6 +1022,39 @@ impl Library {
         }
     }
 
+    /// Whether a Spotify artist sings in Cantonese (their genres on
+    /// Wikidata): kept (half a year, "not on Wikidata" a month), else asked
+    /// for. False with online lookups or Wikidata off, unless kept; the one
+    /// kept, however old, when it can't be asked now.
+    pub async fn spotify_artist_cantonese(&self, spotify_id: &str) -> bool {
+        let kept = self
+            .db()
+            .and_then(|db| db.spotify_artist_cantonese(spotify_id).ok().flatten());
+        if let Some((cantonese, checked)) = kept
+            && (metadata::cantonese_is_fresh(cantonese, checked, metadata::now())
+                || !self.online_enabled()
+                || !self.providers().wikidata)
+        {
+            return cantonese.unwrap_or(false);
+        }
+        if !self.online_enabled() || !self.providers().wikidata {
+            return false;
+        }
+        let (reply, answer) = async_channel::bounded(1);
+        self.send_job(Job::SpotifyCantonese {
+            spotify_id: spotify_id.to_owned(),
+            reply,
+        });
+        match answer.recv().await {
+            Ok(Ok(cantonese)) => cantonese.unwrap_or(false),
+            Ok(Err(err)) => {
+                tracing::info!("Cannot ask Wikidata about {spotify_id}: {err}");
+                kept.and_then(|(cantonese, _)| cantonese).unwrap_or(false)
+            }
+            Err(_) => kept.and_then(|(cantonese, _)| cantonese).unwrap_or(false),
+        }
+    }
+
     /// A Deezer song's ISRC.
     pub async fn deezer_isrc(&self, track_id: u64) -> Result<Option<String>, String> {
         let (reply, answer) = async_channel::bounded(1);

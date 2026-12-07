@@ -106,6 +106,13 @@ pub enum Job {
         language: String,
         reply: async_channel::Sender<Result<SpotifyArtistBio, String>>,
     },
+    /// Whether a Spotify artist sings in Cantonese, by their genres on
+    /// Wikidata, kept in the database; replies with it (`None`: Wikidata
+    /// doesn't know them), or why it couldn't be asked.
+    SpotifyCantonese {
+        spotify_id: String,
+        reply: async_channel::Sender<Result<Option<bool>, String>>,
+    },
     /// A Deezer song's ISRC, to find it on Spotify when it's played.
     DeezerIsrc {
         track_id: u64,
@@ -381,7 +388,30 @@ impl Worker {
                         if let Err(err) = self.db.store_spotify_artist_bio(&spotify_id, &bio) {
                             tracing::warn!("Cannot keep the biography: {err}");
                         }
+                        // Read from the same Wikidata item: no request of its own.
+                        if let Err(err) = self.db.store_spotify_artist_cantonese(
+                            &spotify_id,
+                            found.cantonese,
+                            now(),
+                        ) {
+                            tracing::warn!("Cannot keep the artist's language: {err}");
+                        }
                         Ok(bio)
+                    }
+                    Err(err) => Err(err.to_string()),
+                };
+                let _ = reply.send_blocking(result);
+            }
+            Job::SpotifyCantonese { spotify_id, reply } => {
+                let result = match self.client.spotify_artist_cantonese(&spotify_id) {
+                    Ok(cantonese) => {
+                        if let Err(err) =
+                            self.db
+                                .store_spotify_artist_cantonese(&spotify_id, cantonese, now())
+                        {
+                            tracing::warn!("Cannot keep the artist's language: {err}");
+                        }
+                        Ok(cantonese)
                     }
                     Err(err) => Err(err.to_string()),
                 };
@@ -924,6 +954,18 @@ pub fn bio_is_fresh(kept: &SpotifyArtistBio, language: &str, now: i64) -> bool {
     kept.language == language && (0..limit).contains(&age)
 }
 
+/// Whether a Spotify artist sings in Cantonese, as kept, still holds:
+/// half a year (genres on Wikidata seldom change), "not on Wikidata" a
+/// month.
+pub fn cantonese_is_fresh(cantonese: Option<bool>, checked: i64, now: i64) -> bool {
+    let limit = if cantonese.is_some() {
+        6 * REFRESH_DONE
+    } else {
+        REFRESH_DONE
+    };
+    (0..limit).contains(&(now - checked))
+}
+
 /// The UI language for Wikipedia links, e.g. "de".
 pub fn language() -> String {
     gtk::glib::language_names()
@@ -944,6 +986,17 @@ mod tests {
             wikipedia_url: found.then(|| "https://de.wikipedia.org/wiki/A".into()),
             checked,
         }
+    }
+
+    #[test]
+    fn a_kept_cantonese_answer_holds_half_a_year_and_not_found_a_month() {
+        let day = 24 * 3600;
+        let now = 1000 * day;
+        assert!(cantonese_is_fresh(Some(false), now - 170 * day, now));
+        assert!(!cantonese_is_fresh(Some(true), now - 190 * day, now));
+        assert!(cantonese_is_fresh(None, now - 29 * day, now));
+        assert!(!cantonese_is_fresh(None, now - 31 * day, now));
+        assert!(!cantonese_is_fresh(Some(true), now + day, now));
     }
 
     #[test]

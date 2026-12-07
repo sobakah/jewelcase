@@ -72,6 +72,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("db/035_sync.sql")),
     M::up(include_str!("db/036_spotify_artist_bio.sql")),
     M::up(include_str!("db/037_online_cache.sql")),
+    M::up(include_str!("db/038_spotify_artist_cantonese.sql")),
 ];
 
 /// Rebuilds the album table with AUTOINCREMENT, once
