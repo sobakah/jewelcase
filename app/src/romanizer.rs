@@ -85,10 +85,26 @@ pub async fn romanize(lyrics: &Lyrics) -> Option<Lyrics> {
         Via::Server(tools.server()?)
     };
     let text = lyrics.to_text();
-    let hint = lyrics.han_hint();
+    let (cantonese, version) = match &via {
+        Via::Server(_) => detected.server_info().map_or((false, None), |info| {
+            (info.romanizes_cantonese(), info.version)
+        }),
+        _ => (
+            detected.romanizes_cantonese_here(),
+            detected.lyrembed.version,
+        ),
+    };
+    let hint = hint_for(lyrics.han_hint(), cantonese);
+    // lyrembed's version too: a newer one may read the same text otherwise
+    // (Cantonese in Jyutping since 1.3.0, where 1.2.0 wrote Pīnyīn).
     let key = jewelcase_core::library::covers::cover_key(
         'r',
-        format!("{}\n{text}", hint.unwrap_or("")).as_bytes(),
+        format!(
+            "{}\n{}\n{text}",
+            hint.unwrap_or(""),
+            version.map(|v| v.to_string()).unwrap_or_default()
+        )
+        .as_bytes(),
     );
     let library = JewelcaseApplication::get().library();
     if let Some(cached) = library
@@ -98,12 +114,15 @@ pub async fn romanize(lyrics: &Lyrics) -> Option<Lyrics> {
         return cached.map(|text| lyrics.with_romanization(&text));
     }
     let request = text.clone();
-    let answer = gio::spawn_blocking(move || match via {
-        Via::Program(program) => ask(&program, &request, hint, ANSWER_TIMEOUT),
-        Via::Dbus => crate::tools::romanize_over_dbus(&request, hint),
-        Via::Server(server) => server
-            .romanize(&request, hint)
-            .map_err(|err| err.to_string()),
+    let answer = gio::spawn_blocking(move || {
+        let romanize = |hint| match &via {
+            Via::Program(program) => ask(program, &request, hint, ANSWER_TIMEOUT),
+            Via::Dbus => crate::tools::romanize_over_dbus(&request, hint),
+            Via::Server(server) => server
+                .romanize(&request, hint)
+                .map_err(|err| err.to_string()),
+        };
+        ask_with_fallback(hint, romanize)
     })
     .await
     .unwrap_or_else(|_| Err("the romanization job failed".into()));
@@ -120,6 +139,29 @@ pub async fn romanize(lyrics: &Lyrics) -> Option<Lyrics> {
             tracing::warn!("lyrembed couldn't romanize: {err}");
             None
         }
+    }
+}
+
+/// The `han_hint` to send: "yue" only to a lyrembed that understands it
+/// (older ones refuse it on D-Bus and the server, and drop it in
+/// `romanize --stdio`), else "zh", which reads Chinese as Mandarin.
+fn hint_for(hint: Option<&'static str>, cantonese: bool) -> Option<&'static str> {
+    match hint {
+        Some("yue") if !cantonese => Some("zh"),
+        hint => hint,
+    }
+}
+
+/// `romanize` asked with `hint`, and once more with "zh" when "yue" left
+/// the lyrics alone: `romanize --stdio` takes "yue" without ToJyutping
+/// installed, and Pīnyīn is better than nothing.
+fn ask_with_fallback(
+    hint: Option<&'static str>,
+    romanize: impl Fn(Option<&'static str>) -> Result<Option<String>, String>,
+) -> Result<Option<String>, String> {
+    match romanize(hint) {
+        Ok(None) if hint == Some("yue") => romanize(Some("zh")),
+        answer => answer,
     }
 }
 
@@ -303,5 +345,38 @@ done"#,
         stop();
         let _ = std::fs::remove_file(silent);
         let _ = std::fs::remove_file(answering);
+    }
+
+    #[test]
+    fn cantonese_is_asked_only_of_a_lyrembed_that_knows_it() {
+        assert_eq!(hint_for(Some("yue"), true), Some("yue"));
+        assert_eq!(hint_for(Some("yue"), false), Some("zh"));
+        assert_eq!(hint_for(Some("ja"), false), Some("ja"));
+        assert_eq!(hint_for(None, true), None);
+    }
+
+    #[test]
+    fn cantonese_left_alone_is_asked_again_as_mandarin() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let without_jyutping = |hint: Option<&'static str>| {
+            asked.borrow_mut().push(hint);
+            Ok((hint != Some("yue")).then(|| "ngo5 oi3 nei5".to_owned()))
+        };
+        assert!(
+            ask_with_fallback(Some("yue"), without_jyutping)
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(*asked.borrow(), [Some("yue"), Some("zh")]);
+        // Other hints and failures are answered once.
+        asked.borrow_mut().clear();
+        let nothing = |hint: Option<&'static str>| {
+            asked.borrow_mut().push(hint);
+            Ok(None)
+        };
+        assert_eq!(ask_with_fallback(Some("ja"), nothing), Ok(None));
+        assert_eq!(*asked.borrow(), [Some("ja")]);
+        let failing = |_| Err::<Option<String>, _>("gone".to_owned());
+        assert!(ask_with_fallback(Some("yue"), failing).is_err());
     }
 }

@@ -64,6 +64,8 @@ pub struct Detected {
     pub cdport: Cdport,
     /// The lyrembed program has `romanize --stdio` (without D-Bus).
     pub romanize_stdio: bool,
+    /// Its `romanize --stdio` takes the `han_hint` "yue".
+    pub romanize_stdio_cantonese: bool,
     pub ear_tag: bool,
     /// lyrembed on a server, when its address is set.
     pub server: Option<ServerFound>,
@@ -78,6 +80,21 @@ impl Detected {
     /// The lyrembed on this computer romanizes (no network wait).
     pub fn can_romanize_here(&self) -> bool {
         self.lyrembed.dbus || (self.lyrembed.program.is_some() && self.romanize_stdio)
+    }
+
+    /// The lyrembed that romanizes here reads Chinese as Cantonese when
+    /// asked: its D-Bus service has `yue` in `Romanizes` (ToJyutping
+    /// installed), or `romanize --stdio` lists the hint.
+    pub fn romanizes_cantonese_here(&self) -> bool {
+        if self.lyrembed.dbus {
+            self.lyrembed
+                .config
+                .romanizes
+                .iter()
+                .any(|lang| lang == "yue")
+        } else {
+            self.romanize_stdio_cantonese
+        }
     }
 
     /// The server's information, when it answered.
@@ -1784,19 +1801,28 @@ fn detect(lyrembed_override: &Path, cdport_override: &Path) -> Detected {
     };
     let lyrembed = detect_lyrembed(probe("lyrembed", lyrembed_override));
     // Without D-Bus, romanizing needs `romanize --stdio`.
-    let romanize_stdio = !lyrembed.dbus
-        && lyrembed.program.as_ref().is_some_and(|tool| {
+    let romanize_help = lyrembed
+        .program
+        .as_ref()
+        .filter(|_| !lyrembed.dbus)
+        .and_then(|tool| {
             run_for_output(&[
                 tool.path.as_os_str(),
                 OsStr::new("romanize"),
                 OsStr::new("--help"),
             ])
-            .is_some_and(|help| lyrembed::supports_romanize_stdio(&help))
         });
+    let romanize_stdio = romanize_help
+        .as_deref()
+        .is_some_and(lyrembed::supports_romanize_stdio);
     Detected {
         cdport: detect_cdport(probe(cdport::PROGRAM, cdport_override)),
         lyrembed,
         romanize_stdio,
+        romanize_stdio_cantonese: romanize_stdio
+            && romanize_help
+                .as_deref()
+                .is_some_and(lyrembed::understands_cantonese_hint),
         ear_tag: ear_tag_installed(),
         server: None,
     }
@@ -1863,6 +1889,11 @@ fn detect_lyrembed(program: Option<ToolInfo>) -> Lyrembed {
                 .ok()
                 .flatten()
                 .map(u64::from),
+            romanizes: info
+                .lookup::<Vec<String>>("Romanizes")
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
         },
     )
 }

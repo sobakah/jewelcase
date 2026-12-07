@@ -71,6 +71,9 @@ pub struct Config {
     /// "below" keeps the original script for dual-line display.
     pub romanization_layout: Option<String>,
     pub max_file_count: Option<u64>,
+    /// The languages its D-Bus service romanizes (`GetInfo`'s `Romanizes`:
+    /// `ko`, `ja`, `zh`, `yue`, `any`); empty when read from the config.
+    pub romanizes: Vec<String>,
 }
 
 impl Config {
@@ -89,6 +92,7 @@ impl Config {
                 .and_then(|v| v.as_str())
                 .map(str::to_owned),
             max_file_count: settings.get("max_file_count").and_then(|v| v.as_u64()),
+            romanizes: Vec::new(),
         }
     }
 
@@ -103,6 +107,13 @@ impl Config {
 /// `help` is the output of `lyrembed romanize --help`.
 pub fn supports_romanize_stdio(help: &str) -> bool {
     help.contains("--stdio")
+}
+
+/// Whether `romanize --stdio` takes the `han_hint` "yue" (Cantonese, in
+/// Jyutping): its help lists the hints. Older versions drop a hint they
+/// don't know, so Chinese would lose the "zh" it otherwise gets.
+pub fn understands_cantonese_hint(help: &str) -> bool {
+    help.contains("\"yue\"")
 }
 
 /// Shown when automatic romanization isn't possible.
@@ -149,5 +160,16 @@ mod tests {
             "usage: lyrembed romanize [--stdio]"
         ));
         assert!(!supports_romanize_stdio("usage: lyrembed [-h] [--version]"));
+    }
+
+    #[test]
+    fn the_cantonese_hint_is_read_from_the_help() {
+        // lyrembed 1.3.0's and 1.2.0's wording.
+        assert!(understands_cantonese_hint(
+            r#"{"id": ..., "lyrics": "...", "han_hint": "ja" | "zh" | "yue" | null}"#
+        ));
+        assert!(!understands_cantonese_hint(
+            r#"{"id": ..., "lyrics": "...", "han_hint": "ja" | "zh" | null}"#
+        ));
     }
 }

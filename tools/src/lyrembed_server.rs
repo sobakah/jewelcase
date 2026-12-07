@@ -100,7 +100,7 @@ pub struct Info {
     pub music_folder: PathBuf,
     pub romanization_layout: Option<String>,
     pub max_file_count: Option<u64>,
-    /// The languages it can romanize (`ko`, `ja`, `zh`, `any`).
+    /// The languages it can romanize (`ko`, `ja`, `zh`, `yue`, `any`).
     pub romanizes: Vec<String>,
 }
 
@@ -108,6 +108,12 @@ impl Info {
     /// It can romanize for display (some language's package is installed).
     pub fn can_romanize(&self) -> bool {
         !self.romanizes.is_empty()
+    }
+
+    /// It reads Chinese as Cantonese when asked (`han_hint` "yue"); older
+    /// versions refuse the hint.
+    pub fn romanizes_cantonese(&self) -> bool {
+        self.romanizes.iter().any(|lang| lang == "yue")
     }
 
     /// lyrembed's default ("replace") drops the original script (§10.1).
@@ -606,6 +612,10 @@ mod tests {
         assert_eq!(info.version, Some(Version(1, 2, 0)));
         assert_eq!(info.music_folder, Path::new("/music"));
         assert!(info.can_romanize() && info.keeps_original());
+        assert!(
+            !info.romanizes_cantonese(),
+            "1.2.0 refuses the hint \"yue\""
+        );
         assert_eq!(info.max_file_count, Some(500));
         let seen = server.seen.lock().unwrap();
         assert_eq!(seen[0].0, "GET /api/v1/info HTTP/1.1");
@@ -733,6 +743,20 @@ mod tests {
         assert_eq!(api.aliases().unwrap()[1], ["IU", "아이유"]);
         let seen = server.seen.lock().unwrap();
         assert_eq!(seen[1].2, r#"{"han_hint":"ja","lyrics":"love"}"#);
+    }
+
+    #[test]
+    fn a_server_with_jyutping_romanizes_cantonese() {
+        let info = |romanizes: &[&str]| Info {
+            version: Some(Version(1, 3, 0)),
+            api_version: 1,
+            music_folder: "/music".into(),
+            romanization_layout: None,
+            max_file_count: None,
+            romanizes: romanizes.iter().map(|&lang| lang.to_owned()).collect(),
+        };
+        assert!(info(&["ko", "ja", "zh", "yue"]).romanizes_cantonese());
+        assert!(!info(&["ko", "ja", "zh"]).romanizes_cantonese());
     }
 
     #[test]

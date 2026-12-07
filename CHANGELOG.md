@@ -4,6 +4,19 @@ All notable changes to Jewelcase are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Cantonese lyrics in Jyutping**: songs whose language tag is `yue` or whose genre is
+  Cantopop (also Cantonese, Hong Kong, HK-Pop) have their Chinese romanized as Cantonese
+  instead of Pīnyīn, with lyrembed 1.3.0 or later.
+
+### Changed
+
+- Kept romanizations are made again once after lyrembed is updated, so improvements in a new
+  lyrembed show.
+
 ## [1.0.0] — 2026-12-06
 
 The first release. Jewelcase is a GNOME music player for a library of albums you own, with

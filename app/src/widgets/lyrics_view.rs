@@ -309,16 +309,12 @@ impl LyricsView {
             return;
         }
         let id = Some(track.id());
-        let path = track.track().record.path.clone();
-        let title = track.track().record.tags.title.clone();
+        let load = file_lyrics(&track);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
             async move {
-                let state =
-                    gio::spawn_blocking(move || jewelcase_lyrics::load(&path, title.as_deref()))
-                        .await
-                        .unwrap_or(LyricsState::None);
+                let state = gio::spawn_blocking(load).await.unwrap_or(LyricsState::None);
                 let imp = view.imp();
                 if imp.track_id.get() == id && imp.state.borrow().as_ref() != Some(&state) {
                     view.show_lyrics(state);
@@ -378,16 +374,12 @@ impl LyricsView {
             );
             return;
         }
-        let path = track.track().record.path.clone();
-        let title = track.track().record.tags.title.clone();
+        let load = file_lyrics(&track);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
             async move {
-                let state =
-                    gio::spawn_blocking(move || jewelcase_lyrics::load(&path, title.as_deref()))
-                        .await
-                        .unwrap_or(LyricsState::None);
+                let state = gio::spawn_blocking(load).await.unwrap_or(LyricsState::None);
                 // The track may have changed while loading.
                 if view.imp().track_id.get() == id {
                     view.show_lyrics(state);
@@ -799,6 +791,19 @@ enum Scroll {
     /// The top: before the first line (a seek back to the start, a
     /// position put right after a stale one).
     Top,
+}
+
+/// Loads a file's lyrics (on a worker thread): Cantopop genres read its
+/// Chinese as Cantonese (lyrembed's Jyutping).
+fn file_lyrics(track: &TrackObject) -> impl FnOnce() -> LyricsState + Send + 'static {
+    let record = &track.track().record;
+    let path = record.path.clone();
+    let title = record.tags.title.clone();
+    let genres = record.tags.genres.clone();
+    move || match jewelcase_lyrics::load(&path, title.as_deref()) {
+        LyricsState::Lyrics(lyrics) => LyricsState::Lyrics(lyrics.hinted_by_genres(&genres)),
+        state => state,
+    }
 }
 
 /// `active`: the line now (none: the singing hasn't started).

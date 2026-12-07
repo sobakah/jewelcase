@@ -302,7 +302,7 @@ The goal: every non-Latin lyric is shown with a romanized line, without the user
 
 **Ambiguous Han characters** (valid as Chinese and Japanese, e.g. `東京物語`): lyrembed resolves about 4 in 5 runs by itself. For the rest the player passes a hint, from local metadata only, in this order:
 - Kana elsewhere in the lyrics → Japanese
-- `LANGUAGE` tag (`jpn`/`zho`)
+- `LANGUAGE` tag (`jpn`/`zho`; `yue` for Cantonese)
 - the album's other tracks' lyrics
 - the setting *"Ambiguous Han characters: Chinese / Japanese"*, default Japanese (the reference library's Han-script music is mostly Japanese)
 
@@ -310,7 +310,7 @@ The goal: every non-Latin lyric is shown with a romanized line, without the user
 
 **Fallback without lyrembed** (not installed, or without `romanize --stdio`): no auto-romanization. The Integrations page says why and shows the install/update command.
 
-**As built:** for the song that plays (local lyrics without romanization, and LRCLIB lyrics for Spotify songs), not prefetched; the lyrics show at once and the romanization replaces them when it's there; not with the "original only" layout. One helper process, stopped after 5 minutes idle and when Jewelcase quits; results (also "nothing to do") cached by a hash of the text and hint (migration 025). The Han hint comes only from the file's language tag (`TLAN`/`LANGUAGE`); no setting yet, and no "auto" marker. In lyrembed the hint only settles Han runs the lyrics leave open; Chinese evidence still wins.
+**As built:** for the song that plays (local lyrics without romanization, and LRCLIB lyrics for Spotify songs), not prefetched; the lyrics show at once and the romanization replaces them when it's there; not with the "original only" layout. One helper process, stopped after 5 minutes idle and when Jewelcase quits; results (also "nothing to do") cached by a hash of the text, the hint and lyrembed's version (a newer lyrembed may read the same text otherwise; migration 025). The Han hint comes only from the file: its language tag (`TLAN`/`LANGUAGE`), and a Cantopop genre (Cantopop, Cantonese, Hong Kong, HK-Pop; `jewelcase_lyrics::is_cantonese_genre`) makes a song without a tag, or tagged only "Chinese", Cantonese; no setting yet, and no "auto" marker. In lyrembed the hint only settles Han runs the lyrics leave open; Chinese evidence still wins. **Cantonese** (`yue`, Jyutping, lyrembed 1.3.0): most Cantopop is written in standard Chinese and reads as Mandarin without the hint. "yue" is sent only to a lyrembed that understands it (`yue` in `GetInfo`'s or the server's `Romanizes`, or in `romanize --help`), else "zh"; when "yue" leaves the lyrics alone (`romanize --stdio` takes it without ToJyutping installed), they're asked again with "zh". Spotify songs get no hint: Spotify's artists no longer carry genres (none of 125 kept artists had any, 2026-12-07), so only colloquial Cantonese characters make their lyrics Cantonese, which lyrembed sees by itself.
 
 ---
 
@@ -774,7 +774,7 @@ These are small changes in lyrembed and cdport that would make the integration c
 
 | Tool | Addition | Lets the player… |
 |---|---|---|
-| lyrembed | **Done:** `lyrembed romanize --stdio`, a long-running filter. Input: JSON lines `{"id":…, "lyrics":"…", "han_hint":"ja"\|"zh"\|null}`. Output: `{"id":…, "lyrics":"…" (layout below) \| null, "language":"ko"\|"ja"\|"zh"\|"mixed"\|"any"\|null, "reason":"…"}`, or `"error"` for a line that isn't a request. Writes nothing, no network. | romanize automatically for display (§5.1) with lyrembed's engine, with ~1 s start-up once instead of per song |
+| lyrembed | **Done:** `lyrembed romanize --stdio`, a long-running filter. Input: JSON lines `{"id":…, "lyrics":"…", "han_hint":"ja"\|"zh"\|"yue"\|null}`. Output: `{"id":…, "lyrics":"…" (layout below) \| null, "language":"ko"\|"ja"\|"zh"\|"yue"\|"mixed"\|"any"\|null, "reason":"…"}`, or `"error"` for a line that isn't a request. Writes nothing, no network. | romanize automatically for display (§5.1) with lyrembed's engine, with ~1 s start-up once instead of per song |
 | lyrembed | `--auto --romanize-only` (romanize the embedded lyrics of a folder, layout below, with backups, no search) | offer **"Save romanization to files"** without opening the page |
 | lyrembed | `path` may be a **single audio file**: the page opens directly on that track | open "Check & edit" for the track that's playing, not the whole album |
 | lyrembed | `--json` for `--auto`: one JSON line per track (`{"file":…, "result":"embedded/none/instrumental/failed", "source":…}`) | show per-track progress and results instead of re-reading files |

@@ -63,13 +63,34 @@ impl Lyrics {
         text
     }
 
-    /// What the language tag says about Han characters: "ja" or "zh".
+    /// What the language tag says about Han characters: "ja", "zh" or
+    /// "yue" (Cantonese, which lyrembed romanizes in Jyutping).
     pub fn han_hint(&self) -> Option<&'static str> {
         match self.language.as_deref()? {
             "jpn" | "ja" => Some("ja"),
-            "zho" | "chi" | "zh" | "cmn" | "yue" => Some("zh"),
+            "yue" | "zh-yue" => Some("yue"),
+            "zho" | "chi" | "zh" | "cmn" => Some("zh"),
             _ => None,
         }
+    }
+
+    /// These lyrics as Cantonese when the song's genres say so (Cantopop,
+    /// Hong Kong ...) and the language tag doesn't say more than
+    /// "Chinese": most Cantopop is written in standard Chinese, which
+    /// reads as Mandarin without the hint.
+    pub fn hinted_by_genres<S: AsRef<str>>(mut self, genres: &[S]) -> Self {
+        let open = matches!(
+            self.language.as_deref(),
+            None | Some("zho" | "chi" | "zh" | "und" | "")
+        );
+        if open
+            && genres
+                .iter()
+                .any(|genre| is_cantonese_genre(genre.as_ref()))
+        {
+            self.language = Some("yue".to_owned());
+        }
+        self
     }
 
     /// These lyrics with the romanization lyrembed made (each romanized
@@ -120,6 +141,21 @@ pub enum LyricsState {
     Lyrics(Lyrics),
     Instrumental,
     None,
+}
+
+/// Whether a genre names Cantonese music: Cantopop, Cantonese, Hong Kong
+/// (Spotify's "hong kong indie" and the like), HK-Pop. Not "bel canto".
+pub fn is_cantonese_genre(genre: &str) -> bool {
+    let genre = genre.to_lowercase().replace(['-', '_'], " ");
+    let words: Vec<&str> = genre.split_whitespace().collect();
+    let joined = words.join(" ");
+    words
+        .iter()
+        .any(|word| *word == "cantopop" || word.starts_with("cantonese"))
+        || joined.contains("canto pop")
+        || joined.contains("hong kong")
+        || joined.contains("hk pop")
+        || words.contains(&"hkpop")
 }
 
 /// Loads the lyrics of an audio file, in the priority order of §5:
@@ -397,5 +433,63 @@ mod tests {
         assert_eq!(lyrics.han_hint(), Some("ja"));
         lyrics.language = Some("zho".into());
         assert_eq!(lyrics.han_hint(), Some("zh"));
+        lyrics.language = Some("yue".into());
+        assert_eq!(lyrics.han_hint(), Some("yue"));
+    }
+
+    #[test]
+    fn cantopop_genres_hint_cantonese() {
+        let LyricsState::Lyrics(lyrics) = from_online(None, Some("我愛你"), false) else {
+            panic!("no lyrics");
+        };
+        let hinted = lyrics.clone().hinted_by_genres(&["Pop", "Cantopop"]);
+        assert_eq!(hinted.han_hint(), Some("yue"));
+        // "Chinese" alone says less than the genre.
+        let mut chinese = lyrics.clone();
+        chinese.language = Some("zho".into());
+        assert_eq!(
+            chinese.hinted_by_genres(&["HK-Pop"]).han_hint(),
+            Some("yue")
+        );
+        // An explicit Mandarin or Japanese tag stays.
+        let mut mandarin = lyrics.clone();
+        mandarin.language = Some("cmn".into());
+        assert_eq!(
+            mandarin.hinted_by_genres(&["Cantopop"]).han_hint(),
+            Some("zh")
+        );
+        let mut japanese = lyrics.clone();
+        japanese.language = Some("jpn".into());
+        assert_eq!(
+            japanese.hinted_by_genres(&["Cantopop"]).han_hint(),
+            Some("ja")
+        );
+        assert_eq!(
+            lyrics
+                .clone()
+                .hinted_by_genres(&["Mandopop", "C-Pop"])
+                .han_hint(),
+            None
+        );
+    }
+
+    #[test]
+    fn cantonese_genres_are_recognised() {
+        for genre in [
+            "Cantopop",
+            "canto-pop",
+            "Canto Pop",
+            "Cantonese",
+            "Cantonese Opera",
+            "hong kong indie",
+            "Hong-Kong Rock",
+            "HK-Pop",
+            "hkpop",
+        ] {
+            assert!(is_cantonese_genre(genre), "{genre}");
+        }
+        for genre in ["Bel canto", "Mandopop", "C-Pop", "K-Pop", "Cantorial", ""] {
+            assert!(!is_cantonese_genre(genre), "{genre}");
+        }
     }
 }
