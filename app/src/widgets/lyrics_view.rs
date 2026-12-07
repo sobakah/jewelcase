@@ -403,7 +403,7 @@ impl LyricsView {
             #[weak(rename_to = view)]
             self,
             async move {
-                let lyrics = spotify_cantonese_hint(lyrics).await;
+                let lyrics = spotify_cantonese_hint(lyrics, id).await;
                 let Some(romanized) = crate::romanizer::romanize(&lyrics).await else {
                     return;
                 };
@@ -798,20 +798,23 @@ enum Scroll {
 /// in Cantonese by their genres on Wikidata (Spotify's artists have no
 /// genres any more). Only lyrics with Han and no kana are asked about, and
 /// only of a lyrembed that romanizes Cantonese.
-async fn spotify_cantonese_hint(lyrics: jewelcase_lyrics::Lyrics) -> jewelcase_lyrics::Lyrics {
+async fn spotify_cantonese_hint(
+    lyrics: jewelcase_lyrics::Lyrics,
+    track_id: Option<i64>,
+) -> jewelcase_lyrics::Lyrics {
     let app = JewelcaseApplication::get();
-    let Some(track) = app.player().current_track() else {
+    // The song these lyrics are of, not the one playing by now.
+    let Some(track_id) = track_id.filter(|&id| id < 0) else {
         return lyrics;
     };
-    if !track.is_stand_in()
-        || lyrics.language.is_some()
+    if lyrics.language.is_some()
         || !lyrics.reads_as_chinese()
         || !crate::romanizer::available()
         || !app.tools().detected().romanizes_cantonese()
     {
         return lyrics;
     }
-    let Some(uri) = app.spotify().stand_in_uri(track.id()) else {
+    let Some(uri) = app.spotify().stand_in_uri(track_id) else {
         return lyrics;
     };
     let Some(artist) = app

@@ -97,20 +97,21 @@ pub async fn romanize(lyrics: &Lyrics) -> Option<Lyrics> {
     let hint = hint_for(lyrics.han_hint(), cantonese);
     // lyrembed's version too: a newer one may read the same text otherwise
     // (Cantonese in Jyutping since 1.3.0, where 1.2.0 wrote Pīnyīn).
-    let key = jewelcase_core::library::covers::cover_key(
-        'r',
-        format!(
-            "{}\n{}\n{text}",
-            hint.unwrap_or(""),
-            version.map(|v| v.to_string()).unwrap_or_default()
+    let version = version.map(|v| v.to_string()).unwrap_or_default();
+    let key = |hint: Option<&str>| {
+        jewelcase_core::library::covers::cover_key(
+            'r',
+            format!("{}\n{version}\n{text}", hint.unwrap_or("")).as_bytes(),
         )
-        .as_bytes(),
-    );
+    };
     let library = JewelcaseApplication::get().library();
-    if let Some(cached) = library
-        .db()
-        .and_then(|db| db.romanized(&key, now() - MISS_AGAIN_S).ok().flatten())
-    {
+    if let Some(cached) = kept(hint, |hint| {
+        library.db().and_then(|db| {
+            db.romanized(&key(hint), now() - MISS_AGAIN_S)
+                .ok()
+                .flatten()
+        })
+    }) {
         return cached.map(|text| lyrics.with_romanization(&text));
     }
     let request = text.clone();
@@ -127,11 +128,13 @@ pub async fn romanize(lyrics: &Lyrics) -> Option<Lyrics> {
     .await
     .unwrap_or_else(|_| Err("the romanization job failed".into()));
     match answer {
-        Ok(romanized) => {
-            if let Some(mut db) = library.db()
-                && let Err(err) = db.set_romanized(&key, romanized.as_deref(), now())
-            {
-                tracing::warn!("Cannot keep the romanization: {err}");
+        Ok((answered, romanized)) => {
+            if let Some(mut db) = library.db() {
+                for (hint, text) in to_keep(hint, answered, romanized.as_deref()) {
+                    if let Err(err) = db.set_romanized(&key(hint), text, now()) {
+                        tracing::warn!("Cannot keep the romanization: {err}");
+                    }
+                }
             }
             romanized.map(|text| lyrics.with_romanization(&text))
         }
@@ -154,14 +157,43 @@ fn hint_for(hint: Option<&'static str>, cantonese: bool) -> Option<&'static str>
 
 /// `romanize` asked with `hint`, and once more with "zh" when "yue" left
 /// the lyrics alone: `romanize --stdio` takes "yue" without ToJyutping
-/// installed, and Pīnyīn is better than nothing.
+/// installed, and Pīnyīn is better than nothing. With the hint that
+/// answered.
 fn ask_with_fallback(
     hint: Option<&'static str>,
     romanize: impl Fn(Option<&'static str>) -> Result<Option<String>, String>,
-) -> Result<Option<String>, String> {
+) -> Result<(Option<&'static str>, Option<String>), String> {
     match romanize(hint) {
-        Ok(None) if hint == Some("yue") => romanize(Some("zh")),
-        answer => answer,
+        Ok(None) if hint == Some("yue") => romanize(Some("zh")).map(|text| (Some("zh"), text)),
+        answer => answer.map(|text| (hint, text)),
+    }
+}
+
+/// What to keep, by hint: the answer under the hint that gave it. When
+/// Mandarin stood in for Cantonese, the Cantonese is kept as a miss (asked
+/// again after `MISS_AGAIN_S`): ToJyutping may be installed meanwhile, and
+/// Pīnyīn kept under "yue" would stay for good.
+fn to_keep<'a>(
+    hint: Option<&'static str>,
+    answered: Option<&'static str>,
+    romanized: Option<&'a str>,
+) -> Vec<(Option<&'static str>, Option<&'a str>)> {
+    if answered == hint {
+        vec![(hint, romanized)]
+    } else {
+        vec![(hint, None), (answered, romanized)]
+    }
+}
+
+/// What's kept for `hint` (`lookup`: the database's answer, `Some(None)` a
+/// recent miss); for Cantonese left alone lately, the Mandarin kept instead.
+fn kept(
+    hint: Option<&'static str>,
+    lookup: impl Fn(Option<&'static str>) -> Option<Option<String>>,
+) -> Option<Option<String>> {
+    match lookup(hint) {
+        Some(None) if hint == Some("yue") => lookup(Some("zh")),
+        found => found,
     }
 }
 
@@ -362,10 +394,9 @@ done"#,
             asked.borrow_mut().push(hint);
             Ok((hint != Some("yue")).then(|| "ngo5 oi3 nei5".to_owned()))
         };
-        assert!(
-            ask_with_fallback(Some("yue"), without_jyutping)
-                .unwrap()
-                .is_some()
+        assert_eq!(
+            ask_with_fallback(Some("yue"), without_jyutping),
+            Ok((Some("zh"), Some("ngo5 oi3 nei5".to_owned())))
         );
         assert_eq!(*asked.borrow(), [Some("yue"), Some("zh")]);
         // Other hints and failures are answered once.
@@ -374,9 +405,39 @@ done"#,
             asked.borrow_mut().push(hint);
             Ok(None)
         };
-        assert_eq!(ask_with_fallback(Some("ja"), nothing), Ok(None));
+        assert_eq!(
+            ask_with_fallback(Some("ja"), nothing),
+            Ok((Some("ja"), None))
+        );
         assert_eq!(*asked.borrow(), [Some("ja")]);
         let failing = |_| Err::<Option<String>, _>("gone".to_owned());
         assert!(ask_with_fallback(Some("yue"), failing).is_err());
+    }
+
+    #[test]
+    fn mandarin_standing_in_for_cantonese_isnt_kept_as_cantonese() {
+        use std::collections::HashMap;
+        // Without ToJyutping: the Pīnyīn goes under "zh", "yue" is a miss
+        // (asked again later), and the next display finds the Pīnyīn.
+        let mut db: HashMap<Option<&str>, Option<String>> = HashMap::new();
+        for (hint, text) in to_keep(Some("yue"), Some("zh"), Some("pinyin")) {
+            db.insert(hint, text.map(str::to_owned));
+        }
+        assert_eq!(db[&Some("yue")], None);
+        assert_eq!(db[&Some("zh")].as_deref(), Some("pinyin"));
+        assert_eq!(
+            kept(Some("yue"), |hint| db.get(&hint).cloned()),
+            Some(Some("pinyin".to_owned()))
+        );
+        // Once the miss is too old to count, "yue" is asked again.
+        db.remove(&Some("yue"));
+        assert_eq!(kept(Some("yue"), |hint| db.get(&hint).cloned()), None);
+        // A plain answer is kept under its own hint; other misses stay misses.
+        assert_eq!(
+            to_keep(Some("yue"), Some("yue"), Some("jyutping")),
+            [(Some("yue"), Some("jyutping"))]
+        );
+        db.insert(Some("ja"), None);
+        assert_eq!(kept(Some("ja"), |hint| db.get(&hint).cloned()), Some(None));
     }
 }
