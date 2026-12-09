@@ -6,6 +6,11 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-10
+
+The library database gains a table; once this version has opened it, 1.1.0 can't open it any
+more.
+
 ### Added
 
 - **Your Liked Songs from Spotify**, first among the playlists: the songs you have play from
@@ -111,6 +116,7 @@ more.
   choose to.
 - **Install** on Fedora 45 with the RPM, or anywhere with the Flatpak bundle.
 
-[Unreleased]: https://github.com/sobakah/jewelcase/compare/1.1.0...HEAD
+[Unreleased]: https://github.com/sobakah/jewelcase/compare/1.2.0...HEAD
+[1.2.0]: https://github.com/sobakah/jewelcase/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/sobakah/jewelcase/compare/1.0.0...1.1.0
 [1.0.0]: https://github.com/sobakah/jewelcase/releases/tag/1.0.0
