@@ -10,6 +10,11 @@ use crate::library::TrackRecord;
 use crate::library::tags::TrackTags;
 use crate::matching::{Confidence, LocalTrack, MatchIndex, RemoteTrack};
 
+/// The `spotify_id` of the mirror of the account's Liked Songs (Spotify's
+/// IDs have 22 characters: no playlist has this one). Read-only here, as
+/// on Jewelcase Mobile.
+pub const LIKED_SONGS: &str = "liked";
+
 /// A Spotify playlist as listed by Spotify.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpotifyPlaylistInfo {
@@ -1101,6 +1106,53 @@ mod tests {
             ["GBAYE9701376", "GBBKS1700108"]
         );
         assert!(db.musicbrainz_isrcs(tracks[0].track_id).unwrap().is_empty());
+    }
+
+    /// Liked Songs is a read-only mirror, listed before the playlists
+    /// (whatever its name sorts as), its songs matched as any mirror's.
+    #[test]
+    fn liked_songs_comes_first_and_plays_from_the_library() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.upsert_tracks(&[file("/m/25/1.flac", "25", "Hello", 1)], 1)
+            .unwrap();
+        rebuild(&mut db);
+        let index = MatchIndex::new(db.match_tracks().unwrap(), &Aliases::default());
+        db.create_playlist("A Local One", 1).unwrap();
+        db.upsert_spotify_playlist(&info("sp1"), 1).unwrap();
+        let liked = db
+            .upsert_spotify_playlist(
+                &SpotifyPlaylistInfo {
+                    spotify_id: LIKED_SONGS.into(),
+                    name: "Liked Songs".into(),
+                    owner: None,
+                    editable: false,
+                    readable: true,
+                    image_url: None,
+                },
+                2,
+            )
+            .unwrap();
+        db.set_spotify_items(
+            liked,
+            &[remote("spotify:track:hello", "Hello", 181)],
+            &index,
+            "1:1700000000:spotify:track:hello",
+            3,
+        )
+        .unwrap();
+        let playlists = db.playlists().unwrap();
+        let names: Vec<&str> = playlists.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Liked Songs", "A Local One", "On Spotify"]);
+        assert!(playlists[0].is_liked_songs() && !playlists[0].editable);
+        assert!(!playlists[2].is_liked_songs());
+        assert_eq!(
+            states(&db, liked),
+            [(Some("spotify:track:hello".into()), "matched".into(), true)]
+        );
+        // A sync that keeps it (the playlists listed, and Liked Songs).
+        db.forget_spotify_playlists(&["sp1".into(), LIKED_SONGS.into()])
+            .unwrap();
+        assert_eq!(db.playlists().unwrap().len(), 3);
     }
 
     #[test]

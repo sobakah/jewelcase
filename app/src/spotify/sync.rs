@@ -12,7 +12,9 @@ use adw::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::glib;
 use gtk::subclass::prelude::*;
-use jewelcase_core::db::{LinkedPlaylist, RemoteEntry, SpotifyPlaylistInfo, SpotifyVersion, Track};
+use jewelcase_core::db::{
+    LIKED_SONGS, LinkedPlaylist, RemoteEntry, SpotifyPlaylistInfo, SpotifyVersion, Track,
+};
 use jewelcase_core::matching::{self, Confidence, LocalTrack, RemoteTrack};
 use jewelcase_spotify::{Client, Error, PlaylistEntry};
 use serde_json::{Value, json};
@@ -762,6 +764,10 @@ impl Spotify {
                     Err(err) => tracing::warn!("Cannot store a Spotify playlist: {err}"),
                 }
             }
+            // Liked Songs isn't in the list; read after the playlists.
+            if show_mirrors {
+                keep.push(LIKED_SONGS.to_owned());
+            }
             // Just created here: Spotify's list may not have it yet.
             {
                 let mut state = self.imp().sync.borrow_mut();
@@ -802,6 +808,9 @@ impl Spotify {
                 }
             }
         }
+        if show_mirrors && self.is_connected() {
+            self.sync_liked_songs().await;
+        }
         library.reload_playlists();
         self.load_covers().await;
         let editable: Vec<i64> = library
@@ -831,6 +840,10 @@ impl Spotify {
         else {
             return;
         };
+        if linked.spotify_id == LIKED_SONGS {
+            self.sync_liked_songs().await;
+            return;
+        }
         if !linked.readable {
             return;
         }
@@ -856,6 +869,72 @@ impl Spotify {
         if linked.editable {
             self.resolve_entries(id, false).await;
         }
+    }
+
+    /// Liked Songs, as a read-only mirror (as on Jewelcase Mobile): its
+    /// first page (50 songs) each time, the rest only when the total or
+    /// the newest song changed (`LikedPage::snapshot`).
+    async fn sync_liked_songs(&self) {
+        let first = match self.call(|client| client.liked_first_page()).await {
+            Ok(first) => first,
+            Err(err) => {
+                tracing::warn!("Cannot read Liked Songs: {err}");
+                return;
+            }
+        };
+        if !self.is_connected() {
+            return;
+        }
+        let library = JewelcaseApplication::get().library();
+        let info = SpotifyPlaylistInfo {
+            spotify_id: LIKED_SONGS.to_owned(),
+            name: gettext("Liked Songs"),
+            owner: None,
+            editable: false,
+            readable: true,
+            image_url: None,
+        };
+        let snapshot = first.snapshot();
+        let (id, read) = {
+            let Some(mut db) = library.db() else { return };
+            let id = match db.upsert_spotify_playlist(&info, now()) {
+                Ok(id) => id,
+                Err(err) => {
+                    tracing::warn!("Cannot store Liked Songs: {err}");
+                    return;
+                }
+            };
+            let read = db
+                .linked_playlist(id)
+                .ok()
+                .flatten()
+                .and_then(|p| p.snapshot_id);
+            (id, read)
+        };
+        if read.as_deref() == Some(snapshot.as_str()) {
+            return;
+        }
+        let entries = if first.next.is_some() {
+            let page = first.clone();
+            match self.call(move |client| client.liked_rest(&page)).await {
+                Ok(rest) => first.entries.into_iter().chain(rest).collect(),
+                Err(err) => {
+                    tracing::warn!("Cannot read Liked Songs: {err}");
+                    return;
+                }
+            }
+        } else {
+            first.entries
+        };
+        tracing::info!("Liked Songs read: {} songs", entries.len());
+        let index = library.match_index();
+        if let Some(mut db) = library.db()
+            && let Err(err) =
+                db.set_spotify_items(id, &remote_entries(&entries), &index, &snapshot, now())
+        {
+            tracing::warn!("Cannot store Liked Songs: {err}");
+        }
+        library.reload_playlists();
     }
 
     /// Reads a playlist's entries into its mirror. Returns whether the

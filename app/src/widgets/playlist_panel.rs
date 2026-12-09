@@ -229,8 +229,12 @@ mod imp {
                 }
             });
             klass.install_action("playlist.open-spotify", None, |panel, _, _| {
-                if let Some(id) = panel.spotify_id() {
-                    crate::spotify::open_on_spotify("playlist", &id);
+                match panel.spotify_id() {
+                    Some(id) if id == jewelcase_core::db::LIKED_SONGS => {
+                        crate::spotify::open_on_spotify("collection", "tracks");
+                    }
+                    Some(id) => crate::spotify::open_on_spotify("playlist", &id),
+                    None => {}
                 }
             });
             klass.install_action("playlist.duplicate", None, |panel, _, _| {
@@ -1285,7 +1289,11 @@ impl PlaylistPanel {
         self.action_set_enabled("playlist.open-spotify", linked);
         self.action_set_enabled("playlist.duplicate", mirror && info.readable);
         self.action_set_enabled("playlist.unlink", linked && !mirror);
-        self.action_set_enabled("playlist.remove-spotify", linked && connected);
+        // Liked Songs: unliking each song is Spotify's business.
+        self.action_set_enabled(
+            "playlist.remove-spotify",
+            linked && connected && !info.is_liked_songs(),
+        );
         self.action_set_enabled("playlist.delete", !mirror);
         let same_playlist = imp.shown.get() == Some(id);
         // What every row shows (remove buttons, "only in Jewelcase").
@@ -2488,6 +2496,7 @@ fn source_line(info: &jewelcase_core::db::Playlist, sending: bool) -> String {
     let mut parts = Vec::new();
     let owner = info.spotify_owner.clone().unwrap_or_default();
     parts.push(match (info.source.as_str(), info.editable) {
+        _ if info.is_liked_songs() => gettext("Your Liked Songs on Spotify, read-only"),
         // Translators: {} is a Spotify user name.
         ("spotify", true) => gettext("Spotify playlist by {}").replace("{}", &owner),
         // Translators: {} is a Spotify user name.

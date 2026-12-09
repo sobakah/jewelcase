@@ -8,6 +8,9 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Added
 
+- **Your Liked Songs from Spotify**, first among the playlists: the songs you have play from
+  your files, the rest through Spotify. They change on Spotify only; Jewelcase asks for the
+  newest 50 each time and reads the whole list again only when it changed.
 - **Choose how a song's Chinese lyrics are read**: the button in the lyrics' top corner
   (*Mandarin* or *Cantonese*) switches a song between Pīnyīn and Jyutping, and the choice is
   kept for that song.

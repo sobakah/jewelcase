@@ -318,6 +318,45 @@ impl PlaylistEntry {
     }
 }
 
+/// A page of Liked Songs (`GET /me/tracks`), the newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LikedPage {
+    pub entries: Vec<PlaylistEntry>,
+    /// How many songs are liked in all.
+    pub total: u32,
+    /// The next page's address.
+    pub next: Option<String>,
+}
+
+impl LikedPage {
+    pub(crate) fn parse(page: &Value) -> Self {
+        Self {
+            entries: page["items"]
+                .as_array()
+                .map(|items| items.iter().map(PlaylistEntry::parse).collect())
+                .unwrap_or_default(),
+            total: page["total"].as_u64().unwrap_or(0) as u32,
+            next: page["next"]
+                .as_str()
+                .filter(|next| !next.is_empty())
+                .map(str::to_owned),
+        }
+    }
+
+    /// Stands in for a playlist's `snapshot_id`, which Liked Songs lacks
+    /// (as on Jewelcase Mobile): the total and the newest song, with when
+    /// it was liked. A song liked or unliked changes one of them.
+    pub fn snapshot(&self) -> String {
+        let newest = self.entries.first();
+        format!(
+            "{}:{}:{}",
+            self.total,
+            newest.and_then(|e| e.added_at).unwrap_or_default(),
+            newest.and_then(|e| e.uri.as_deref()).unwrap_or_default()
+        )
+    }
+}
+
 /// What a device plays (`GET /me/player`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PlaybackState {
@@ -475,6 +514,29 @@ mod tests {
             PlaylistEntry::parse(&json!({"item": {"type": "episode", "uri": "spotify:episode:e"}}));
         assert_eq!(episode.uri.as_deref(), Some("spotify:episode:e"));
         assert!(episode.track.is_none());
+    }
+
+    /// Liked Songs' page: its songs, total and next page; its stand-in
+    /// snapshot changes with the total or the newest song.
+    #[test]
+    fn liked_songs_pages_parse_and_tell_a_change() {
+        let page = LikedPage::parse(&json!({
+            "items": [{"added_at": "2026-12-01T10:00:00Z", "track": track_json()}],
+            "total": 120,
+            "next": "https://api.spotify.com/v1/me/tracks?offset=50&limit=50",
+        }));
+        assert_eq!(page.entries.len(), 1);
+        assert_eq!(page.entries[0].uri.as_deref(), Some("spotify:track:abc"));
+        assert_eq!(page.total, 120);
+        assert!(page.next.is_some());
+        assert_eq!(page.snapshot(), "120:1796119200:spotify:track:abc");
+        let one_fewer = LikedPage {
+            total: 119,
+            ..page.clone()
+        };
+        assert_ne!(one_fewer.snapshot(), page.snapshot());
+        let last = LikedPage::parse(&json!({"items": [], "total": 0, "next": null}));
+        assert_eq!((last.snapshot(), last.next), ("0:0:".to_owned(), None));
     }
 
     #[test]

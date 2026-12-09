@@ -79,6 +79,8 @@ pub async fn create_or_add(parent: &impl IsA<gtk::Widget>, name: &str, tracks: &
         let store = library.playlists();
         (0..store.n_items())
             .filter_map(|i| store.item(i).and_downcast::<PlaylistObject>())
+            // Liked Songs takes no songs from here (read-only).
+            .filter(|p| !p.playlist().is_liked_songs())
             .find(|p| p.playlist().name.trim().to_lowercase() == name.trim().to_lowercase())
     };
     let Some(existing) = existing else {
@@ -156,6 +158,8 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
         let store = library.playlists();
         (0..store.n_items())
             .filter_map(|i| store.item(i).and_downcast::<PlaylistObject>())
+            // Read-only: liking a song is Spotify's.
+            .filter(|p| !p.playlist().is_liked_songs())
             .collect()
     };
     // Each playlist's row, made once; the sort only orders them.

@@ -1312,14 +1312,16 @@ impl Library {
 
     /// Others' Spotify playlists can't be changed; says so.
     fn refuse_read_only(&self, id: i64) -> bool {
-        let read_only = self.spotify_link(id).is_some_and(|p| !p.editable);
-        if read_only {
-            self.emit_by_name::<()>(
-                "message",
-                &[&gettext("Only its owner can change this Spotify playlist")],
-            );
-        }
-        read_only
+        let Some(link) = self.spotify_link(id).filter(|p| !p.editable) else {
+            return false;
+        };
+        let message = if link.spotify_id == jewelcase_core::db::LIKED_SONGS {
+            gettext("Liked Songs changes only on Spotify")
+        } else {
+            gettext("Only its owner can change this Spotify playlist")
+        };
+        self.emit_by_name::<()>("message", &[&message]);
+        true
     }
 
     /// While a playlist's changes are on their way to Spotify, it waits

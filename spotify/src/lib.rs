@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 
 pub use auth::Tokens;
 pub use model::{
-    Album, AlbumTrack, Artist, Device, PlaybackState, PlaylistEntry, PlaylistSummary, Track, User,
+    Album, AlbumTrack, Artist, Device, LikedPage, PlaybackState, PlaylistEntry, PlaylistSummary,
+    Track, User,
 };
 
 const API: &str = "https://api.spotify.com/v1";
@@ -888,6 +889,29 @@ impl Client {
             .iter()
             .filter_map(|item| Album::parse(&item["album"]))
             .collect())
+    }
+
+    /// Liked Songs' first page, the newest songs (`user-library-read`):
+    /// enough to tell whether anything changed (`LikedPage::snapshot`).
+    pub fn liked_first_page(&self) -> Result<LikedPage> {
+        let page = self.get_first_page(
+            "/me/tracks",
+            &[("limit", "50".into()), ("market", "from_token".into())],
+        )?;
+        Ok(LikedPage::parse(&page))
+    }
+
+    /// The rest of Liked Songs after `first`.
+    pub fn liked_rest(&self, first: &LikedPage) -> Result<Vec<PlaylistEntry>> {
+        let mut entries = Vec::new();
+        let mut next = first.next.clone();
+        while let Some(url) = next {
+            std::thread::sleep(PAGE_PAUSE);
+            let page = LikedPage::parse(&self.get(&url, &[])?);
+            entries.extend(page.entries);
+            next = page.next;
+        }
+        Ok(entries)
     }
 
     /// The artists the user follows (`user-follow-read`). Paged by cursor.

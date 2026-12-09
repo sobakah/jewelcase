@@ -19,7 +19,9 @@ use crate::playlist_files::Entry as PlaylistFileEntry;
 use crate::queue::{Origin, QueueSnapshot, RepeatMode};
 
 mod spotify;
-pub use spotify::{LinkedPlaylist, RemoteEntry, SpotifyPlaylistInfo, SpotifyVersion, StreamInfo};
+pub use spotify::{
+    LIKED_SONGS, LinkedPlaylist, RemoteEntry, SpotifyPlaylistInfo, SpotifyVersion, StreamInfo,
+};
 mod new_releases;
 pub use new_releases::{KnownAlbums, NewRelease};
 mod popular;
@@ -236,6 +238,13 @@ pub struct Playlist {
     pub duration_ms: u64,
     /// Up to four album covers of its entries, for the mosaic.
     pub cover_keys: Vec<String>,
+}
+
+impl Playlist {
+    /// The mirror of the account's Liked Songs on Spotify.
+    pub fn is_liked_songs(&self) -> bool {
+        self.spotify_id.as_deref() == Some(LIKED_SONGS)
+    }
 }
 
 /// A playlist entry and, when it plays from the library, its track.
@@ -1016,7 +1025,9 @@ impl Database {
 
     pub fn playlists(&self) -> Result<Vec<Playlist>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {PLAYLIST_COLUMNS} FROM playlist p ORDER BY lower(p.name), p.id"
+            // Liked Songs first, as in Spotify.
+            "SELECT {PLAYLIST_COLUMNS} FROM playlist p
+             ORDER BY p.spotify_id IS NOT '{LIKED_SONGS}', lower(p.name), p.id"
         ))?;
         let rows = stmt.query_map([], playlist)?;
         let mut playlists: Vec<Playlist> = rows.collect::<rusqlite::Result<_>>()?;
