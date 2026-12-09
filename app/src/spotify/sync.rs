@@ -781,8 +781,6 @@ impl Spotify {
             }
         }
         library.reload_playlists();
-        // Spotify said to wait (or is out of reach): nothing more is asked.
-        let mut stopped = false;
         for (id, spotify_id, snapshot) in to_read {
             if !self.is_connected() {
                 return;
@@ -805,13 +803,16 @@ impl Spotify {
                     // Too many requests or offline: the rest waits.
                     if err.is_temporary() {
                         self.retry_later_full(&err);
-                        stopped = true;
                         break;
                     }
                 }
             }
         }
-        if show_mirrors && !stopped && self.is_connected() {
+        // Also after a block on the playlists: Spotify blocks a kind of
+        // request (CONCEPT.md §9.8, the block of 20 Nov), and the client
+        // answers a kept block itself; skipping would leave Liked Songs
+        // unread for as long as a playlists block lasts.
+        if show_mirrors && self.is_connected() {
             self.sync_liked_songs().await;
         }
         library.reload_playlists();
