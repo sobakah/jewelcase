@@ -312,11 +312,17 @@ impl Spotify {
                 offset: 0,
                 position_ms: 0,
             },
-            None => PlayRequest::Context {
-                uri: format!("spotify:playlist:{spotify_id}"),
-                offset,
-                position_ms: 0,
-            },
+            None => {
+                let Some(uri) = playlist_context(spotify_id, self.user_id().as_deref()) else {
+                    self.message(&gettext("The playlist couldn't be played on Spotify"));
+                    return;
+                };
+                PlayRequest::Context {
+                    uri,
+                    offset,
+                    position_ms: 0,
+                }
+            }
         };
         let result = self
             .call(move |client| client.play(device.as_deref(), Some(request)))
@@ -868,5 +874,38 @@ fn device_error(err: &Error, device: &str) -> String {
         }
         Error::Status { status: 403, .. } => gettext("Spotify doesn't allow this right now"),
         _ => gettext("Couldn't reach Spotify"),
+    }
+}
+
+/// The Spotify context a playlist's mirror plays as: Liked Songs is the
+/// account's collection (`spotify:user:<id>:collection`), not a playlist;
+/// without the account's ID it has none.
+fn playlist_context(spotify_id: &str, user_id: Option<&str>) -> Option<String> {
+    if spotify_id == jewelcase_core::db::LIKED_SONGS {
+        return user_id.map(|user| format!("spotify:user:{user}:collection"));
+    }
+    Some(format!("spotify:playlist:{spotify_id}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Liked Songs plays as the account's collection on a Spotify device
+    /// ("spotify:playlist:liked" was refused).
+    #[test]
+    fn liked_songs_plays_as_the_collection() {
+        assert_eq!(
+            playlist_context("37i9dQZF1DXcBWIGoYBM5M", Some("tester")).as_deref(),
+            Some("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M")
+        );
+        assert_eq!(
+            playlist_context(jewelcase_core::db::LIKED_SONGS, Some("tester")).as_deref(),
+            Some("spotify:user:tester:collection")
+        );
+        assert_eq!(
+            playlist_context(jewelcase_core::db::LIKED_SONGS, None),
+            None
+        );
     }
 }

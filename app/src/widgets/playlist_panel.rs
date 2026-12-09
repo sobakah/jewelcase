@@ -2349,7 +2349,6 @@ fn queueable_entry(entry: &PlaylistItem) -> Option<TrackObject> {
     entry_object(entry)
 }
 
-/// How a song that is only on Spotify can play.
 /// A Spotify playlist's local file (`spotify:local:`, added in Spotify's
 /// app from a computer): Spotify can't stream it; it plays only from a
 /// copy in the library.
@@ -2448,6 +2447,7 @@ fn first_time(playlist: Option<i64>, message: &str) -> bool {
     })
 }
 
+/// How a song that is only on Spotify can play.
 fn only_on_spotify_hint() -> String {
     if crate::spotify::Spotify::streaming_built() {
         gettext(

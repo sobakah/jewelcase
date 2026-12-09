@@ -36,6 +36,13 @@ fn columns(width: i32, tile_size: i32, tile_padding: i32) -> u32 {
     ((width - 2 * PADDING) / column).clamp(MIN_COLUMNS, MAX_COLUMNS) as u32
 }
 
+/// About how many tiles a grid `width` × `height` shows at once: its
+/// columns, and a row more than fits (rows are taller than a cover).
+fn tiles_on_screen(width: i32, height: i32, tile_size: i32, tile_padding: i32) -> usize {
+    let rows = height.max(0) / (tile_size + tile_padding).max(1) + 1;
+    columns(width, tile_size, tile_padding) as usize * rows as usize
+}
+
 /// The width two columns of covers `tile_size` wide with `tile_padding`
 /// around each take (panel_resizer.rs: a panel beside the grid gets no
 /// wider than leaves this).
@@ -418,6 +425,25 @@ impl SectionedGrid {
         ));
         imp.local.replace(Some(model));
         self.rebuild_soon();
+    }
+
+    /// About how many tiles the grid shows at once (before its first
+    /// layout: the window's size, else a big screen's).
+    pub fn screenful(&self) -> usize {
+        let (mut width, mut height) = (self.width(), self.height());
+        if width <= 0 || height <= 0 {
+            let window = self.root().and_downcast::<gtk::Window>();
+            (width, height) = window
+                .map(|w| w.default_size())
+                .filter(|(w, h)| *w > 0 && *h > 0)
+                .unwrap_or((2560, 1440));
+        }
+        tiles_on_screen(
+            width,
+            height,
+            super::tile_size(),
+            self.imp().tile_padding.get(),
+        )
     }
 
     /// Scrolls to the end (screenshot tests of the Spotify sections).
@@ -1441,6 +1467,15 @@ mod tests {
         assert_eq!(row_offset(&rows, 2, 200.0, 50.0), 400.0);
         assert_eq!(row_offset(&rows, 3, 200.0, 50.0), 450.0);
         assert_eq!(row_offset(&rows, 4, 200.0, 50.0), 650.0);
+    }
+
+    /// A screenful: the columns that fit, and a row more than fits.
+    #[test]
+    fn a_screenful_of_tiles() {
+        // 1,000 wide: (1000 - 24) / 200 = 4 columns; 700 high: 3 rows + 1.
+        assert_eq!(tiles_on_screen(1000, 700, 180, 20), 16);
+        // Not laid out: one column, one row.
+        assert_eq!(tiles_on_screen(0, 0, 180, 20), 1);
     }
 
     /// Rows within a page of the screen get their tiles; further ones wait.

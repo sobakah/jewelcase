@@ -142,13 +142,19 @@ pub async fn texture_soon(key: &str, size: CoverSize) -> Option<gdk::Texture> {
 /// the main thread took 47 ms for a playlist's first rows. The first
 /// `PRELOAD_LIMIT` different keys count; a few are left to the rows.
 pub fn preload<S: AsRef<str>>(keys: impl IntoIterator<Item = S>) {
+    preload_first(keys, PRELOAD_LIMIT);
+}
+
+/// As [`preload`], only the first `limit` different keys (at most
+/// `PRELOAD_LIMIT`): for a list that builds only what's on screen.
+pub fn preload_first<S: AsRef<str>>(keys: impl IntoIterator<Item = S>, limit: usize) {
     let size = CoverSize::Grid;
     let mut seen = std::collections::HashSet::new();
     let wanted: Vec<(String, std::path::PathBuf)> = keys
         .into_iter()
         .map(|key| key.as_ref().to_owned())
         .filter(|key| seen.insert(key.clone()))
-        .take(PRELOAD_LIMIT)
+        .take(limit.min(PRELOAD_LIMIT))
         .filter(|key| {
             let cache_key = (Kind::Cover, key.clone(), size);
             !CACHE.with_borrow(|cache| cache.entries.contains_key(&cache_key))
