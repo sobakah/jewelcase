@@ -13,6 +13,7 @@
     <!-- Loaded automatically by AdwApplication. -->
     <file compressed="true">style.css</file>
     <!-- Added to the icon theme automatically by GtkApplication. -->
+    <file compressed="true" preprocess="xml-stripblanks">icons/scalable/actions/action-unavailable-symbolic.svg</file>
     <file compressed="true" preprocess="xml-stripblanks">icons/scalable/actions/jewelcase-lyrics-symbolic.svg</file>
     <file compressed="true" preprocess="xml-stripblanks">icons/scalable/actions/jewelcase-play-next-symbolic.svg</file>
     <file compressed="true" preprocess="xml-stripblanks">icons/scalable/actions/jewelcase-smart-shuffle-symbolic.svg</file>

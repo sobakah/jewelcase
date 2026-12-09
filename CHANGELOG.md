@@ -12,6 +12,12 @@ All notable changes to Jewelcase are documented here. The format follows
   album covers: Prism, Red Tape, Lime, Colour Code, Pool, Lightning Bolt, Zebra Crossing,
   Diagonals and White.
 
+### Fixed
+
+- Songs a Spotify playlist holds as files added in Spotify's app, which aren't in your
+  library, are no longer called "only on Spotify", and the message about skipped songs shows
+  once per playlist instead of at every song started from it.
+
 ## [1.1.0] — 2026-12-07
 
 The library database gains a table; once this version has opened it, 1.0.0 can't open it any

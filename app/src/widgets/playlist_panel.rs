@@ -640,13 +640,13 @@ impl PlaylistPanel {
         let app = JewelcaseApplication::get();
         match act {
             Act::PlayNext => {
-                let tracks = Self::queueable_of(&chosen);
+                let tracks = Self::queueable_of(&chosen, None);
                 if !tracks.is_empty() {
                     app.player().play_next(tracks);
                 }
             }
             Act::AddToQueue => {
-                let tracks = Self::queueable_of(&chosen);
+                let tracks = Self::queueable_of(&chosen, None);
                 if !tracks.is_empty() {
                     app.player().add_to_queue(tracks);
                 }
@@ -1460,6 +1460,12 @@ impl PlaylistPanel {
         // Where it plays from (§9.5): nothing for the library, the normal
         // case.
         let (icon, tooltip) = match entry.match_state.as_str() {
+            _ if track.is_none() && is_local_file(entry) => (
+                Some("action-unavailable-symbolic"),
+                Some(gettext(
+                    "A file added in Spotify’s app that isn’t in your library",
+                )),
+            ),
             "spotify_only" | "user_pinned_spotify" if entry.spotify_uri.is_some() => (
                 Some("jewelcase-spotify-symbolic"),
                 Some(if entry.match_state == "user_pinned_spotify" {
@@ -1550,7 +1556,8 @@ impl PlaylistPanel {
             // Not in the library: shown, but can't play here. Spotify songs
             // say how to play them when clicked.
             line.add_css_class("unavailable");
-            if entry.spotify_uri.is_none() {
+            // Spotify's local files don't stream either: only a copy here plays.
+            if entry.spotify_uri.is_none() || is_local_file(entry) {
                 activatable = false;
                 row.set_tooltip_text(Some(&gettext("This song isn't in your library")));
             }
@@ -1685,23 +1692,13 @@ impl PlaylistPanel {
             app.spotify()
                 .fetch_stream_covers(stand_ins.keys().copied().collect());
         }
-        let skipped = entries
-            .iter()
-            .filter(|e| {
-                e.track.is_none() && e.spotify_uri.is_some() && !streamed.contains_key(&e.id)
-            })
-            .count();
-        if skipped > 0 {
-            app.library().emit_by_name::<()>(
-                "message",
-                &[&ngettext(
-                    "{} song is only on Spotify and is skipped",
-                    "{} songs are only on Spotify and are skipped",
-                    skipped as u32,
-                )
-                .replace("{}", &skipped.to_string())],
-            );
-        }
+        let skipped = Skipped::of(
+            entries
+                .iter()
+                .filter(|e| e.track.is_none() && !streamed.contains_key(&e.id)),
+            app.spotify().can_stream(),
+        );
+        tell_skipped(self.playlist_id(), &skipped);
         let playable: Vec<(usize, TrackObject)> = entries
             .iter()
             .enumerate()
@@ -1851,12 +1848,13 @@ impl PlaylistPanel {
     /// Spotify songs when they can play (streaming, or a Spotify device).
     fn queueable(&self) -> Vec<TrackObject> {
         let entries = self.imp().entries.borrow().clone();
-        Self::queueable_of(&entries)
+        Self::queueable_of(&entries, self.playlist_id())
     }
 
     /// These entries' songs for the queue; Spotify songs that can't play
-    /// here are left out, with a message.
-    fn queueable_of(entries: &[PlaylistItem]) -> Vec<TrackObject> {
+    /// here are left out, with a message (once a session for `playlist`'s
+    /// whole list; every time for songs chosen, `None`).
+    fn queueable_of(entries: &[PlaylistItem], playlist: Option<i64>) -> Vec<TrackObject> {
         let app = JewelcaseApplication::get();
         let spotify_plays = app.player().is_remote() || app.spotify().can_stream();
         let wanted: Vec<PlaylistItem> = entries
@@ -1865,21 +1863,15 @@ impl PlaylistPanel {
             .cloned()
             .collect();
         let tracks = entry_objects(&wanted);
-        let skipped = entries
-            .iter()
-            .filter(|e| e.track.is_none() && e.spotify_uri.is_some())
-            .count();
-        if !spotify_plays && skipped > 0 {
-            app.library().emit_by_name::<()>(
-                "message",
-                &[&ngettext(
-                    "{} song is only on Spotify and is skipped",
-                    "{} songs are only on Spotify and are skipped",
-                    skipped as u32,
-                )
-                .replace("{}", &skipped.to_string())],
-            );
-        }
+        // Streamed or on a device, Spotify's songs play; its local files
+        // without a copy here never do.
+        let skipped = Skipped::of(
+            entries
+                .iter()
+                .filter(|e| e.track.is_none() && (!spotify_plays || is_local_file(e))),
+            spotify_plays,
+        );
+        tell_skipped(playlist, &skipped);
         tracks
     }
 
@@ -2353,6 +2345,104 @@ fn queueable_entry(entry: &PlaylistItem) -> Option<TrackObject> {
 }
 
 /// How a song that is only on Spotify can play.
+/// A Spotify playlist's local file (`spotify:local:`, added in Spotify's
+/// app from a computer): Spotify can't stream it; it plays only from a
+/// copy in the library.
+fn is_local_file(entry: &PlaylistItem) -> bool {
+    entry
+        .spotify_uri
+        .as_deref()
+        .is_some_and(|uri| uri.starts_with("spotify:local:"))
+}
+
+/// The songs left out when a playlist plays, by why.
+#[derive(Debug, Default, PartialEq)]
+struct Skipped {
+    /// Spotify's local files with no copy in the library.
+    local_files: usize,
+    /// Spotify songs that can't play here: streaming off and no device
+    /// (`streaming: false`), or Spotify doesn't stream them any more.
+    spotify: usize,
+    streaming: bool,
+}
+
+impl Skipped {
+    /// `entries`: those that don't play. `streaming`: Spotify's songs play
+    /// here (streamed or on a device).
+    fn of<'a>(entries: impl Iterator<Item = &'a PlaylistItem>, streaming: bool) -> Self {
+        let mut skipped = Skipped {
+            streaming,
+            ..Skipped::default()
+        };
+        for entry in entries.filter(|e| e.spotify_uri.is_some()) {
+            if is_local_file(entry) {
+                skipped.local_files += 1;
+            } else {
+                skipped.spotify += 1;
+            }
+        }
+        skipped
+    }
+
+    fn messages(&self) -> Vec<String> {
+        let mut messages = Vec::new();
+        if self.local_files > 0 {
+            messages.push(
+                ngettext(
+                    "{} song is a file added in Spotify’s app that isn’t in your library; it’s skipped",
+                    "{} songs are files added in Spotify’s app that aren’t in your library; they’re skipped",
+                    self.local_files as u32,
+                )
+                .replace("{}", &self.local_files.to_string()),
+            );
+        }
+        if self.spotify > 0 {
+            let text = if self.streaming {
+                ngettext(
+                    "{} song can’t be streamed from Spotify and is skipped",
+                    "{} songs can’t be streamed from Spotify and are skipped",
+                    self.spotify as u32,
+                )
+            } else {
+                ngettext(
+                    "{} song is only on Spotify and is skipped",
+                    "{} songs are only on Spotify and are skipped",
+                    self.spotify as u32,
+                )
+            };
+            messages.push(text.replace("{}", &self.spotify.to_string()));
+        }
+        messages
+    }
+}
+
+thread_local! {
+    /// What was said about a playlist's skipped songs this session: said
+    /// once, not at every song started from it (its rows show them).
+    static TOLD_SKIPPED: std::cell::RefCell<std::collections::HashSet<(i64, String)>> =
+        std::cell::RefCell::default();
+}
+
+/// Says why songs are skipped: once a session for a playlist's message,
+/// every time without a playlist (songs chosen).
+fn tell_skipped(playlist: Option<i64>, skipped: &Skipped) {
+    for message in skipped.messages() {
+        if first_time(playlist, &message) {
+            JewelcaseApplication::get()
+                .library()
+                .emit_by_name::<()>("message", &[&message]);
+        }
+    }
+}
+
+/// Whether `message` wasn't said about `playlist` yet this session (and
+/// now counts as said); always for songs chosen (`None`).
+fn first_time(playlist: Option<i64>, message: &str) -> bool {
+    playlist.is_none_or(|id| {
+        TOLD_SKIPPED.with(|told| told.borrow_mut().insert((id, message.to_owned())))
+    })
+}
+
 fn only_on_spotify_hint() -> String {
     if crate::spotify::Spotify::streaming_built() {
         gettext(
@@ -2766,4 +2856,68 @@ async fn choose_library_song(parent: Option<&gtk::Window>, query: &str) -> Optio
     search.connect_search_changed(move |entry| fill(&entry.text()));
     dialog.choose_future(parent).await;
     chosen.get()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(uri: Option<&str>) -> PlaylistItem {
+        PlaylistItem {
+            id: 1,
+            position: 0,
+            track: None,
+            title: Some("A song".into()),
+            artist: None,
+            album: None,
+            duration_ms: None,
+            match_state: "spotify_only".into(),
+            spotify_uri: uri.map(str::to_owned),
+            suggested_track: None,
+            suggested_spotify: None,
+            image_url: None,
+            added: None,
+        }
+    }
+
+    /// Spotify's local files without a copy here were counted as "only on
+    /// Spotify" at every song started from their playlist.
+    #[test]
+    fn skipped_songs_are_named_by_why() {
+        let entries = [
+            entry(Some("spotify:local:Tacica:LEO:LEO:254")),
+            entry(Some("spotify:local:Tacica:Hatsunetsu:Hatsunetsu:183")),
+            entry(Some("spotify:track:abc")),
+            entry(None),
+        ];
+        let streaming = Skipped::of(entries.iter(), true);
+        assert_eq!(
+            streaming,
+            Skipped {
+                local_files: 2,
+                spotify: 1,
+                streaming: true
+            }
+        );
+        let messages = streaming.messages();
+        assert_eq!(messages.len(), 2);
+        assert!(messages[0].starts_with("2 songs are files added in Spotify"));
+        assert!(messages[1].contains("can’t be streamed"));
+        assert!(!messages.iter().any(|m| m.contains("only on Spotify")));
+        // Without streaming, Spotify's songs are only on Spotify.
+        let off = Skipped::of(entries[2..].iter(), false);
+        assert_eq!(off.messages(), ["1 song is only on Spotify and is skipped"]);
+        assert!(Skipped::of(entries[3..].iter(), true).messages().is_empty());
+    }
+
+    #[test]
+    fn a_playlists_skipped_songs_are_told_once_a_session() {
+        assert!(first_time(Some(7), "2 songs are skipped"));
+        assert!(!first_time(Some(7), "2 songs are skipped"));
+        // Another playlist, another count, or songs chosen: said.
+        assert!(first_time(Some(8), "2 songs are skipped"));
+        assert!(first_time(Some(7), "3 songs are skipped"));
+        assert!(first_time(None, "2 songs are skipped"));
+        assert!(first_time(None, "2 songs are skipped"));
+    }
 }
