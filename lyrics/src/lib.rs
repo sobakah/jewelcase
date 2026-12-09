@@ -82,6 +82,32 @@ impl Lyrics {
         has(is_han) && !has(is_kana)
     }
 
+    /// Whether lyrembed reads these lyrics' Chinese as Cantonese: a
+    /// Cantonese hint (`yue`), or colloquial Cantonese in the text, which
+    /// a Mandarin hint doesn't outweigh there (its `_asian_languages`).
+    pub fn reads_as_cantonese(&self) -> bool {
+        self.han_hint() == Some("yue") || self.written_in_cantonese()
+    }
+
+    /// Two or more characters only colloquial Cantonese writes.
+    pub fn written_in_cantonese(&self) -> bool {
+        self.lines
+            .iter()
+            .flat_map(|line| line.primary.chars())
+            .filter(|&c| CANTONESE_CHARS.contains(c))
+            .count()
+            >= CANTONESE_MIN
+    }
+
+    /// These lyrics read as `language` (`yue`, `zh`), the user's choice
+    /// for the song: it comes before the tag and the genres.
+    pub fn read_as(self, language: &str) -> Self {
+        Lyrics {
+            language: Some(language.to_owned()),
+            ..self
+        }
+    }
+
     /// These lyrics as Cantonese when the song's genres say so (Cantopop,
     /// Hong Kong ...) and the language tag doesn't say more than
     /// "Chinese": most Cantopop is written in standard Chinese, which
@@ -150,6 +176,14 @@ pub enum LyricsState {
     Instrumental,
     None,
 }
+
+/// Characters only colloquial Cantonese writes (lyrembed's
+/// `_CANTONESE_CHARS`, as Jewelcase Mobile's `cjk.rs`); Mandarin never does.
+/// Most Cantopop is written in standard Chinese, so their absence says
+/// nothing.
+const CANTONESE_CHARS: &str = "嘅咗喺啲冇嘢佢哋嚟睇嗰噉咁啱攞㗎搵揾諗谂瞓嘥唞喎冧嬲喐";
+/// Two, so one quoted word in a Mandarin song doesn't make it Cantonese.
+const CANTONESE_MIN: usize = 2;
 
 fn is_han(c: char) -> bool {
     matches!(c, '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3134F}')
@@ -487,6 +521,27 @@ mod tests {
                 .han_hint(),
             None
         );
+    }
+
+    #[test]
+    fn the_users_choice_and_colloquial_cantonese_decide_the_reading() {
+        let lyrics = |text: &str| match from_online(None, Some(text), false) {
+            LyricsState::Lyrics(lyrics) => lyrics,
+            _ => panic!("no lyrics"),
+        };
+        let standard = lyrics("我愛你\n夢中人");
+        assert!(!standard.reads_as_cantonese());
+        assert!(standard.clone().read_as("yue").reads_as_cantonese());
+        // The choice comes before the genres' hint and a tag.
+        let cantopop = standard.clone().hinted_by_genres(&["Cantopop"]);
+        assert!(cantopop.reads_as_cantonese());
+        assert_eq!(cantopop.read_as("zh").han_hint(), Some("zh"));
+        // Colloquial Cantonese reads as such whatever the hint: two
+        // characters, not one.
+        let colloquial = lyrics("我哋喺度\n你好嗎");
+        assert!(colloquial.written_in_cantonese());
+        assert!(colloquial.read_as("zh").reads_as_cantonese());
+        assert!(!lyrics("佢說").written_in_cantonese());
     }
 
     #[test]

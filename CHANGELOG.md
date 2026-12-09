@@ -8,6 +8,9 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Added
 
+- **Choose how a song's Chinese lyrics are read**: the button in the lyrics' top corner
+  (*Mandarin* or *Cantonese*) switches a song between Pīnyīn and Jyutping, and the choice is
+  kept for that song.
 - **Nine more discs for the app icon** (Preferences → Library → *App Icon*), nods to famous
   album covers: Prism, Red Tape, Lime, Colour Code, Pool, Lightning Bolt, Zebra Crossing,
   Diagonals and White.

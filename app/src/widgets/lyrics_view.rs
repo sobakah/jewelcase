@@ -38,6 +38,15 @@ mod imp {
         /// Where the shown lyrics come from (the file's tags, a file next
         /// to it, LRCLIB), in a corner above them.
         pub source: gtk::Label,
+        /// How Chinese is romanized (Mandarin or Cantonese), the other
+        /// corner: the user's choice for the song (§5.1).
+        pub reading: gtk::MenuButton,
+        /// Whether the lyrics shown can be read either way.
+        pub reading_wanted: Cell<bool>,
+        /// The song's key for its chosen language (its Spotify URI, or
+        /// `file:` and the path).
+        pub song: RefCell<Option<String>>,
+        pub read_as: gio::SimpleAction,
         pub rows: RefCell<Vec<(Option<u64>, gtk::Button)>>,
         pub active: Cell<Option<usize>>,
         pub synced: Cell<bool>,
@@ -90,6 +99,24 @@ mod imp {
                     .visible(false)
                     .css_classes(["lyrics-source", "caption"])
                     .build(),
+                reading: gtk::MenuButton::builder()
+                    .halign(gtk::Align::Start)
+                    .valign(gtk::Align::Start)
+                    .margin_top(6)
+                    .margin_start(6)
+                    .visible(false)
+                    .css_classes(["flat", "lyrics-reading", "caption"])
+                    .tooltip_text(gettext(
+                        "How Chinese is romanized: Mandarin (Pīnyīn) or Cantonese (Jyutping)",
+                    ))
+                    .build(),
+                reading_wanted: Cell::default(),
+                song: RefCell::default(),
+                read_as: gio::SimpleAction::new_stateful(
+                    "read-as",
+                    Some(glib::VariantTy::STRING),
+                    &"auto".to_variant(),
+                ),
                 rows: RefCell::default(),
                 active: Cell::default(),
                 synced: Cell::default(),
@@ -178,16 +205,19 @@ impl LyricsView {
         imp.status.set_child(Some(&imp.status_actions));
         let overlay = gtk::Overlay::builder().child(&imp.stack).build();
         overlay.add_overlay(&imp.source);
+        overlay.add_overlay(&imp.reading);
         self.set_child(Some(&overlay));
+        self.setup_reading();
         // Only over lyrics, not over "No Lyrics" and the like.
         imp.stack.connect_visible_child_name_notify(glib::clone!(
             #[weak(rename_to = view)]
             self,
             move |stack| {
-                view.imp().source.set_visible(
-                    stack.visible_child_name().as_deref() == Some("lyrics")
-                        && !view.imp().source.label().is_empty(),
-                );
+                let imp = view.imp();
+                let lyrics = stack.visible_child_name().as_deref() == Some("lyrics");
+                imp.source
+                    .set_visible(lyrics && !imp.source.label().is_empty());
+                imp.reading.set_visible(lyrics && imp.reading_wanted.get());
             }
         ));
         self.add_css_class("lyrics-view");
@@ -227,6 +257,7 @@ impl LyricsView {
                     view.rebuild();
                     // From "original only": the romanization may be missing.
                     if let Some(LyricsState::Lyrics(lyrics)) = view.imp().state.borrow().clone() {
+                        view.show_reading(&view.with_chosen(lyrics.clone()));
                         view.add_romanization(lyrics);
                     }
                 }
@@ -277,6 +308,101 @@ impl LyricsView {
                 }
             ));
         self.set_track(player.current_track());
+    }
+
+    /// The reading menu: Mandarin, Cantonese, or chosen by itself (the
+    /// tag, the genres, Wikidata). A choice is kept for the song.
+    fn setup_reading(&self) {
+        let imp = self.imp();
+        let menu = gio::Menu::new();
+        let choices = gio::Menu::new();
+        choices.append(
+            Some(&gettext("_Mandarin (Pīnyīn)")),
+            Some("lyrics.read-as::zh"),
+        );
+        choices.append(
+            Some(&gettext("_Cantonese (Jyutping)")),
+            Some("lyrics.read-as::yue"),
+        );
+        menu.append_section(None, &choices);
+        let auto = gio::Menu::new();
+        auto.append(Some(&gettext("_Automatic")), Some("lyrics.read-as::auto"));
+        menu.append_section(None, &auto);
+        imp.reading.set_menu_model(Some(&menu));
+        imp.read_as.connect_change_state(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |action, value| {
+                let Some(value) = value else { return };
+                if action.state().as_ref() == Some(value) {
+                    return;
+                }
+                action.set_state(value);
+                let language = value.str().filter(|&v| v != "auto");
+                view.choose_language(language);
+            }
+        ));
+        let actions = gio::SimpleActionGroup::new();
+        actions.add_action(&imp.read_as);
+        self.insert_action_group("lyrics", Some(&actions));
+    }
+
+    /// The song's language chosen (`None`: by itself again): kept, and
+    /// the lyrics romanized anew.
+    fn choose_language(&self, language: Option<&str>) {
+        let imp = self.imp();
+        if let Some(song) = imp.song.borrow().as_deref()
+            && let Some(mut db) = JewelcaseApplication::get().library().db()
+            && let Err(err) = db.set_song_language(song, language, crate::metadata::now())
+        {
+            tracing::warn!("Cannot keep the song's language: {err}");
+        }
+        let Some(LyricsState::Lyrics(lyrics)) = imp.state.borrow().clone() else {
+            return;
+        };
+        imp.lines.replace(lyrics.lines.clone());
+        self.rebuild();
+        self.set_position(JewelcaseApplication::get().player().position());
+        self.show_reading(&self.with_chosen(lyrics.clone()));
+        self.add_romanization(lyrics);
+    }
+
+    /// The language chosen for the song shown, if one was.
+    fn chosen_language(&self) -> Option<String> {
+        self.imp()
+            .read_as
+            .state()
+            .and_then(|state| state.str().map(str::to_owned))
+            .filter(|language| language != "auto")
+    }
+
+    /// The lyrics as the choice for the song says, if there's one.
+    fn with_chosen(&self, lyrics: jewelcase_lyrics::Lyrics) -> jewelcase_lyrics::Lyrics {
+        match self.chosen_language() {
+            Some(language) => lyrics.read_as(&language),
+            None => lyrics,
+        }
+    }
+
+    /// The reading menu for these lyrics: only for Chinese that Jewelcase
+    /// romanizes, with a lyrembed that knows Cantonese; named after the
+    /// reading lyrembed will use.
+    fn show_reading(&self, lyrics: &jewelcase_lyrics::Lyrics) {
+        let imp = self.imp();
+        let app = JewelcaseApplication::get();
+        let wanted = imp.settings.string("lyrics-layout") != "original-only"
+            && lyrics.needs_romanization()
+            && lyrics.reads_as_chinese()
+            && crate::romanizer::available()
+            && app.tools().detected().romanizes_cantonese();
+        imp.reading_wanted.set(wanted);
+        imp.reading.set_label(&if lyrics.reads_as_cantonese() {
+            gettext("Cantonese")
+        } else {
+            gettext("Mandarin")
+        });
+        imp.reading
+            .set_visible(wanted && imp.stack.visible_child_name().as_deref() == Some("lyrics"));
     }
 
     /// "Check & Edit in lyrembed…": lyrembed's page for the album.
@@ -340,6 +466,17 @@ impl LyricsView {
         imp.track_id.set(id);
         imp.lines.replace(Vec::new());
         imp.state.replace(None);
+        imp.reading_wanted.set(false);
+        let song = track.as_ref().and_then(song_key);
+        let chosen = song.as_deref().and_then(|song| {
+            JewelcaseApplication::get()
+                .library()
+                .db()
+                .and_then(|db| db.song_language(song).ok().flatten())
+        });
+        imp.read_as
+            .set_state(&chosen.as_deref().unwrap_or("auto").to_variant());
+        imp.song.replace(song);
         self.scroll_to_top();
         imp.album_dir.replace(track.as_ref().map(|t| {
             jewelcase_core::library::grouping::album_folder(&t.track().record.path).to_path_buf()
@@ -399,11 +536,23 @@ impl LyricsView {
             return;
         }
         let id = imp.track_id.get();
+        let chosen = self.chosen_language();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
             async move {
-                let lyrics = spotify_cantonese_hint(lyrics, id).await;
+                // The user's choice for the song, else Wikidata for a
+                // Spotify song.
+                let lyrics = match chosen {
+                    Some(language) => lyrics.read_as(&language),
+                    None => spotify_cantonese_hint(lyrics, id).await,
+                };
+                {
+                    let imp = view.imp();
+                    if imp.track_id.get() == id && *imp.lines.borrow() == lyrics.lines {
+                        view.show_reading(&lyrics);
+                    }
+                }
                 let Some(romanized) = crate::romanizer::romanize(&lyrics).await else {
                     return;
                 };
@@ -473,6 +622,7 @@ impl LyricsView {
                 imp.synced.set(lyrics.synced);
                 imp.lines.replace(lyrics.lines.clone());
                 self.rebuild();
+                self.show_reading(&self.with_chosen(lyrics.clone()));
                 imp.stack.set_visible_child_name("lyrics");
                 let player = JewelcaseApplication::get().player();
                 self.set_position(player.position());
@@ -833,6 +983,18 @@ async fn spotify_cantonese_hint(
         }
     } else {
         lyrics
+    }
+}
+
+/// The key a song's chosen language is kept by: its Spotify URI, or
+/// `file:` and the file's path.
+fn song_key(track: &TrackObject) -> Option<String> {
+    if track.is_stand_in() {
+        JewelcaseApplication::get()
+            .spotify()
+            .stand_in_uri(track.id())
+    } else {
+        Some(format!("file:{}", track.track().record.path.display()))
     }
 }
 
