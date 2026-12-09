@@ -27,6 +27,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - **Moving on to the next song no longer stalls the app** for a moment with a long queue: the
   queue keeps its rows and changes only those that differ (a song change took 65 ms with 115
   songs queued, now about 1 ms).
+- **A big library's album and artist grids no longer hold up the start**: only the rows on
+  screen build their covers (with 50,000 albums, a 100 ms pause in the first frame is gone).
 - Big playlists open faster (the songs' covers are read in parallel), and Jewelcase starts
   faster with a saved queue (its songs' menus are made when first opened) and finds lyrembed
   and cdport sooner.

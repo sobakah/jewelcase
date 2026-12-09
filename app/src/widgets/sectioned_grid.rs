@@ -69,6 +69,35 @@ fn rows_kept(
         .count()
 }
 
+/// Where the row at `position` starts, rows of tiles being `pitch` high
+/// and headers `header` (the library's rows come first: no walk through
+/// them).
+fn row_offset(rows: &[Row], position: usize, pitch: f64, header: f64) -> f64 {
+    let local = rows
+        .iter()
+        .take_while(|r| matches!(r, Row::Local { .. }))
+        .count();
+    if position <= local {
+        return position as f64 * pitch;
+    }
+    rows[local..position.min(rows.len())]
+        .iter()
+        .fold(local as f64 * pitch, |y, row| {
+            y + if matches!(row, Row::Header(_)) {
+                header
+            } else {
+                pitch
+            }
+        })
+}
+
+/// Whether a row from `top` to `top + height` is on screen, with `value`
+/// the scrolled distance and `page` the height shown, or within a page of
+/// it.
+fn row_near(top: f64, height: f64, value: f64, page: f64) -> bool {
+    top + height >= value - page && top <= value + 2.0 * page
+}
+
 /// One line of the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Row {
@@ -155,6 +184,11 @@ mod imp {
         pub held_width: Cell<Option<i32>>,
         /// Following the panel view the grid is in.
         pub watching_resize: Cell<bool>,
+        /// The height of a row of tiles and of a header, as last measured
+        /// (0: not yet), for the rows far from the screen, which wait with
+        /// their tiles (`GridRow::waiting`).
+        pub pitch: Cell<i32>,
+        pub header_height: Cell<i32>,
     }
 
     #[glib::object_subclass]
@@ -772,9 +806,31 @@ impl SectionedGrid {
     }
 
     fn bind_row(&self, widget: &GridRow, row: Row) {
+        self.bind_row_near(widget, row, false);
+    }
+
+    /// Binds `widget` to `row`: with its tiles if it is `near` the screen
+    /// or seems to be.
+    fn bind_row_near(&self, widget: &GridRow, row: Row, near: bool) {
         let imp = self.imp();
         widget.imp().bound.set(Some(row));
         let columns = imp.columns.get() as usize;
+        // GTK's list view keeps up to 200 rows built, most far off screen:
+        // with all their tiles, 1,200 tiles were styled and measured in a
+        // big library's first frame (100 ms). Those wait, as high as a row
+        // of tiles, until the list lays them out on screen (`size_allocate`
+        // fills them then, in the same frame).
+        let waiting = !near
+            && !matches!(row, Row::Header(_))
+            && widget
+                .imp()
+                .list_item
+                .upgrade()
+                .is_some_and(|item| !self.is_near(item.position()));
+        widget.set_waiting(waiting);
+        if waiting {
+            return;
+        }
         match row {
             Row::Header(section) => {
                 widget.ensure_header(self);
@@ -815,6 +871,46 @@ impl SectionedGrid {
                 widget.imp().section.set(section);
                 widget.fill_spotify(columns, &items, start as usize, len as usize, activate);
             }
+        }
+    }
+
+    /// Whether the row at `position` seems to be on screen or near it:
+    /// from the row heights, so only near the top, where the list placed
+    /// the rows by their measured heights; further down, the list guesses
+    /// the heights of rows it never measured, and a row the guess left
+    /// waiting fills when it's laid out.
+    fn is_near(&self, position: u32) -> bool {
+        let imp = self.imp();
+        let adjustment = imp.scroller.vadjustment();
+        let page = if adjustment.page_size() > 0.0 {
+            adjustment.page_size()
+        } else {
+            f64::from(self.height())
+        };
+        // Not measured yet: a row is at least as high as a cover, so this
+        // fills every row that may be near, and a few more.
+        let pitch = match imp.pitch.get() {
+            0 => super::tile_size(),
+            pitch => pitch,
+        };
+        let header = match imp.header_height.get() {
+            0 => pitch,
+            header => header,
+        };
+        let pitch = f64::from(pitch);
+        let top = row_offset(
+            &imp.shown.borrow(),
+            position as usize,
+            pitch,
+            f64::from(header),
+        );
+        row_near(top, pitch, adjustment.value(), page)
+    }
+
+    /// Fills a row that waited, now laid out on screen.
+    fn fill_waiting(&self, widget: &GridRow) {
+        if let Some(row) = widget.imp().bound.get() {
+            self.bind_row_near(widget, row, true);
         }
     }
 
@@ -904,6 +1000,9 @@ mod row_imp {
         /// What the row shows now, and the list's item it shows.
         pub bound: Cell<Option<Row>>,
         pub list_item: glib::WeakRef<gtk::ListItem>,
+        /// Far from the screen: its tiles hidden (or not built yet) until
+        /// the list lays it out on screen, as high as a row of tiles.
+        pub waiting: Cell<bool>,
         /// The grid's reflow, and the grid (where tiles are drawn from).
         pub reflow: RefCell<Option<Rc<RefCell<Reflow>>>>,
         pub grid: glib::WeakRef<gtk::Widget>,
@@ -949,11 +1048,27 @@ mod row_imp {
         }
 
         fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+            let grid = self.grid.upgrade().and_downcast::<SectionedGrid>();
+            if self.waiting.get() {
+                let pitch = match grid.map_or(0, |g| g.imp().pitch.get()) {
+                    0 => super::super::tile_size(),
+                    pitch => pitch,
+                };
+                return match orientation {
+                    gtk::Orientation::Horizontal => (0, 0, -1, -1),
+                    _ => (pitch, pitch, -1, -1),
+                };
+            }
             if let Some(header) = self.header.borrow().as_ref() {
                 let (min, natural, _, _) = header.measure(orientation, for_size);
                 return match orientation {
                     gtk::Orientation::Horizontal => (0, natural, -1, -1),
-                    _ => (min, natural, -1, -1),
+                    _ => {
+                        if let Some(grid) = grid {
+                            grid.imp().header_height.set(natural);
+                        }
+                        (min, natural, -1, -1)
+                    }
                 };
             }
             let slots = self.slots.borrow();
@@ -979,12 +1094,27 @@ mod row_imp {
                         min = min.max(m);
                         natural = natural.max(n);
                     }
+                    if let Some(grid) = grid.filter(|_| natural > 0 && for_size >= 0) {
+                        grid.imp().pitch.set(natural);
+                    }
                     (min, natural, -1, -1)
                 }
             }
         }
 
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            if self.waiting.get() {
+                // Laid out: on screen (the list leaves the rows it keeps
+                // off screen unallocated). Filled now, drawn in this frame.
+                let grid = self.grid.upgrade().and_downcast::<SectionedGrid>();
+                match grid {
+                    Some(grid) if height > 0 => grid.fill_waiting(&self.obj()),
+                    _ => return,
+                }
+                if self.waiting.get() {
+                    return;
+                }
+            }
             if let Some(header) = self.header.borrow().as_ref() {
                 header.allocate(width, height, baseline, None);
                 return;
@@ -1095,6 +1225,26 @@ impl GridRow {
                 len,
             }) => slots(&|i| TileKey::Section(section, start + i), len),
         }
+    }
+
+    /// Hides the tiles while far from the screen (`waiting`); the binding
+    /// that comes near shows them again.
+    fn set_waiting(&self, waiting: bool) {
+        let imp = self.imp();
+        if imp.waiting.replace(waiting) == waiting {
+            return;
+        }
+        if waiting {
+            if imp.kind.get() == RowKind::Header {
+                // A header's widgets aren't a tile row's: made anew.
+                self.clear();
+                imp.kind.set(RowKind::None);
+            }
+            for slot in imp.slots.borrow().iter() {
+                slot.set_visible(false);
+            }
+        }
+        self.queue_resize();
     }
 
     fn clear(&self) {
@@ -1271,6 +1421,38 @@ impl GridRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The library's rows by their count, the sections' after them with
+    /// their headers' height.
+    #[test]
+    fn a_row_starts_after_the_rows_before_it() {
+        let rows = [
+            Row::Local { start: 0, len: 4 },
+            Row::Local { start: 4, len: 2 },
+            Row::Header(0),
+            Row::Section {
+                section: 0,
+                start: 0,
+                len: 4,
+            },
+            Row::Header(1),
+        ];
+        assert_eq!(row_offset(&rows, 0, 200.0, 50.0), 0.0);
+        assert_eq!(row_offset(&rows, 2, 200.0, 50.0), 400.0);
+        assert_eq!(row_offset(&rows, 3, 200.0, 50.0), 450.0);
+        assert_eq!(row_offset(&rows, 4, 200.0, 50.0), 650.0);
+    }
+
+    /// Rows within a page of the screen get their tiles; further ones wait.
+    #[test]
+    fn rows_within_a_page_of_the_screen_are_near() {
+        // Scrolled 1,000 down, 500 shown: near from 500 to 2,000.
+        assert!(row_near(1200.0, 200.0, 1000.0, 500.0));
+        assert!(row_near(350.0, 200.0, 1000.0, 500.0));
+        assert!(row_near(2000.0, 200.0, 1000.0, 500.0));
+        assert!(!row_near(250.0, 200.0, 1000.0, 500.0));
+        assert!(!row_near(2001.0, 200.0, 1000.0, 500.0));
+    }
 
     /// A grid too narrow for two columns of covers has one, so no tile is
     /// cut off by the window's edge (360 px window, 160 px covers: 202 px

@@ -398,6 +398,10 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
   new list items would make the list view build every row and tile anew
   (11 ms of a panel's first frame). Their tiles glide to the new places (`widgets/grid_reflow.rs`)
   while the rows are already laid out for the new columns; only the drawing moves.
+  GTK's list view keeps up to 200 rows built, most off screen and never allocated: a row
+  that isn't near the screen *waits* (no tiles, a row's height) and fills itself in its own
+  `size_allocate`, in the same frame (1,200 tiles cost 100 ms of a big library's first frame).
+  Don't place rows by index further down: the list guesses heights of rows it never measured.
 - **Panel widths** are worked out in each layout of `SlideView` (`set_width_rule`, rules in
   `panel_resizer.rs`), also whether a panel goes over what it covers: no breakpoints or idles
   for them, which lag a frame behind the window. The owner's order as the window narrows: the
