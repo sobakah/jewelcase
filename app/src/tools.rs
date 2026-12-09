@@ -401,9 +401,14 @@ impl Tools {
                     };
                 }
                 let detected = gio::spawn_blocking(move || {
-                    let mut detected = detect(&overrides.0, &overrides.1);
-                    detected.server = detect_server(server);
-                    detected
+                    // At the same time: each check starts a program or asks
+                    // over the network.
+                    std::thread::scope(|scope| {
+                        let server = scope.spawn(|| detect_server(server));
+                        let mut detected = detect(&overrides.0, &overrides.1);
+                        detected.server = server.join().ok().flatten();
+                        detected
+                    })
                 })
                 .await
                 .unwrap_or_default();
@@ -1802,6 +1807,9 @@ fn migrate_cdimport_settings(settings: &gio::Settings) {
 }
 
 /// Runs on a background thread: find the tools and ask their versions.
+/// The companion programs and services, each checked on its own thread:
+/// every check starts a Python program or service (lyrembed's `--version`
+/// alone takes 0.3 s), and one after another they added up to about a second.
 fn detect(lyrembed_override: &Path, cdport_override: &Path) -> Detected {
     let probe = |name: &str, path: &Path| -> Option<ToolInfo> {
         let path = find_program(name, Some(path).filter(|p| !p.as_os_str().is_empty()))?;
@@ -1810,33 +1818,37 @@ fn detect(lyrembed_override: &Path, cdport_override: &Path) -> Detected {
             .and_then(parse_version);
         Some(ToolInfo { path, version })
     };
-    let lyrembed = detect_lyrembed(probe("lyrembed", lyrembed_override));
-    // Without D-Bus, romanizing needs `romanize --stdio`.
-    let romanize_help = lyrembed
-        .program
-        .as_ref()
-        .filter(|_| !lyrembed.dbus)
-        .and_then(|tool| {
-            run_for_output(&[
-                tool.path.as_os_str(),
-                OsStr::new("romanize"),
-                OsStr::new("--help"),
-            ])
-        });
-    let romanize_stdio = romanize_help
-        .as_deref()
-        .is_some_and(lyrembed::supports_romanize_stdio);
-    Detected {
-        cdport: detect_cdport(probe(cdport::PROGRAM, cdport_override)),
-        lyrembed,
-        romanize_stdio,
-        romanize_stdio_cantonese: romanize_stdio
-            && romanize_help
-                .as_deref()
-                .is_some_and(lyrembed::understands_cantonese_hint),
-        ear_tag: ear_tag_installed(),
-        server: None,
-    }
+    std::thread::scope(|scope| {
+        let cdport = scope.spawn(|| detect_cdport(|| probe(cdport::PROGRAM, cdport_override)));
+        let ear_tag = scope.spawn(ear_tag_installed);
+        let lyrembed = detect_lyrembed(|| probe("lyrembed", lyrembed_override));
+        // Without D-Bus, romanizing needs `romanize --stdio`.
+        let romanize_help = lyrembed
+            .program
+            .as_ref()
+            .filter(|_| !lyrembed.dbus)
+            .and_then(|tool| {
+                run_for_output(&[
+                    tool.path.as_os_str(),
+                    OsStr::new("romanize"),
+                    OsStr::new("--help"),
+                ])
+            });
+        let romanize_stdio = romanize_help
+            .as_deref()
+            .is_some_and(lyrembed::supports_romanize_stdio);
+        Detected {
+            cdport: cdport.join().unwrap_or_default(),
+            lyrembed,
+            romanize_stdio,
+            romanize_stdio_cantonese: romanize_stdio
+                && romanize_help
+                    .as_deref()
+                    .is_some_and(lyrembed::understands_cantonese_hint),
+            ear_tag: ear_tag.join().unwrap_or(false),
+            server: None,
+        }
+    })
 }
 
 /// lyrembed on a server (a worker thread): its information, or why it can't
@@ -1876,7 +1888,7 @@ fn server_message(err: &ServerError) -> String {
 
 /// cdport over D-Bus (its `GetInfo`) and as a program; the settings from
 /// D-Bus, else from its config file.
-fn detect_cdport(program: Option<ToolInfo>) -> Cdport {
+fn detect_cdport(program: impl FnOnce() -> Option<ToolInfo> + Send) -> Cdport {
     detect_companion(PageTool::Cdport, program, cdport::Config::read, |info| {
         cdport::Config {
             library_dir: info_text(info, "LibraryDir").map(PathBuf::from),
@@ -1888,7 +1900,7 @@ fn detect_cdport(program: Option<ToolInfo>) -> Cdport {
 
 /// lyrembed over D-Bus (its `GetInfo`) and as a program; the settings from
 /// D-Bus, else from its config file.
-fn detect_lyrembed(program: Option<ToolInfo>) -> Lyrembed {
+fn detect_lyrembed(program: impl FnOnce() -> Option<ToolInfo> + Send) -> Lyrembed {
     detect_companion(
         PageTool::Lyrembed,
         program,
@@ -1910,22 +1922,28 @@ fn detect_lyrembed(program: Option<ToolInfo>) -> Lyrembed {
 }
 
 /// A tool over D-Bus (`GetInfo`: version and settings, by `from_info`) and
-/// as a program (its version; its settings by `read_config`).
+/// as a program (its version; its settings by `read_config`). The program
+/// is looked for while the service is asked: both start the tool.
 fn detect_companion<C>(
     tool: PageTool,
-    program: Option<ToolInfo>,
+    program: impl FnOnce() -> Option<ToolInfo> + Send,
     read_config: impl FnOnce() -> C,
     from_info: impl FnOnce(&glib::VariantDict) -> C,
 ) -> Companion<C>
 where
     Companion<C>: Default,
 {
+    let (program, info) = std::thread::scope(|scope| {
+        let program = scope.spawn(program);
+        let info = service_info(tool);
+        (program.join().ok().flatten(), info)
+    });
     let mut found = Companion::<C> {
         version: program.as_ref().and_then(|p| p.version),
         program,
         ..Companion::default()
     };
-    match service_info(tool) {
+    match info {
         Ok(info) => {
             found.dbus = true;
             found.version = info_text(&info, "Version")

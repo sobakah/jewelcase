@@ -338,18 +338,19 @@ impl QueueView {
     /// song, or runs one of its actions (`song.add-to-queue`).
     pub fn open_history_menu(&self, index: i32, action: Option<&str>) {
         let row = self.imp().history.row_at_index(index);
-        if let (Some(row), Some(action)) = (&row, action) {
-            if let Err(err) = row.activate_action(action, None) {
-                tracing::warn!("Screenshot action {action}: {err}");
-            }
-            return;
-        }
         let button = row
+            .as_ref()
             .and_then(|row| row.child())
             .and_then(|line| line.last_child())
             .and_downcast::<gtk::MenuButton>();
-        if let Some(button) = button {
-            button.popup();
+        let Some(button) = button else { return };
+        // The menu and its actions are made when it first opens.
+        button.popup();
+        if let (Some(row), Some(action)) = (&row, action) {
+            button.popdown();
+            if let Err(err) = row.activate_action(action, None) {
+                tracing::warn!("Screenshot action {action}: {err}");
+            }
         }
     }
 
@@ -462,6 +463,29 @@ pub(super) fn song_menu(
     track: &TrackObject,
     kind: SongRow,
 ) -> gtk::MenuButton {
+    let button = gtk::MenuButton::builder()
+        .icon_name("view-more-symbolic")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "circular"])
+        .build();
+    super::set_accessible_label(&button, &gettext("More"));
+    // Made when it first opens, as a playlist's song menus: building them
+    // was most of a queue row's cost (21 ms of the window's start with
+    // 116 songs queued).
+    let row = row.downgrade();
+    let track = track.clone();
+    button.set_create_popup_func(move |button| {
+        if button.menu_model().is_none()
+            && let Some(row) = row.upgrade()
+        {
+            button.set_menu_model(Some(&fill_song_menu(&row, &track, kind)));
+        }
+    });
+    button
+}
+
+/// The menu of [`song_menu`], with its actions on the row.
+fn fill_song_menu(row: &gtk::ListBoxRow, track: &TrackObject, kind: SongRow) -> gtk::gio::Menu {
     let menu = gtk::gio::Menu::new();
     let actions = gtk::gio::SimpleActionGroup::new();
     let add = |name: &str, activate: Box<dyn Fn()>| {
@@ -565,14 +589,7 @@ pub(super) fn song_menu(
     }
     menu.append_section(None, &pages);
     row.insert_action_group("song", Some(&actions));
-    let button = gtk::MenuButton::builder()
-        .icon_name("view-more-symbolic")
-        .valign(gtk::Align::Center)
-        .menu_model(&menu)
-        .css_classes(["flat", "circular"])
-        .build();
-    super::set_accessible_label(&button, &gettext("More"));
-    button
+    menu
 }
 
 /// The entry a row shows: rows are in model order.
