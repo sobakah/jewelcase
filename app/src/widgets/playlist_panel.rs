@@ -890,6 +890,13 @@ impl PlaylistPanel {
         } else {
             crate::diff::changed_range(&imp.entries.borrow(), &entries, same_but_place)
         };
+        // The rows' covers, read ahead in parallel (the list builds up to
+        // 200 rows at once).
+        crate::covers::preload(
+            entries[start..start + added]
+                .iter()
+                .filter_map(song_cover_key),
+        );
         let made: Vec<glib::Object> = entries[start..start + added]
             .iter()
             .zip(&texts[start..start + added])
@@ -1381,10 +1388,6 @@ impl PlaylistPanel {
         let track = entry.track.clone().map(TrackObject::new);
         let cover = Self::song_cover();
         // Spotify-only songs: Spotify's cover, once downloaded.
-        let spotify_cover = entry
-            .image_url
-            .as_deref()
-            .map(crate::spotify::image_cover_key);
         if track.is_none()
             && let Some(url) = &entry.image_url
         {
@@ -1394,13 +1397,7 @@ impl PlaylistPanel {
             covers.retain(|cover| cover.upgrade().is_some());
             covers.push(cover.downgrade());
         }
-        cover.set_cover(
-            track
-                .as_ref()
-                .and_then(|t| t.cover_key().map(str::to_owned))
-                .or(spotify_cover)
-                .as_deref(),
-        );
+        cover.set_cover(song_cover_key(entry).as_deref());
         let title = track
             .as_ref()
             .map(TrackObject::title)
@@ -2618,6 +2615,25 @@ fn has_song(entry: &PlaylistItem) -> bool {
                 .spotify_uri
                 .as_deref()
                 .is_some_and(|uri| uri.starts_with("spotify:track:")))
+}
+
+/// The cover a song's row shows: its album's, else Spotify's.
+fn song_cover_key(entry: &PlaylistItem) -> Option<String> {
+    entry
+        .track
+        .as_ref()
+        .and_then(|t| {
+            t.album_cover_key
+                .as_deref()
+                .or(t.record.cover_key.as_deref())
+        })
+        .map(str::to_owned)
+        .or_else(|| {
+            entry
+                .image_url
+                .as_deref()
+                .map(crate::spotify::image_cover_key)
+        })
 }
 
 /// The menu of an entry: the queue and playlists as for an album's songs,

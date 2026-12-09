@@ -13,7 +13,7 @@ use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 use jewelcase_core::library::artists::track_artist_names;
 use jewelcase_core::playback::{self, PlayerEvent};
-use jewelcase_core::queue::{Queue, RepeatMode};
+use jewelcase_core::queue::{Origin, Queue, RepeatMode};
 use jewelcase_core::similar::{self, Criteria, SongFeatures};
 use jewelcase_core::spread::SpreadKey;
 
@@ -58,6 +58,46 @@ type RemoteHandler = std::rc::Rc<dyn Fn(RemoteCommand)>;
 
 /// Upcoming songs the queue view shows (the rest is counted below them).
 const QUEUE_SHOWN: usize = 200;
+
+/// The splices that turn the queue view's entries `shown` into `wanted`,
+/// in order: at which place, how many go, and which of `wanted` come in.
+/// The first entry (now playing) is built anew when it changes, as its row
+/// differs; the rest are kept where they're the same, so moving on to the
+/// next song changes two rows at the top and one at the end.
+fn queue_splices<K: PartialEq>(
+    shown: &[K],
+    wanted: &[K],
+) -> Vec<(usize, usize, std::ops::Range<usize>)> {
+    if shown.is_empty() || wanted.is_empty() {
+        return vec![(0, shown.len(), 0..wanted.len())];
+    }
+    let mut splices = Vec::new();
+    // The rest of `shown`, after what the first wanted entry replaces.
+    let rest = if shown[0] == wanted[0] {
+        1
+    } else {
+        // Songs played since (or skipped) go with the old first one.
+        let until = shown.iter().position(|k| *k == wanted[0]).unwrap_or(0);
+        splices.push((0, until + 1, 0..1));
+        until + 1
+    };
+    let (old, new) = (&shown[rest..], &wanted[1..]);
+    let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let suffix = old[prefix..]
+        .iter()
+        .rev()
+        .zip(new[prefix..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let (removed, added) = (
+        old.len() - prefix - suffix,
+        1 + prefix..1 + new.len() - suffix,
+    );
+    if removed > 0 || !added.is_empty() {
+        splices.push((1 + prefix, removed, added));
+    }
+    splices
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum State {
@@ -1963,15 +2003,37 @@ impl Player {
             (queue.is_shuffled(), queue.repeat().as_str(), items, more)
         };
         imp.queue_more.set(more);
-        let objects: Vec<QueueEntry> = upcoming
+        let wanted: Vec<(TrackObject, Origin)> = upcoming
             .iter()
-            .enumerate()
-            .filter_map(|(offset, &(id, origin))| {
-                Some(QueueEntry::new(offset, self.track(id)?, origin))
-            })
+            .filter_map(|&(id, origin)| Some((self.track(id)?, origin)))
             .collect();
+        // Only the rows that change: the queue view builds a row for each
+        // entry, and rebuilding all of them took 65 ms at every song change
+        // (115 songs), also with the queue out of sight. Rows are told apart
+        // by their song object: a library reload makes new ones (new tags),
+        // so their rows are made anew.
         let model = self.queue_model();
-        model.splice(0, model.n_items(), &objects);
+        let shown: Vec<(TrackObject, Origin)> = (0..model.n_items())
+            .filter_map(|i| model.item(i).and_downcast::<QueueEntry>())
+            .map(|e| (e.entry().track.clone(), e.entry().origin))
+            .collect();
+        let splices = queue_splices(&shown, &wanted);
+        // The new rows' covers, read ahead in parallel.
+        crate::covers::preload(
+            splices
+                .iter()
+                .flat_map(|(_, _, added)| wanted[added.clone()].iter())
+                .filter_map(|(track, _)| track.cover_key()),
+        );
+        for (at, removed, added) in splices {
+            let objects: Vec<QueueEntry> = added
+                .map(|offset| {
+                    let (track, origin) = &wanted[offset];
+                    QueueEntry::new(offset, track.clone(), *origin)
+                })
+                .collect();
+            model.splice(at as u32, removed as u32, &objects);
+        }
 
         // In remote mode, shuffle and repeat show the device's.
         if !self.is_remote() {
@@ -2073,6 +2135,56 @@ impl Player {
             && let Err(err) = db.save_queue(&snapshot)
         {
             tracing::warn!("Cannot save the queue: {err}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::queue_splices;
+
+    fn apply(shown: &[char], wanted: &[char]) -> (Vec<char>, usize) {
+        let mut list = shown.to_vec();
+        let mut changed = 0;
+        for (at, removed, added) in queue_splices(shown, wanted) {
+            changed += removed + added.len();
+            list.splice(at..at + removed, wanted[added].iter().copied());
+        }
+        (list, changed)
+    }
+
+    /// The queue view changes only the rows that differ, and always ends
+    /// with the wanted entries.
+    #[test]
+    fn the_queue_view_changes_only_what_changed() {
+        let s = |text: &str| text.chars().collect::<Vec<_>>();
+        let cases = [
+            // Next song: the old and new first rows go, one comes in at the
+            // top (now playing) and one at the end.
+            ("ABCDE", "BCDEF", 4),
+            // Two songs on (a skip), the end of a short queue.
+            ("ABCDE", "CDE", 4),
+            // Added to Next Up.
+            ("ABCDE", "ABXCDE", 1),
+            // Removed, moved.
+            ("ABCDE", "ABDE", 1),
+            ("ABCDE", "ADBCE", 6),
+            // Shuffled: all anew.
+            ("ABCDE", "EDCBA", 10),
+            // Played from elsewhere, cleared, started.
+            ("ABCDE", "XYZ", 8),
+            ("ABCDE", "", 5),
+            ("", "ABC", 3),
+            ("ABCDE", "ABCDE", 0),
+            // The library read again: each song's a new object.
+            ("ABC", "abc", 6),
+            // The same song twice.
+            ("AAB", "AB", 1),
+        ];
+        for (shown, wanted, changes) in cases {
+            let (list, changed) = apply(&s(shown), &s(wanted));
+            assert_eq!(list, s(wanted), "{shown} → {wanted}");
+            assert_eq!(changed, changes, "{shown} → {wanted}");
         }
     }
 }

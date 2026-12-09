@@ -17,6 +17,10 @@ use crate::config;
 /// Textures kept in memory.
 const CACHE_LIMIT: usize = 400;
 
+/// At most this many covers are read ahead at once: half the cache, so
+/// they don't push each other out.
+const PRELOAD_LIMIT: usize = CACHE_LIMIT / 2;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Kind {
     Cover,
@@ -130,6 +134,62 @@ pub async fn texture_soon(key: &str, size: CoverSize) -> Option<gdk::Texture> {
         .flatten()?;
     CACHE.with_borrow_mut(|cache| cache.insert(cache_key, texture.clone()));
     Some(texture)
+}
+
+/// Reads the grid-size covers a list is about to show into memory, on
+/// several threads at once, so its rows find them there: a list view builds
+/// up to 200 rows at a time, and reading their covers one after another on
+/// the main thread took 47 ms for a playlist's first rows. The first
+/// `PRELOAD_LIMIT` different keys count; a few are left to the rows.
+pub fn preload<S: AsRef<str>>(keys: impl IntoIterator<Item = S>) {
+    let size = CoverSize::Grid;
+    let mut seen = std::collections::HashSet::new();
+    let wanted: Vec<(String, std::path::PathBuf)> = keys
+        .into_iter()
+        .map(|key| key.as_ref().to_owned())
+        .filter(|key| seen.insert(key.clone()))
+        .take(PRELOAD_LIMIT)
+        .filter(|key| {
+            let cache_key = (Kind::Cover, key.clone(), size);
+            !CACHE.with_borrow(|cache| cache.entries.contains_key(&cache_key))
+        })
+        .map(|key| {
+            let path = path(Kind::Cover, &key, size);
+            (key, path)
+        })
+        .collect();
+    if wanted.len() < 4 {
+        return;
+    }
+    let threads = std::thread::available_parallelism()
+        .map_or(2, |n| n.get())
+        .clamp(1, 8);
+    let chunk = wanted.len().div_ceil(threads);
+    let read: Vec<(String, gdk::Texture)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = wanted
+            .chunks(chunk)
+            .map(|part| {
+                scope.spawn(move || {
+                    part.iter()
+                        .filter(|(_, path)| path.is_file())
+                        .filter_map(|(key, path)| {
+                            Some((key.clone(), gdk::Texture::from_filename(path).ok()?))
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .filter_map(|worker| worker.join().ok())
+            .flatten()
+            .collect()
+    });
+    CACHE.with_borrow_mut(|cache| {
+        for (key, texture) in read {
+            cache.insert((Kind::Cover, key, size), texture);
+        }
+    });
 }
 
 pub fn portrait(key: &str, size: CoverSize) -> Option<gdk::Texture> {

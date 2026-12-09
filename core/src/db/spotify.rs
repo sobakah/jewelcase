@@ -539,12 +539,20 @@ impl Database {
     /// newly imported CD takes over its entries (§9.5). The user's choices
     /// stay. Returns how many entries changed.
     pub fn rematch_spotify_items(&mut self, index: &MatchIndex) -> Result<usize> {
-        // Entry, state, library song, the Spotify song, declined song.
-        type Row = (i64, String, Option<i64>, RemoteTrack, Option<i64>);
+        // Entry, state, library song, the Spotify song, declined song,
+        // suggested song.
+        type Row = (
+            i64,
+            String,
+            Option<i64>,
+            RemoteTrack,
+            Option<i64>,
+            Option<i64>,
+        );
         let rows: Vec<Row> = {
             let mut stmt = self.conn.prepare(
                 "SELECT id, match_state, local_track_id, title, artist, album, duration_ms, isrc,
-                   declined_track_id
+                   declined_track_id, suggested_track_id
                  FROM playlist_item
                  WHERE spotify_uri IS NOT NULL AND title IS NOT NULL
                    AND (match_state IN ('matched', 'spotify_only')
@@ -566,13 +574,14 @@ impl Database {
                         isrc: row.get(7)?,
                     },
                     row.get(8)?,
+                    row.get(9)?,
                 ))
             })?
             .collect::<rusqlite::Result<_>>()?
         };
         let mut changed = 0;
         let tx = self.conn.transaction()?;
-        for (item, state, local, remote, declined) in rows {
+        for (item, state, local, remote, declined, was_suggested) in rows {
             let (new_state, new_local, suggested) = match index.find(&remote) {
                 Some((track, Confidence::Sure)) => ("matched", Some(track), None),
                 // Not again once answered with No.
@@ -584,6 +593,9 @@ impl Database {
             };
             if new_state != state || new_local != local {
                 changed += 1;
+            } else if suggested == was_suggested {
+                // As it is: no write (thousands of entries, at every start).
+                continue;
             }
             // Only if it's still as read: the reload after a scan matches on
             // another connection, and the user may have chosen meanwhile.
@@ -1336,6 +1348,11 @@ mod tests {
             states(&db, id)[0],
             (Some("spotify:track:h".into()), "matched".into(), true)
         );
+        // Matched again with nothing changed (every start): nothing is
+        // written.
+        let writes = db.conn.total_changes();
+        assert_eq!(db.rematch_spotify_items(&index).unwrap(), 0);
+        assert_eq!(db.conn.total_changes(), writes);
         // Deleting the playlist on Spotify deletes the mirror.
         db.forget_spotify_playlists(&[]).unwrap();
         assert!(db.playlist(id).unwrap().is_none());

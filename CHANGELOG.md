@@ -24,6 +24,11 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Fixed
 
+- **Moving on to the next song no longer stalls the app** for a moment with a long queue: the
+  queue keeps its rows and changes only those that differ (a song change took 65 ms with 115
+  songs queued, now about 1 ms).
+- Big playlists open faster (the songs' covers are read in parallel), and so does the start
+  with a saved queue.
 - The edition of an album in Opus files (`RELEASECOMMENT`, such as *L version*) is read,
   and the library is scanned a little faster: each file's tags are read once.
 - Songs a Spotify playlist holds as files added in Spotify's app, which aren't in your

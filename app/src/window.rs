@@ -502,6 +502,16 @@ impl JewelcaseWindow {
             }
         ));
         let filtered = gtk::FilterListModel::new(Some(sorted), Some(filter.clone()));
+        // The first tiles' covers, read ahead in parallel before the grid
+        // builds its rows (in its next layout).
+        filtered.connect_items_changed(|model, _, _, _| {
+            crate::covers::preload((0..model.n_items()).filter_map(|i| {
+                model
+                    .item(i)
+                    .and_downcast::<AlbumObject>()
+                    .and_then(|album| album.album().cover_key.clone())
+            }));
+        });
         let _ = imp.genre_filter_model.set(filter);
         self.setup_genre_menu();
         imp.album_grid.setup(

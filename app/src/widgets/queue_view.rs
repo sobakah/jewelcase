@@ -216,19 +216,21 @@ impl QueueView {
         imp.more.set_visible(false);
         lists.append(&imp.more);
         let more = imp.more.clone();
-        player.queue_model().connect_items_changed(glib::clone!(
-            #[weak]
-            player,
-            move |_, _, _, _| {
-                let count = player.queue_more();
-                more.set_visible(count > 0);
-                // Translators: {} is a number of songs after those shown.
-                more.set_label(
-                    &ngettext("And {} more song", "And {} more songs", count as u32)
-                        .replace("{}", &count.to_string()),
-                );
-            }
-        ));
+        // Also when only songs beyond the shown ones changed, and the
+        // headers ("Next From: <album>") when the rows stayed.
+        let list = imp.list.clone();
+        player.connect_local("queue-changed", false, move |values| {
+            let player = values[0].get::<Player>().ok()?;
+            list.invalidate_headers();
+            let count = player.queue_more();
+            more.set_visible(count > 0);
+            // Translators: {} is a number of songs after those shown.
+            more.set_label(
+                &ngettext("And {} more song", "And {} more songs", count as u32)
+                    .replace("{}", &count.to_string()),
+            );
+            None
+        });
         // Remote mode: Spotify's queue, read-only (the API can only add).
         imp.remote_list.set_selection_mode(gtk::SelectionMode::None);
         imp.remote_list.set_valign(gtk::Align::Start);
@@ -447,8 +449,8 @@ pub(super) enum SongRow {
     Played,
     /// Now Playing.
     Playing,
-    /// Upcoming, at this offset.
-    Queued(usize),
+    /// Upcoming (where: the row's place in the list).
+    Queued,
 }
 
 /// The song's ⋮ button, the same on every row: Play Next and Add to Queue
@@ -504,13 +506,15 @@ pub(super) fn song_menu(
         Some(&gettext("Add to _Playlist…")),
         Some("song.add-to-playlist"),
     );
-    if let SongRow::Queued(offset) = kind {
+    if kind == SongRow::Queued {
         add(
             "remove",
             Box::new(glib::clone!(
                 #[weak]
                 player,
-                move || player.remove_upcoming(offset)
+                #[weak]
+                row,
+                move || player.remove_upcoming(row.index() as usize)
             )),
         );
         queue.append(Some(&gettext("_Remove from Queue")), Some("song.remove"));
@@ -581,9 +585,10 @@ fn entry_of(player: &Player, row: &gtk::ListBoxRow) -> Option<QueueEntry> {
 
 fn section_header(player: &Player, row: &gtk::ListBoxRow, before: Option<&gtk::ListBoxRow>) {
     let section = |row: &gtk::ListBoxRow| -> u8 {
-        match entry_of(player, row).map(|e| (e.entry().offset, e.entry().origin)) {
-            Some((0, _)) => 0,
-            Some((_, Origin::User)) => 1,
+        // Rows are kept as the queue moves on: their place says which.
+        match (row.index(), entry_of(player, row).map(|e| e.entry().origin)) {
+            (0, _) => 0,
+            (_, Some(Origin::User)) => 1,
             _ => 2,
         }
     };
@@ -683,6 +688,9 @@ fn remote_row(entry: &QueueEntry) -> gtk::Widget {
     row.upcast()
 }
 
+/// A queue entry's row. Kept while the queue moves on, so it reads its
+/// place in the list when it's used; only the first row (now playing) is
+/// built for its place.
 fn queue_row(player: &Player, entry: &QueueEntry) -> gtk::Widget {
     let offset = entry.entry().offset;
     let track = &entry.entry().track;
@@ -740,16 +748,24 @@ fn queue_row(player: &Player, entry: &QueueEntry) -> gtk::Widget {
     remove.connect_clicked(glib::clone!(
         #[weak]
         player,
-        move |_| player.remove_upcoming(offset)
+        #[weak]
+        row,
+        move |_| player.remove_upcoming(row.index() as usize)
     ));
     line.append(&remove);
     // Last, so the ⋮ buttons of all rows line up.
-    line.append(&song_menu(&row, track, SongRow::Queued(offset)));
+    line.append(&song_menu(&row, track, SongRow::Queued));
 
     // Drag and drop to reorder (§6.2), within the row's section.
     super::reorder::attach(
         &row,
-        move || offset as u32,
+        glib::clone!(
+            #[weak]
+            row,
+            #[upgrade_or]
+            0,
+            move || row.index() as u32
+        ),
         glib::clone!(
             #[weak]
             player,
