@@ -905,11 +905,10 @@ Ideas that came up along the way, to pick from once the roadmap is done:
 Reviews of the whole program, every file read in full, left these:
 
 **Slow with large libraries (left for later)**
-- **Search reads every match** for one- and two-letter queries (an unindexed `LIKE` over the whole index) and only then keeps the first few of each kind, on every keystroke. Where: `core/src/db.rs`, `search`.
-- **Tags are read twice per file** while scanning: once by lofty in general, once more by the format's reader just for `RELEASECOMMENT`. Doubles the tag reading of a first scan (felt most on network and USB drives). Where: `core/src/library/tags.rs`, `read_release_comment`.
+- **Search reads every match** of a query (an unindexed `LIKE` for one- and two-letter words, every ranked match for longer ones) and only then keeps the first few of each kind, on every keystroke. Measured (2026-12-09): under 0.5 ms at 1,000 songs, 13–26 ms at 50,000 generated songs, full words slower than short ones; a query per kind with `LIMIT` helped the short words and slowed the long ones down. Not worth changing below tens of thousands of songs. Where: `core/src/db.rs`, `search`.
 
 **Security**
-- **Soloist's API key is on its command line** (`soloist --api-key …`), which other local users can read (`ps`, `/proc/<pid>/cmdline`). Soloist (build of 2026-11-06) has no other way: no environment variable, key file or stdin; spotify/soloist issues #12 and #24 ask for one. soloistd passes it the same way. Small risk on a single-user machine. *Ready:* when `soloist --help` lists `--api-key-file`, Jewelcase writes the key to a 0600 file next to its Soloist data folder, passes that, and removes the file once Soloist listens (chosen over an environment variable, which child processes inherit and crash reports may contain). soloistd would need the same change (or systemd's `LoadCredential=`). Where: `soloist/src/lib.rs`, `Soloist::start`.
+- **soloistd passes Soloist's API key on its command line** (`soloist --api-key …`), which other local users can read (`ps`, `/proc/<pid>/cmdline`). A Soloist Jewelcase starts itself no longer gets it there: since Soloist's build of 2026-12-09, `soloist setup-api-key` reads the key from stdin and stores it in the data folder, which Jewelcase makes readable by the user only (Soloist writes the key's file readable by all); older builds still get `--api-key`. soloistd is another project and would need the same change. Where: `soloist/src/lib.rs`, `Soloist::start`.
 
 ---
 

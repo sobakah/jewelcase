@@ -343,13 +343,13 @@ impl Soloist {
         for name in ["ws.port", "ws.addr"] {
             let _ = std::fs::remove_file(config.data_dir.join(name));
         }
-        // The key in a file only Jewelcase's user can read, once Soloist
-        // takes one; on its command line, other local users could read it
-        // (spotify/soloist issues #12, #24). Removed once Soloist listens.
-        let key_file = supports_key_file(&config.binary)
-            .then(|| key_file_path(&config.data_dir))
-            .map(|path| write_key_file(&path, &config.api_key).map(|()| path))
-            .transpose()?;
+        // The key stored in Soloist's data folder (`setup-api-key`, read
+        // from stdin), once Soloist can: on its command line, other local
+        // users could read it (`ps`; spotify/soloist issues #12, #24).
+        let stored = stores_api_key(&config.binary)
+            && store_api_key(&config.binary, &config.data_dir, &config.api_key)
+                .inspect_err(|err| tracing::warn!("Soloist didn't store its API key: {err}"))
+                .is_ok();
         let mut command = Command::new(&config.binary);
         // If Jewelcase dies without stopping it, so does Soloist (Linux).
         // SAFETY: prctl is async-signal-safe; nothing else runs here.
@@ -360,10 +360,9 @@ impl Soloist {
             });
         }
         command.arg("--device-name").arg(&config.device_name);
-        match &key_file {
-            Some(path) => command.arg("--api-key-file").arg(path),
-            None => command.arg("--api-key").arg(&config.api_key),
-        };
+        if !stored {
+            command.arg("--api-key").arg(&config.api_key);
+        }
         let mut child = command
             .arg("--data-dir")
             .arg(&config.data_dir)
@@ -376,12 +375,7 @@ impl Soloist {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .spawn()
-            .inspect_err(|_| {
-                if let Some(path) = &key_file {
-                    let _ = std::fs::remove_file(path);
-                }
-            })?;
+            .spawn()?;
         for pipe in [
             child
                 .stdout
@@ -431,13 +425,7 @@ impl Soloist {
 
         // Talks to it, once it has written its port.
         let data_dir = config.data_dir.clone();
-        let (commands, thread) = talk(events, move || {
-            let address = wait_for_port(&data_dir);
-            if let Some(path) = &key_file {
-                let _ = std::fs::remove_file(path);
-            }
-            address
-        });
+        let (commands, thread) = talk(events, move || wait_for_port(&data_dir));
         Ok((
             Self {
                 commands,
@@ -743,10 +731,10 @@ pub fn runtime_address(data_dir: &Path) -> Option<(String, u16)> {
     Some((local_only(&addr), port))
 }
 
-/// Whether this Soloist reads its API key from a file (`--api-key-file`,
-/// as asked for in spotify/soloist #12 and #24; not in the build of
-/// 2026-11-06).
-fn supports_key_file(binary: &Path) -> bool {
+/// Whether this Soloist keeps its API key in its data folder
+/// (`soloist setup-api-key`, since the build of 2026-12-09; before, only
+/// `--api-key` existed).
+fn stores_api_key(binary: &Path) -> bool {
     let Ok(output) = Command::new(binary)
         .arg("--help")
         .stdin(Stdio::null())
@@ -755,27 +743,45 @@ fn supports_key_file(binary: &Path) -> bool {
         return false;
     };
     let text = [output.stdout, output.stderr].concat();
-    String::from_utf8_lossy(&text).contains("--api-key-file")
+    String::from_utf8_lossy(&text).contains("setup-api-key")
 }
 
-/// Next to Soloist's data folder, not in it.
-fn key_file_path(data_dir: &Path) -> PathBuf {
-    data_dir.with_file_name("soloist-api-key")
-}
-
-/// Written readable by the user only (0600 from the start, not changed
-/// afterwards).
-fn write_key_file(path: &Path, key: &str) -> std::io::Result<()> {
+/// Has Soloist store the key in its data folder, given on stdin. The folder
+/// is made readable by the user only: Soloist writes the key's file
+/// readable by all.
+fn store_api_key(binary: &Path, data_dir: &Path, key: &str) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let _ = std::fs::remove_file(path);
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
-    file.write_all(key.as_bytes())?;
-    file.sync_all()
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(data_dir, std::fs::Permissions::from_mode(0o700))?;
+    let mut child = Command::new(binary)
+        .arg("setup-api-key")
+        .arg("--data-dir")
+        .arg(data_dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(key.as_bytes())?;
+        stdin.write_all(b"\n")?;
+    }
+    let output = child.wait_with_output()?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        ))
+    }
+}
+
+/// Removes the key Soloist stored in its data folder (the key was deleted
+/// in Jewelcase).
+pub fn forget_api_key(data_dir: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(data_dir.join("credentials").join("api_key")) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
 }
 
 /// Waits for a just-started Soloist to write its address.
@@ -1009,32 +1015,72 @@ mod tests {
         assert_eq!(paused.now(), 1000);
     }
 
+    /// A Soloist that stores its key gets it on stdin, kept in a folder
+    /// only the user can open, and no `--api-key`; an older one gets
+    /// `--api-key`.
     #[test]
-    fn the_key_goes_into_a_private_file_when_soloist_takes_one() {
+    fn the_key_stays_off_the_command_line_when_soloist_stores_it() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::TempDir::new().unwrap();
+        let log = dir.path().join("log");
+        // Logs its arguments and stdin, stores the key like Soloist, and
+        // exits for anything but `--help` and `setup-api-key`.
         let fake = |name: &str, help: &str| {
             let path = dir.path().join(name);
-            std::fs::write(&path, format!("#!/bin/sh\necho '{help}'\n")).unwrap();
+            let script = format!(
+                "#!/bin/sh\n\
+                 echo \"args: $*\" >> '{log}'\n\
+                 case \"$1\" in\n\
+                 --help) echo '{help}' ;;\n\
+                 setup-api-key) mkdir -p \"$3/credentials\"; read key; \
+                   echo \"stdin: $key\" >> '{log}'; echo \"$key\" > \"$3/credentials/api_key\" ;;\n\
+                 *) exit 3 ;;\n\
+                 esac\n",
+                log = log.display()
+            );
+            std::fs::write(&path, script).unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
             path
         };
-        assert!(!supports_key_file(&fake(
-            "old",
-            "  -k, --api-key <key>  Developer API key"
-        )));
-        assert!(supports_key_file(&fake(
+        let config = |binary: PathBuf| Config {
+            binary,
+            api_key: "secret".into(),
+            device_name: "Test".into(),
+            data_dir: dir.path().join("data"),
+            cache_dir: dir.path().join("cache"),
+            initial_volume: 40,
+        };
+        let started = |binary: PathBuf| {
+            let _ = std::fs::remove_file(&log);
+            let (_soloist, events) = Soloist::start(&config(binary)).unwrap();
+            // The fake exits at once: wait for that, then read the log.
+            while !matches!(events.recv_blocking(), Ok(Event::Exited { .. }) | Err(_)) {}
+            std::fs::read_to_string(&log).unwrap()
+        };
+
+        let new = fake(
             "new",
-            "      --api-key-file <path>  Read the key"
-        )));
-        let data = dir.path().join("soloist");
-        let path = key_file_path(&data);
-        assert_eq!(path, dir.path().join("soloist-api-key"));
-        write_key_file(&path, "secret").unwrap();
-        write_key_file(&path, "secret").unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "secret");
-        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+            "setup-api-key  Read an API key from stdin, save it and exit",
+        );
+        let log_text = started(new);
+        assert!(log_text.contains("stdin: secret"), "{log_text}");
+        assert!(
+            log_text.contains("args: --device-name Test --data-dir"),
+            "{log_text}"
+        );
+        assert!(!log_text.contains("--api-key"), "{log_text}");
+        let data = dir.path().join("data");
+        let mode = std::fs::metadata(&data).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+        assert!(data.join("credentials/api_key").exists());
+        forget_api_key(&data).unwrap();
+        assert!(!data.join("credentials/api_key").exists());
+        forget_api_key(&data).unwrap();
+
+        let old = fake("old", "  -k, --api-key <key>  Developer API key");
+        let log_text = started(old);
+        assert!(!log_text.contains("stdin:"), "{log_text}");
+        assert!(log_text.contains("--api-key secret"), "{log_text}");
     }
 
     #[test]

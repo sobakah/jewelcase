@@ -1,11 +1,11 @@
 //! Reads the tags of one audio file with lofty (CONCEPT.md §2, §3.5).
 
-use std::fs::File;
 use std::path::Path;
 
 use lofty::config::ParseOptions;
-use lofty::file::{AudioFile, FileType, TaggedFileExt};
+use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::picture::PictureType;
+use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey, Tag};
 
 /// Everything the library stores about one file's tags and audio stream.
@@ -95,7 +95,7 @@ fn causes(err: &dyn std::error::Error) -> String {
 /// Reads tags and stream properties. Pictures are not kept; use
 /// [`read_front_cover`] for those.
 pub fn read_tags(path: &Path) -> Result<(TrackTags, Option<Vec<u8>>), TagError> {
-    let tagged = lofty::read_from_path(path)?;
+    let (tagged, release_comment) = read_file(path)?;
     let properties = tagged.properties();
     let mut tags = TrackTags {
         duration_ms: u64::try_from(properties.duration().as_millis()).unwrap_or(u64::MAX),
@@ -123,7 +123,7 @@ pub fn read_tags(path: &Path) -> Result<(TrackTags, Option<Vec<u8>>), TagError> 
     if let Some(tag) = tag {
         fill_from_tag(&mut tags, tag);
     }
-    tags.release_comment = read_release_comment(path, tagged.file_type());
+    tags.release_comment = release_comment;
     Ok((tags, cover))
 }
 
@@ -208,44 +208,70 @@ fn fill_from_tag(tags: &mut TrackTags, tag: &Tag) {
     tags.replaygain_album = text(ItemKey::ReplayGainAlbumGain).and_then(|v| parse_gain(&v));
 }
 
-/// `RELEASECOMMENT` isn't a generic lofty key, so it's read from the
-/// format's own tag (Picard's names for MP4 and ID3v2).
-fn read_release_comment(path: &Path, file_type: FileType) -> Option<String> {
+/// Reads the file once, as `lofty::read_from_path` does, and takes
+/// `RELEASECOMMENT` from the format's own tag on the way: it isn't a generic
+/// lofty key, so the generic tag leaves it out (Picard's names for MP4 and
+/// ID3v2).
+fn read_file(path: &Path) -> Result<(TaggedFile, Option<String>), TagError> {
     const DESCRIPTION: &str = "MusicBrainz Album Comment";
-    let options = ParseOptions::new()
-        .read_properties(false)
-        .read_cover_art(false);
-    let mut file = File::open(path).ok()?;
-    let value = match file_type {
-        FileType::Flac => lofty::flac::FlacFile::read_from(&mut file, options)
-            .ok()?
-            .vorbis_comments()?
-            .get("RELEASECOMMENT")
-            .map(str::to_owned),
-        FileType::Opus | FileType::Vorbis => lofty::ogg::VorbisFile::read_from(&mut file, options)
-            .ok()?
-            .vorbis_comments()
-            .get("RELEASECOMMENT")
-            .map(str::to_owned),
-        FileType::Mp4 => {
-            let mp4 = lofty::mp4::Mp4File::read_from(&mut file, options).ok()?;
+    let probe = Probe::open(path)?;
+    let options = ParseOptions::default();
+    let (tagged, comment): (TaggedFile, Option<String>) = match probe.file_type() {
+        Some(FileType::Flac) => {
+            let file = lofty::flac::FlacFile::read_from(&mut probe.into_inner(), options)?;
+            let comment = file
+                .vorbis_comments()
+                .and_then(|tag| tag.get("RELEASECOMMENT"))
+                .map(str::to_owned);
+            (file.into(), comment)
+        }
+        Some(FileType::Opus) => {
+            let file = lofty::ogg::OpusFile::read_from(&mut probe.into_inner(), options)?;
+            let comment = file
+                .vorbis_comments()
+                .get("RELEASECOMMENT")
+                .map(str::to_owned);
+            (file.into(), comment)
+        }
+        Some(FileType::Vorbis) => {
+            let file = lofty::ogg::VorbisFile::read_from(&mut probe.into_inner(), options)?;
+            let comment = file
+                .vorbis_comments()
+                .get("RELEASECOMMENT")
+                .map(str::to_owned);
+            (file.into(), comment)
+        }
+        Some(FileType::Mp4) => {
+            let file = lofty::mp4::Mp4File::read_from(&mut probe.into_inner(), options)?;
             let ident = lofty::mp4::AtomIdent::Freeform {
                 mean: "com.apple.iTunes".into(),
                 name: DESCRIPTION.into(),
             };
-            mp4.ilst()?.get(&ident)?.data().find_map(|data| match data {
-                lofty::mp4::AtomData::UTF8(text) => Some(text.clone()),
-                _ => None,
-            })
+            let comment = file
+                .ilst()
+                .and_then(|ilst| ilst.get(&ident))
+                .and_then(|atom| {
+                    atom.data().find_map(|data| match data {
+                        lofty::mp4::AtomData::UTF8(text) => Some(text.clone()),
+                        _ => None,
+                    })
+                });
+            (file.into(), comment)
         }
-        FileType::Mpeg => lofty::mpeg::MpegFile::read_from(&mut file, options)
-            .ok()?
-            .id3v2()?
-            .get_user_text(DESCRIPTION)
-            .map(str::to_owned),
-        _ => None,
+        Some(FileType::Mpeg) => {
+            let file = lofty::mpeg::MpegFile::read_from(&mut probe.into_inner(), options)?;
+            let comment = file
+                .id3v2()
+                .and_then(|tag| tag.get_user_text(DESCRIPTION))
+                .map(str::to_owned);
+            (file.into(), comment)
+        }
+        _ => (probe.read()?, None),
     };
-    value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
+    let comment = comment
+        .map(|c| c.trim().to_owned())
+        .filter(|c| !c.is_empty());
+    Ok((tagged, comment))
 }
 
 fn format_name(file_type: FileType) -> &'static str {
@@ -337,6 +363,8 @@ fn strip_lrc_tags(mut line: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
+
     use super::*;
 
     #[test]
@@ -420,6 +448,88 @@ mod tests {
         std::fs::write(&path, flac_with_comments(&["TITLE=Airbag"])).unwrap();
         let (tags, _) = read_tags(&path).unwrap();
         assert!(tags.isrcs.is_empty() && tags.isrc.is_none());
+    }
+
+    /// An Ogg page (CRC as in RFC 3533) around one packet.
+    fn ogg_page(flags: u8, granule: u64, sequence: u32, packet: &[u8]) -> Vec<u8> {
+        let mut page = b"OggS\0".to_vec();
+        page.push(flags);
+        page.extend(granule.to_le_bytes());
+        page.extend(7u32.to_le_bytes()); // the stream's serial number
+        page.extend(sequence.to_le_bytes());
+        page.extend([0; 4]); // the CRC, filled in below
+        let mut lacing = vec![255; packet.len() / 255];
+        lacing.push((packet.len() % 255) as u8);
+        page.push(lacing.len() as u8);
+        page.extend(lacing);
+        page.extend(packet);
+        let mut crc = 0u32;
+        for byte in &page {
+            crc ^= u32::from(*byte) << 24;
+            for _ in 0..8 {
+                crc = if crc & 0x8000_0000 != 0 {
+                    (crc << 1) ^ 0x04c1_1db7
+                } else {
+                    crc << 1
+                };
+            }
+        }
+        page[22..26].copy_from_slice(&crc.to_le_bytes());
+        page
+    }
+
+    /// An Ogg Opus stream with these comments and 20 ms of silence.
+    fn opus_with_comments(comments: &[&str]) -> Vec<u8> {
+        let mut head = b"OpusHead".to_vec();
+        head.extend([1, 2]); // version, stereo
+        head.extend(312u16.to_le_bytes()); // pre-skip
+        head.extend(48_000u32.to_le_bytes());
+        head.extend([0, 0, 0]); // gain, channel mapping
+        let mut tags = b"OpusTags".to_vec();
+        tags.extend(4u32.to_le_bytes());
+        tags.extend(b"test");
+        tags.extend((comments.len() as u32).to_le_bytes());
+        for comment in comments {
+            tags.extend((comment.len() as u32).to_le_bytes());
+            tags.extend(comment.as_bytes());
+        }
+        [
+            ogg_page(0x02, 0, 0, &head),
+            ogg_page(0x00, 0, 1, &tags),
+            ogg_page(0x04, 312 + 960, 2, &[0xf8, 0xff, 0xfe]),
+        ]
+        .concat()
+    }
+
+    /// `RELEASECOMMENT` (an edition such as "L version") comes from the same
+    /// read as the other tags, in Opus files too.
+    #[test]
+    fn the_release_comment_of_flac_and_opus() {
+        let dir = tempfile::tempdir().unwrap();
+        let flac = dir.path().join("a.flac");
+        std::fs::write(
+            &flac,
+            flac_with_comments(&["TITLE=Airbag", "RELEASECOMMENT= L version "]),
+        )
+        .unwrap();
+        let (tags, _) = read_tags(&flac).unwrap();
+        assert_eq!(tags.title.as_deref(), Some("Airbag"));
+        assert_eq!(tags.release_comment.as_deref(), Some("L version"));
+        assert_eq!(tags.duration_ms, 10_000);
+
+        let opus = dir.path().join("a.opus");
+        std::fs::write(
+            &opus,
+            opus_with_comments(&["TITLE=Airbag", "RELEASECOMMENT=F version"]),
+        )
+        .unwrap();
+        let (tags, _) = read_tags(&opus).unwrap();
+        assert_eq!(tags.format, "Opus");
+        assert_eq!(tags.title.as_deref(), Some("Airbag"));
+        assert_eq!(tags.release_comment.as_deref(), Some("F version"));
+
+        std::fs::write(&opus, opus_with_comments(&["TITLE=Airbag"])).unwrap();
+        assert_eq!(read_tags(&opus).unwrap().0.release_comment, None);
     }
 
     /// A file without read permission (as on a NAS share whose files lost

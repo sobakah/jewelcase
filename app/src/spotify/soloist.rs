@@ -21,6 +21,12 @@ use super::{Spotify, keyring};
 use crate::application::JewelcaseApplication;
 use crate::config::APP_ID;
 
+/// The data folder of the Soloist Jewelcase starts itself (its key, its
+/// address while running).
+pub fn data_dir() -> std::path::PathBuf {
+    glib::user_data_dir().join(APP_ID).join("soloist")
+}
+
 /// The device name of a Soloist Jewelcase starts; development builds
 /// (the test Flatpak) get their own, next to the installed app's.
 pub fn own_device_name() -> &'static str {
@@ -266,7 +272,7 @@ impl Spotify {
             |spotify: &Self| spotify.imp().stream.borrow().soloist.generation != attempt;
         // A running one: soloistd's or the user's own, or one Jewelcase
         // started before and that's still there.
-        let own_dir = glib::user_data_dir().join(APP_ID).join("soloist");
+        let own_dir = data_dir();
         let running = gtk::gio::spawn_blocking(move || {
             jewelcase_soloist::find_running().or_else(|| {
                 let (addr, port) = jewelcase_soloist::runtime_address(&own_dir)?;
@@ -330,7 +336,7 @@ impl Spotify {
                     binary,
                     api_key: key,
                     device_name: own_device_name().into(),
-                    data_dir: glib::user_data_dir().join(APP_ID).join("soloist"),
+                    data_dir: data_dir(),
                     cache_dir: glib::user_cache_dir().join(APP_ID).join("soloist"),
                     initial_volume: (JewelcaseApplication::get().player().volume() * 100.0).round()
                         as u8,

@@ -15,8 +15,17 @@ All notable changes to Jewelcase are documented here. The format follows
   album covers: Prism, Red Tape, Lime, Colour Code, Pool, Lightning Bolt, Zebra Crossing,
   Diagonals and White.
 
+### Changed
+
+- A Soloist Jewelcase starts itself gets its API key through Soloist's own key store
+  instead of on its command line, where other users of the computer could read it (needs
+  Soloist's build of 2026-12-09 or later). Deleting the key in Preferences also removes
+  Soloist's copy.
+
 ### Fixed
 
+- The edition of an album in Opus files (`RELEASECOMMENT`, such as *L version*) is read,
+  and the library is scanned a little faster: each file's tags are read once.
 - Songs a Spotify playlist holds as files added in Spotify's app, which aren't in your
   library, are no longer called "only on Spotify", and the message about skipped songs shows
   once per playlist instead of at every song started from it.

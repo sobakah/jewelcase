@@ -384,6 +384,11 @@ fn streaming_group(spotify: &Spotify) -> adw::PreferencesGroup {
             row.set_text("");
             glib::spawn_future_local(async move {
                 let saved = if text.is_empty() {
+                    // Also the copy Soloist stored for itself.
+                    if let Err(err) = jewelcase_soloist::forget_api_key(&super::soloist::data_dir())
+                    {
+                        tracing::warn!("Cannot remove Soloist's stored API key: {err}");
+                    }
                     super::keyring::delete_soloist_key().await
                 } else {
                     super::keyring::save_soloist_key(text).await
