@@ -3,6 +3,8 @@
 //! each kind with how much and *Clear*. Below it, *Clear Older Data…* for
 //! every kind at once. Nothing here is the user's own: saved albums,
 //! followed artists, chosen pictures and the library's covers stay.
+//! Above it, how long Spotify's data is kept (`spotify-keep-days`): what's
+//! older goes when Jewelcase starts and every few hours.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -17,6 +19,81 @@ use crate::application::JewelcaseApplication;
 
 /// The cover cache's kind of Spotify's pictures (`cover_key('s', …)`).
 const SPOTIFY_PICTURES: [char; 1] = ['s'];
+
+/// How long Spotify's data can be kept, in days (0: for good), as
+/// Preferences offers it.
+const KEEP_DAYS: [i32; 4] = [7, 30, 90, 0];
+
+fn keep_label(days: i32) -> String {
+    match days {
+        7 => gettext("A Week"),
+        30 => gettext("A Month"),
+        90 => gettext("Three Months"),
+        _ => gettext("For Good"),
+    }
+}
+
+/// The choice that shows `days`: its own, else the next longer one.
+fn keep_choice(days: i32) -> u32 {
+    let index = if days <= 0 {
+        KEEP_DAYS.len() - 1
+    } else {
+        KEEP_DAYS
+            .iter()
+            .position(|&choice| choice >= days)
+            .unwrap_or(KEEP_DAYS.len() - 1)
+    };
+    index as u32
+}
+
+/// How often Spotify's older data is looked for while Jewelcase runs.
+const EXPIRE_EVERY_S: u32 = 6 * 3600;
+/// After the start: not while the window's first frames are made.
+const EXPIRE_AFTER_START_S: u32 = 30;
+
+/// Removes what Spotify told longer ago than `spotify-keep-days` allows,
+/// soon after the start, every few hours and when the setting changes.
+pub fn start_expiry() {
+    let settings = JewelcaseApplication::get().player().settings().clone();
+    settings.connect_changed(Some("spotify-keep-days"), |_, _| expire_spotify());
+    glib::timeout_add_seconds_local_once(EXPIRE_AFTER_START_S, expire_spotify);
+    glib::timeout_add_seconds_local(EXPIRE_EVERY_S, || {
+        expire_spotify();
+        glib::ControlFlow::Continue
+    });
+}
+
+fn expire_spotify() {
+    let app = JewelcaseApplication::get();
+    let days = app.player().settings().int("spotify-keep-days");
+    if days <= 0 {
+        return;
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let before = now - i64::from(days) * 24 * 3600;
+    match app.library().db().map(|mut db| db.expire_spotify(before)) {
+        Some(Ok(0)) | None => {}
+        Some(Ok(gone)) => {
+            tracing::info!("Removed {gone} answers from Spotify kept longer than {days} days");
+            app.spotify().forget_kept();
+        }
+        Some(Err(err)) => tracing::warn!("Cannot remove Spotify's older answers: {err}"),
+    }
+    glib::spawn_future_local(async move {
+        let before = UNIX_EPOCH + Duration::from_secs(before.max(0) as u64);
+        let removed = gio::spawn_blocking(move || {
+            crate::config::cover_cache().remove_kinds(&SPOTIFY_PICTURES, Some(before))
+        })
+        .await
+        .unwrap_or(0);
+        if removed > 0 {
+            tracing::info!("Removed {removed} pictures from Spotify kept longer than {days} days");
+            crate::covers::clear();
+        }
+    });
+}
 
 /// One kind: Spotify's pictures (files), or answers in the database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,6 +345,26 @@ impl Section {
 /// Fills the group: the total with each kind folded under it, and
 /// *Clear Older Data…*.
 pub fn fill(dialog: &adw::PreferencesDialog, group: &adw::PreferencesGroup) {
+    let labels: Vec<String> = KEEP_DAYS.iter().map(|&days| keep_label(days)).collect();
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let keep = adw::ComboRow::builder()
+        .title(gettext("_Keep Spotify’s Data"))
+        .subtitle(gettext(
+            "Its answers and pictures; Spotify’s developer terms allow keeping them only for a while. What’s older is asked for again when it’s needed.",
+        ))
+        .use_underline(true)
+        .model(&gtk::StringList::new(&labels))
+        .build();
+    let settings = JewelcaseApplication::get().player().settings().clone();
+    keep.set_selected(keep_choice(settings.int("spotify-keep-days")));
+    keep.connect_selected_notify(move |row| {
+        if let Some(&days) = KEEP_DAYS.get(row.selected() as usize)
+            && keep_choice(settings.int("spotify-keep-days")) != row.selected()
+        {
+            settings.set_int("spotify-keep-days", days).ok();
+        }
+    });
+    group.add(&keep);
     let total = adw::ExpanderRow::builder()
         .title(gettext("Kept on This Computer"))
         .build();
@@ -475,6 +572,17 @@ mod tests {
         let items: Vec<Item> = Item::all().collect();
         assert_eq!(items.len(), 1 + CacheKind::ALL.len());
         assert_eq!(items[0], Item::Pictures);
+    }
+
+    #[test]
+    fn every_keep_time_shows_as_a_choice() {
+        for (index, &days) in KEEP_DAYS.iter().enumerate() {
+            assert_eq!(keep_choice(days) as usize, index);
+        }
+        // Set elsewhere: the next longer choice.
+        assert_eq!(KEEP_DAYS[keep_choice(14) as usize], 30);
+        assert_eq!(KEEP_DAYS[keep_choice(200) as usize], 0);
+        assert_eq!(KEEP_DAYS[keep_choice(-1) as usize], 0);
     }
 
     #[test]

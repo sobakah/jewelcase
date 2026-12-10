@@ -322,9 +322,15 @@
       <description>The last five searches, newest first, shown when the search field is empty.</description>
     </key>
     <key name="lyrics-lrclib" type="b">
-      <default>true</default>
+      <default>false</default>
       <summary>Lyrics for Spotify songs from LRCLIB</summary>
       <description>For songs that aren't in the library, while the lyrics are shown; with online lookups on.</description>
+    </key>
+    <key name="spotify-keep-days" type="i">
+      <range min="0" max="365"/>
+      <default>30</default>
+      <summary>Days Spotify's data is kept</summary>
+      <description>Answers and pictures from Spotify older than this are removed and asked for again when needed; 0 keeps them for good.</description>
     </key>
     <key name="lyrembed-path" type="s">
       <default>""</default>

@@ -327,6 +327,23 @@ impl Database {
         Ok(())
     }
 
+    /// Spotify's answers kept before `before` (Unix seconds) go: the
+    /// Spotify kind, and the Spotify songs Deezer's top songs were found
+    /// as (Spotify's developer terms allow keeping its data only for a
+    /// while; the `spotify-keep-days` setting). The user's own data stays.
+    /// Returns how many entries went.
+    pub fn expire_spotify(&mut self, before: i64) -> Result<u64> {
+        let mut gone = self.cache_amount(CacheKind::Spotify, Some(before))?.entries;
+        if gone > 0 {
+            self.clear_cache(CacheKind::Spotify, Some(before))?;
+        }
+        gone += self.conn.execute(
+            "DELETE FROM deezer_spotify_match WHERE checked < ?1",
+            [before],
+        )? as u64;
+        Ok(gone)
+    }
+
     /// The (negative) track ID of a Spotify song already known to stream.
     pub fn stream_track_for_uri(&self, uri: &str) -> Result<Option<i64>> {
         Ok(self
@@ -546,5 +563,44 @@ mod tests {
             db.cache_amount(CacheKind::Spotify, Some(50)).unwrap(),
             CacheAmount::default()
         );
+    }
+
+    /// Spotify's older answers expire; Deezer's own lists, other kinds
+    /// and the user's own data stay.
+    #[test]
+    fn spotify_answers_expire() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.store_spotify_album_tracks("old", "[]", 10).unwrap();
+        db.store_spotify_album_tracks("new", "[]", 100).unwrap();
+        db.store_spotify_track_links("spotify:track:old", None, "[]", 10)
+            .unwrap();
+        db.store_spotify_artist_match("Old", Some("id"), 10)
+            .unwrap();
+        db.store_spotify_artist_match("New", Some("id"), 100)
+            .unwrap();
+        db.store_deezer_spotify_match(1, Some("spotify:track:a"), 10)
+            .unwrap();
+        db.store_deezer_spotify_match(2, Some("spotify:track:b"), 100)
+            .unwrap();
+        db.set_romanized("old", None, 10).unwrap();
+        db.store_spotify_artist(&SpotifyArtist {
+            spotify_id: "visited".into(),
+            name: "visited".into(),
+            ..Default::default()
+        })
+        .unwrap();
+
+        assert_eq!(db.expire_spotify(50).unwrap(), 4);
+        assert_eq!(db.spotify_album_tracks("old").unwrap(), None);
+        assert!(db.spotify_album_tracks("new").unwrap().is_some());
+        assert_eq!(db.spotify_track_links("spotify:track:old").unwrap(), None);
+        assert_eq!(db.spotify_artist_match("Old").unwrap(), None);
+        assert!(db.spotify_artist_match("New").unwrap().is_some());
+        assert_eq!(db.deezer_spotify_match(1).unwrap(), None);
+        assert!(db.deezer_spotify_match(2).unwrap().is_some());
+        assert!(db.romanized("old", 0).unwrap().is_some());
+        assert!(db.spotify_artist("visited").unwrap().is_some());
+        // Nothing older left: nothing goes.
+        assert_eq!(db.expire_spotify(50).unwrap(), 0);
     }
 }

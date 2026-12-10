@@ -6,6 +6,15 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **What Spotify told is kept for a month**, then asked for again when it's needed: Spotify's
+  developer terms allow keeping its data only for a while. Preferences → Online → *Keep
+  Spotify's Data* sets a week, three months or for good.
+- **Lyrics for Spotify songs from LRCLIB are off by default**, as Spotify's developer terms
+  don't allow lyrics from another service next to its songs. Preferences → Online → *Lyrics for
+  Spotify Songs* turns them back on.
+
 ## [1.2.0] — 2026-12-10
 
 The library database gains a table; once this version has opened it, 1.1.0 can't open it any

@@ -87,6 +87,8 @@ mod imp {
             player.restore();
             crate::mpris::start(&app, &player);
             spotify.start();
+            // Spotify's data is kept only as long as the user chose.
+            crate::storage::start_expiry();
             crate::romanizer::watch_idle();
             // The sync with Jewelcase Mobile, once the library is open.
             glib::idle_add_local_once(|| {

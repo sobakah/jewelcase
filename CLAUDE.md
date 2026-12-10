@@ -236,6 +236,8 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
   saves requests to Spotify's API or to free services (MusicBrainz, Wikidata, LRCLIB, Deezer),
   and any local cache that makes the app quicker, is worth doing unasked; suggest the larger
   ones. Answers that don't change are kept for good, misses and changing ones for a while;
+  Spotify's only up to `spotify-keep-days` (default a month: its Developer Terms forbid keeping
+  them indefinitely; the owner, 2026-12-10; *For Good* is the user's choice);
   each kept kind gets a row in Preferences → Online → *Kept on This Computer*
   (`app/src/storage.rs`, `CacheKind`). The list of what's kept: CONCEPT.md §9.10.
 - A hidden extra, not in the README: ↑ ↑ ↓ ↓ ← → ← → B A in the main window toggles `jewel-cases`
