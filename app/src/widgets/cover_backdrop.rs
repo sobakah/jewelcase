@@ -66,6 +66,8 @@ mod imp {
         /// The cover's scrolled window, and the handler that redraws the
         /// sheen when it scrolls.
         pub scroller: RefCell<Option<(gtk::Adjustment, glib::SignalHandlerId)>>,
+        /// The scrolled window itself, for where the bars above it end.
+        pub scrolled_window: glib::WeakRef<gtk::ScrolledWindow>,
     }
 
     #[glib::object_subclass]
@@ -121,6 +123,7 @@ mod imp {
                         texture,
                         self.tint.get(),
                         sheen,
+                        self.under_bars(),
                         Size {
                             width,
                             height,
@@ -154,6 +157,7 @@ mod imp {
                     .and_downcast::<gtk::ScrolledWindow>()
                 {
                     self.watch(&scroller.vadjustment());
+                    self.scrolled_window.set(Some(&scroller));
                 }
                 let radius = cover.width().min(cover.height()) as f32 / 2.0;
                 self.disc
@@ -162,6 +166,20 @@ mod imp {
             self.disc
                 .get()
                 .map(|(x, y, radius)| (x, y - self.scrolled(), radius))
+        }
+
+        /// The bars above the scrolled page (an empty header bar, a
+        /// banner): where they end, and how much of the sheen shows behind
+        /// them. All of it at the top; none once the page has scrolled by
+        /// their height, so it ends at their edge, where the page and its
+        /// cover are cut off (`None`: no bars, or nothing to hide).
+        fn under_bars(&self) -> Option<(f32, f32)> {
+            let scroller = self.scrolled_window.upgrade()?;
+            let top = scroller
+                .compute_point(&*self.obj(), &graphene::Point::new(0.0, 0.0))?
+                .y();
+            let scrolled = self.scrolled();
+            (top > 0.0 && scrolled > 0.0).then(|| (top, (1.0 - scrolled / top).max(0.0)))
         }
 
         /// How far the cover's page is scrolled down.
@@ -278,6 +296,7 @@ fn draw(
     texture: &gdk::Texture,
     tint: Option<[u8; 3]>,
     sheen: Option<Sheen>,
+    under_bars: Option<(f32, f32)>,
     size: Size,
 ) {
     let Size {
@@ -336,7 +355,24 @@ fn draw(
         );
     }
     if let Some(sheen) = sheen {
-        draw_sheen(snapshot, &area, &sheen);
+        match under_bars {
+            // Below the bars as it is; behind them fading as the page
+            // scrolls (`CoverBackdrop::under_bars`).
+            Some((top, opacity)) => {
+                let top = top.min(height);
+                snapshot.push_clip(&graphene::Rect::new(0.0, top, width, height - top));
+                draw_sheen(snapshot, &area, &sheen);
+                snapshot.pop();
+                if opacity > 0.0 {
+                    snapshot.push_clip(&graphene::Rect::new(0.0, 0.0, width, top));
+                    snapshot.push_opacity(f64::from(opacity));
+                    draw_sheen(snapshot, &area, &sheen);
+                    snapshot.pop();
+                    snapshot.pop();
+                }
+            }
+            None => draw_sheen(snapshot, &area, &sheen),
+        }
     }
     snapshot.pop();
     snapshot.pop();
