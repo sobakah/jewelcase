@@ -6,6 +6,11 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The message on a followed Spotify playlist (*Spotify Doesn't Show These Songs*, with *Open
+  in Spotify*) was cut off after the top of its icon; so could be *Empty Playlist*.
+
 ### Changed
 
 - The disc's sheen behind an album, playlist or artist page now moves with the picture when

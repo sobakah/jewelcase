@@ -486,6 +486,16 @@ impl PlaylistPanel {
         ));
         imp.list_card.follow(&*imp.items, &imp.scroller);
         imp.list_card.set_header(&*imp.header);
+        // The list gives its rows their minimum height, and a status page's
+        // own scrolled window asks for little: the page was cut off after
+        // the top of its icon. Not scrolling, it asks for all its content.
+        for page in [&*imp.hidden, &*imp.empty] {
+            if let Some(scroller) = page.first_child().and_downcast::<gtk::ScrolledWindow>() {
+                scroller.set_vscrollbar_policy(gtk::PolicyType::Never);
+            } else {
+                tracing::warn!("A status page without its scrolled window: it may be cut off");
+            }
+        }
         super::reorder::attach_list_keys(
             &imp.items,
             glib::clone!(
