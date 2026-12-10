@@ -2427,6 +2427,53 @@ impl JewelcaseWindow {
                     });
                 }
             }
+            // `JEWELCASE_SCREENSHOT_SCROLL="9:600"`: at that second, the open
+            // panel or page (the one with the cover's backdrop) scrolls down
+            // by that many pixels over one second, frame by frame.
+            if let Ok(entry) = std::env::var("JEWELCASE_SCREENSHOT_SCROLL")
+                && let Some((at, by)) = entry.split_once(':')
+                && let (Ok(at), Ok(by)) = (at.parse::<u32>(), by.parse::<f64>())
+            {
+                let window = window.downgrade();
+                glib::timeout_add_seconds_local_once(at, move || {
+                    let Some(window) = window.upgrade() else {
+                        return;
+                    };
+                    let Some(scroller) =
+                        first_mapped::<crate::widgets::CoverBackdrop>(window.upcast_ref())
+                            .and_then(|b| first_mapped::<gtk::ScrolledWindow>(b.upcast_ref()))
+                    else {
+                        tracing::warn!("Screenshot scroll: no panel with a backdrop is open");
+                        return;
+                    };
+                    let adjustment = scroller.vadjustment();
+                    tracing::info!(
+                        "Screenshot scroll: {} in {:?}, {} of {} (page {})",
+                        scroller.widget_name(),
+                        scroller.parent().map(|p| p.widget_name()),
+                        adjustment.value(),
+                        adjustment.upper(),
+                        adjustment.page_size()
+                    );
+                    let from = adjustment.value();
+                    let start = std::cell::Cell::new(None);
+                    scroller.add_tick_callback(move |_, clock| {
+                        let now = clock.frame_time();
+                        let started = start.get().unwrap_or(now);
+                        start.set(Some(started));
+                        let done = ((now - started) as f64 / 1e6).min(1.0);
+                        adjustment.set_value(from + by * done);
+                        if done >= 1.0 {
+                            tracing::info!("Screenshot scroll: now at {}", adjustment.value());
+                        }
+                        if done < 1.0 {
+                            glib::ControlFlow::Continue
+                        } else {
+                            glib::ControlFlow::Break
+                        }
+                    });
+                });
+            }
             // `JEWELCASE_SCREENSHOT_RESIZE="6:900x1000 9:1600x1000"`: the
             // window resized at those seconds (as if its edge was dragged).
             if let Ok(list) = std::env::var("JEWELCASE_SCREENSHOT_RESIZE") {
@@ -2704,6 +2751,25 @@ fn reveal_sidebar(split: &crate::widgets::SlideView) {
         split.set_show_sidebar(true);
         glib::ControlFlow::Break
     });
+}
+
+/// The first mapped `T` in `widget` or below it, depth first (for the
+/// screenshot hooks).
+fn first_mapped<T: IsA<gtk::Widget>>(widget: &gtk::Widget) -> Option<T> {
+    if !widget.is_mapped() {
+        return None;
+    }
+    if let Some(found) = widget.downcast_ref::<T>() {
+        return Some(found.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(found) = first_mapped::<T>(&current) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
 }
 
 /// A screenshot action's target: GVariant text ("true", "42"), else a

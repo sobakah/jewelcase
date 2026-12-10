@@ -265,7 +265,9 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 - **Screenshot hooks** (debug builds; all in `setup_screenshot` in `app/src/window.rs`):
   `JEWELCASE_SCREENSHOT`, `_DELAY`, `_SIZE` (with `JEWELCASE_HEADLESS_MONITOR=WxH` for a taller
   screen: the mini player covers the bottom), `_SETTINGS="key=value …"`, `_PLAY=1`, `_ACTIONS`,
-  `_LATE_ACTIONS`, `_TIMED_ACTIONS="8:win.x …"`, `_RESIZE="7:900x1000 9.5:1600x1000"` (the
+  `_LATE_ACTIONS`, `_TIMED_ACTIONS="8:win.x …"`, `_SCROLL="9:600"` (the open panel or page with a
+  cover backdrop scrolled down 600 px over a second, at 9 s; mutter's pointer axis events don't
+  reach it headless), `_RESIZE="7:900x1000 9.5:1600x1000"` (the
   window resized at those seconds; with `JEWELCASE_FRAME_DUMP` to see it frame by frame),
   `_PAGE_ACTIONS` (artist page/album panel actions after 4 s), `_ALBUM`, `_ARTIST`, `_PLAYLIST=name`, `_ADD_SONGS=text`, `_ADD_SPOTIFY=1`,
   `_FILTER_SONGS=text` (both 2 s after the playlist opens), `_PREFS=<page>`, `_SEARCH`,

@@ -8,6 +8,8 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Changed
 
+- The disc's sheen behind an album, playlist or artist page now moves with the picture when
+  the page scrolls.
 - **What Spotify told is kept for a month**, then asked for again when it's needed: Spotify's
   developer terms allow keeping its data only for a while. Preferences → Online → *Keep
   Spotify's Data* sets a week, three months or for good.

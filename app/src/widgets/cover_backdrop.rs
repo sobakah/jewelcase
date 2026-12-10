@@ -59,9 +59,13 @@ mod imp {
         /// The cover's main colours, for the sheen's wedges.
         pub palette: RefCell<Option<Vec<[u8; 3]>>>,
         /// Where the cover's centre and radius were last seen, as if the
-        /// page were scrolled to the top (the sheen doesn't move with the
-        /// scrolling, like the blurred cover).
+        /// page were scrolled to the top; drawn where the scrolling takes
+        /// the cover (the owner, 2026-12-10: the sheen stays on the
+        /// picture), while the blurred cover stays behind the page.
         pub disc: std::cell::Cell<Option<(f32, f32, f32)>>,
+        /// The cover's scrolled window, and the handler that redraws the
+        /// sheen when it scrolls.
+        pub scroller: RefCell<Option<(gtk::Adjustment, glib::SignalHandlerId)>>,
     }
 
     #[glib::object_subclass]
@@ -73,6 +77,9 @@ mod imp {
 
     impl ObjectImpl for CoverBackdrop {
         fn dispose(&self) {
+            if let Some((adjustment, handler)) = self.scroller.take() {
+                adjustment.disconnect(handler);
+            }
             if let Some((picture, handler)) = self.followed.take()
                 && let Some(picture) = picture.upgrade()
             {
@@ -130,9 +137,9 @@ mod imp {
     impl BinImpl for CoverBackdrop {}
 
     impl CoverBackdrop {
-        /// The cover's centre and radius here, as if scrolled to the top;
-        /// the last place seen while the cover is out of the page (a
-        /// playlist's top, scrolled far down, leaves its list).
+        /// The cover's centre and radius here, where the scrolling has
+        /// taken it; from the last place seen while the cover is out of
+        /// the page (a playlist's top, scrolled far down, leaves its list).
         fn disc_place(&self) -> Option<(f32, f32, f32)> {
             let obj = self.obj();
             if let Some(cover) = self.cover.upgrade()
@@ -142,15 +149,50 @@ mod imp {
                     &graphene::Point::new(cover.width() as f32 / 2.0, cover.height() as f32 / 2.0),
                 )
             {
-                let scrolled = cover
+                if let Some(scroller) = cover
                     .ancestor(gtk::ScrolledWindow::static_type())
                     .and_downcast::<gtk::ScrolledWindow>()
-                    .map_or(0.0, |s| s.vadjustment().value() as f32);
+                {
+                    self.watch(&scroller.vadjustment());
+                }
                 let radius = cover.width().min(cover.height()) as f32 / 2.0;
                 self.disc
-                    .set(Some((point.x(), point.y() + scrolled, radius)));
+                    .set(Some((point.x(), point.y() + self.scrolled(), radius)));
             }
-            self.disc.get()
+            self.disc
+                .get()
+                .map(|(x, y, radius)| (x, y - self.scrolled(), radius))
+        }
+
+        /// How far the cover's page is scrolled down.
+        fn scrolled(&self) -> f32 {
+            self.scroller
+                .borrow()
+                .as_ref()
+                .map_or(0.0, |(adjustment, _)| adjustment.value() as f32)
+        }
+
+        /// Redraws the sheen when `adjustment` scrolls (the backdrop is
+        /// behind the scrolled window, which doesn't redraw it).
+        fn watch(&self, adjustment: &gtk::Adjustment) {
+            if self
+                .scroller
+                .borrow()
+                .as_ref()
+                .is_some_and(|(watched, _)| watched == adjustment)
+            {
+                return;
+            }
+            let backdrop = self.obj().downgrade();
+            let handler = adjustment.connect_value_changed(move |_| {
+                if let Some(backdrop) = backdrop.upgrade() {
+                    backdrop.queue_draw();
+                }
+            });
+            if let Some((old, handler)) = self.scroller.replace(Some((adjustment.clone(), handler)))
+            {
+                old.disconnect(handler);
+            }
         }
     }
 }
@@ -181,6 +223,9 @@ impl CoverBackdrop {
         }
         imp.cover.set(Some(cover));
         imp.disc.set(None);
+        if let Some((adjustment, handler)) = imp.scroller.take() {
+            adjustment.disconnect(handler);
+        }
         let handler = picture.connect_paintable_notify(glib::clone!(
             #[weak(rename_to = backdrop)]
             self,
