@@ -48,6 +48,11 @@
   </branding>
 
   <releases>
+    <release version="1.3.0" date="2026-12-11" type="stable">
+      <description>
+        <p>Albums, artists and playlists as a list in columns, a dot after the songs of an album that are in a playlist, no more flashing bar at every check of the library, and Spotify's data kept for a month.</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-10" type="stable">
       <description>
         <p>Your Liked Songs from Spotify, a choice of Mandarin or Cantonese for a song's lyrics, more discs for the app icon, and a faster start with big libraries and long queues.</p>

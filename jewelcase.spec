@@ -6,7 +6,7 @@
 %global app_id io.github.sobakah.Jewelcase
 
 Name:           jewelcase
-Version:        1.2.0
+Version:        1.3.0
 Release:        1%{?dist}
 Summary:        Album-focused local music player
 
@@ -106,6 +106,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Fri Dec 11 2026 sobakah - 1.3.0-1
+- Albums, artists and playlists as a list, a dot for songs in a playlist
+
 * Thu Dec 10 2026 sobakah - 1.2.0-1
 - Spotify's Liked Songs, Mandarin or Cantonese per song, a faster start
 

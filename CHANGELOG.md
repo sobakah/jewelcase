@@ -6,6 +6,10 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-11
+
+The library database doesn't change; 1.2.0 still opens it.
+
 ### Added
 
 - **Albums, artists and playlists as a list**: the button beside the sort button switches a
@@ -13,14 +17,6 @@ All notable changes to Jewelcase are documented here. The format follows
   keeps its own choice.
 - **A dot after a song's title in an album** when one of your playlists has it, as in
   Jewelcase Mobile; Liked Songs doesn't count.
-
-### Fixed
-
-- The bar at the top of the window no longer flashes up and pushes the library down for a
-  moment at every check for changes: it shows only while songs are read or covers made for
-  more than a moment.
-- The message on a followed Spotify playlist (*Spotify Doesn't Show These Songs*, with *Open
-  in Spotify*) was cut off after the top of its icon; so could be *Empty Playlist*.
 
 ### Changed
 
@@ -32,6 +28,14 @@ All notable changes to Jewelcase are documented here. The format follows
 - **Lyrics for Spotify songs from LRCLIB are off by default**, as Spotify's developer terms
   don't allow lyrics from another service next to its songs. Preferences → Online → *Lyrics for
   Spotify Songs* turns them back on.
+
+### Fixed
+
+- The bar at the top of the window no longer flashes up and pushes the library down for a
+  moment at every check for changes: it shows only while songs are read or covers made for
+  more than a moment.
+- The message on a followed Spotify playlist (*Spotify Doesn't Show These Songs*, with *Open
+  in Spotify*) was cut off after the top of its icon; so could be *Empty Playlist*.
 
 ## [1.2.0] — 2026-12-10
 
@@ -143,7 +147,8 @@ more.
   choose to.
 - **Install** on Fedora 45 with the RPM, or anywhere with the Flatpak bundle.
 
-[Unreleased]: https://github.com/sobakah/jewelcase/compare/1.2.0...HEAD
+[Unreleased]: https://github.com/sobakah/jewelcase/compare/1.3.0...HEAD
+[1.3.0]: https://github.com/sobakah/jewelcase/compare/1.2.0...1.3.0
 [1.2.0]: https://github.com/sobakah/jewelcase/compare/1.1.0...1.2.0
 [1.1.0]: https://github.com/sobakah/jewelcase/compare/1.0.0...1.1.0
 [1.0.0]: https://github.com/sobakah/jewelcase/releases/tag/1.0.0
