@@ -32,6 +32,7 @@ app/src/updates.rs
 app/src/widgets/album_panel.rs
 app/src/widgets/album_tile.rs
 app/src/widgets/artist_page.rs
+app/src/widgets/artist_tile.rs
 app/src/widgets/device_popover.rs
 app/src/widgets/identify_dialog.rs
 app/src/widgets/lyrics_view.rs

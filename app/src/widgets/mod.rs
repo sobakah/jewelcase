@@ -135,6 +135,29 @@ pub fn tile_cover() -> CoverImage {
     cover
 }
 
+/// A cover's side in the grids shown as lists (pixels).
+pub const LIST_COVER: i32 = 48;
+
+/// A grid tile (`tile`: its cover, then `text`, a vertical box of its
+/// lines) laid out as a line of a list: a small cover beside the text, as
+/// wide as its column (the grids shown as lists, sectioned_grid.rs).
+pub fn tile_as_list_row(tile: &gtk::Box, cover: &CoverImage, text: &gtk::Box) {
+    use gtk::prelude::*;
+    // The cover size in Preferences is the grid's.
+    gtk::gio::Settings::unbind(cover, "natural-size");
+    cover.set_min_size(LIST_COVER);
+    cover.set_natural_size(LIST_COVER);
+    cover.set_margin_bottom(0);
+    cover.set_valign(gtk::Align::Center);
+    cover.add_css_class("list-cover");
+    tile.set_orientation(gtk::Orientation::Horizontal);
+    tile.set_spacing(12);
+    tile.set_halign(gtk::Align::Fill);
+    tile.add_css_class("list-row");
+    text.set_valign(gtk::Align::Center);
+    text.set_hexpand(true);
+}
+
 /// An album's cover goes into a jewel case while the hidden extra is on
 /// (window.rs).
 pub fn album_case(cover: &CoverImage) {
@@ -423,6 +446,32 @@ mod tests {
                 .expect("a grid");
             assert!(one.child_at(0, 0).is_some_and(|c| c.is::<gtk::Image>()));
             assert!(one.child_at(0, 1).is_none());
+        });
+    }
+
+    /// A tile as a list's line: the small cover beside its text, which
+    /// takes the column's width (the tiles' own settings aren't there in
+    /// tests: a plain box and cover).
+    #[test]
+    fn a_tile_as_a_list_line_has_a_small_cover_beside_its_text() {
+        use gtk::prelude::*;
+        crate::gtk_test::run(|| {
+            let cover: super::CoverImage = gtk::glib::Object::builder()
+                .property("min-size", 120)
+                .property("natural-size", 160)
+                .build();
+            let text = gtk::Box::new(gtk::Orientation::Vertical, 3);
+            let tile = gtk::Box::new(gtk::Orientation::Vertical, 3);
+            tile.append(&cover);
+            tile.append(&text);
+            super::tile_as_list_row(&tile, &cover, &text);
+            assert_eq!(tile.orientation(), gtk::Orientation::Horizontal);
+            assert_eq!(
+                cover.measure(gtk::Orientation::Horizontal, -1),
+                (super::LIST_COVER, super::LIST_COVER, -1, -1)
+            );
+            assert!(text.hexpands());
+            assert_eq!(tile.halign(), gtk::Align::Fill);
         });
     }
 

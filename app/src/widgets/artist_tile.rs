@@ -17,6 +17,11 @@ mod imp {
     pub struct ArtistTile {
         pub portrait: CoverImage,
         pub name: gtk::Label,
+        /// Under the name in a list: the albums and songs.
+        pub details: gtk::Label,
+        /// The name (and details), under the portrait or beside it.
+        pub text: gtk::Box,
+        pub list: std::cell::Cell<bool>,
     }
 
     impl Default for ArtistTile {
@@ -31,6 +36,16 @@ mod imp {
                     .max_width_chars(1)
                     .css_classes(["album-title", "artist-name"])
                     .build(),
+                details: gtk::Label::builder()
+                    .xalign(0.0)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .width_chars(1)
+                    .max_width_chars(1)
+                    .visible(false)
+                    .css_classes(["dim-label"])
+                    .build(),
+                text: gtk::Box::new(gtk::Orientation::Vertical, 3),
+                list: std::cell::Cell::new(false),
             }
         }
     }
@@ -57,7 +72,9 @@ mod imp {
                 .set_placeholder_icon("avatar-default-symbolic");
             self.portrait.set_margin_bottom(6);
             obj.append(&self.portrait);
-            obj.append(&self.name);
+            self.text.append(&self.name);
+            self.text.append(&self.details);
+            obj.append(&self.text);
         }
     }
 
@@ -76,10 +93,24 @@ impl ArtistTile {
         glib::Object::new()
     }
 
+    /// A line of a list: small portrait, the name, albums and songs.
+    pub fn new_list() -> Self {
+        let tile = Self::new();
+        let imp = tile.imp();
+        imp.list.set(true);
+        imp.details.set_visible(true);
+        super::tile_as_list_row(tile.upcast_ref(), &imp.portrait, &imp.text);
+        tile
+    }
+
     pub fn bind(&self, artist: &ArtistObject) {
         let imp = self.imp();
         let info = artist.artist();
         imp.name.set_label(&info.name);
+        if imp.list.get() {
+            imp.details
+                .set_label(&artist_details(info.album_count, info.track_count));
+        }
         let portrait = info
             .portrait_key
             .as_deref()
@@ -87,6 +118,18 @@ impl ArtistTile {
         imp.portrait.set_texture(portrait.as_ref());
         imp.portrait.set_label(&info.name);
     }
+}
+
+/// "3 albums · 42 songs"; only the songs for an artist without albums of
+/// their own (on others' albums only).
+fn artist_details(albums: u32, songs: u32) -> String {
+    let songs = crate::format::song_count(songs);
+    if albums == 0 {
+        return songs;
+    }
+    let albums =
+        gettextrs::ngettext("{} album", "{} albums", albums).replace("{}", &albums.to_string());
+    format!("{albums} · {songs}")
 }
 
 impl Default for ArtistTile {

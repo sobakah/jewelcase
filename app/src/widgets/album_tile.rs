@@ -17,6 +17,10 @@ mod imp {
         pub cover: CoverImage,
         pub title: gtk::Label,
         pub artist: gtk::Label,
+        /// The title and artist lines, under the cover or beside it.
+        pub text: gtk::Box,
+        /// A line of a list (`AlbumTile::new_list`).
+        pub list: std::cell::Cell<bool>,
     }
 
     impl Default for AlbumTile {
@@ -35,6 +39,8 @@ mod imp {
                 cover: super::super::tile_cover(),
                 title: label(&["album-title"]),
                 artist: label(&["dim-label"]),
+                text: gtk::Box::new(gtk::Orientation::Vertical, 3),
+                list: std::cell::Cell::new(false),
             }
         }
     }
@@ -60,8 +66,9 @@ mod imp {
             self.cover.set_margin_bottom(6);
             super::super::album_case(&self.cover);
             obj.append(&self.cover);
-            obj.append(&self.title);
-            obj.append(&self.artist);
+            self.text.append(&self.title);
+            self.text.append(&self.artist);
+            obj.append(&self.text);
         }
     }
 
@@ -80,10 +87,24 @@ impl AlbumTile {
         glib::Object::new()
     }
 
+    /// A line of a list: small cover, the title and "artist · year".
+    pub fn new_list() -> Self {
+        let tile = Self::new();
+        let imp = tile.imp();
+        imp.list.set(true);
+        super::tile_as_list_row(tile.upcast_ref(), &imp.cover, &imp.text);
+        tile
+    }
+
     pub fn bind(&self, album: &AlbumObject) {
         let imp = self.imp();
         let info = album.album();
-        let artist = artist_or_unknown(&info.artist_credit);
+        let mut artist = artist_or_unknown(&info.artist_credit);
+        if imp.list.get()
+            && let Some(year) = info.year
+        {
+            artist = format!("{artist} · {year}");
+        }
         imp.title.set_label(&info.title);
         imp.artist.set_label(&artist);
         imp.cover.set_cover(info.cover_key.as_deref());

@@ -30,17 +30,24 @@ const MIN_COLUMNS: i32 = 1;
 const KEPT_COLUMNS: i32 = 2;
 const MAX_COLUMNS: i32 = 40;
 
-/// The columns a grid `width` wide has room for.
-fn columns(width: i32, tile_size: i32, tile_padding: i32) -> u32 {
-    let column = (tile_size + tile_padding).max(1);
-    ((width - 2 * PADDING) / column).clamp(MIN_COLUMNS, MAX_COLUMNS) as u32
+/// A column's narrowest width in a grid shown as a list: a line's cover,
+/// and room for a title (the columns share what's left over).
+const LIST_COLUMN: i32 = 320;
+/// About how high a line of a list is, until one is measured.
+const LIST_ROW: i32 = 66;
+
+/// The columns a grid `width` wide has room for, a column being at least
+/// `column` wide.
+fn columns(width: i32, column: i32) -> u32 {
+    ((width - 2 * PADDING) / column.max(1)).clamp(MIN_COLUMNS, MAX_COLUMNS) as u32
 }
 
 /// About how many tiles a grid `width` × `height` shows at once: its
-/// columns, and a row more than fits (rows are taller than a cover).
-fn tiles_on_screen(width: i32, height: i32, tile_size: i32, tile_padding: i32) -> usize {
-    let rows = height.max(0) / (tile_size + tile_padding).max(1) + 1;
-    columns(width, tile_size, tile_padding) as usize * rows as usize
+/// columns, and a row more than fits (`row`: about as high as a row, or
+/// less: rows of tiles are taller than a cover).
+fn tiles_on_screen(width: i32, height: i32, column: i32, row: i32) -> usize {
+    let rows = height.max(0) / row.max(1) + 1;
+    columns(width, column) as usize * rows as usize
 }
 
 /// The width two columns of covers `tile_size` wide with `tile_padding`
@@ -137,7 +144,8 @@ struct Section {
     header_row: glib::WeakRef<GridRow>,
 }
 
-type Create = Rc<dyn Fn() -> gtk::Widget>;
+/// Makes a tile; `true`: as a line of a list.
+type Create = Rc<dyn Fn(bool) -> gtk::Widget>;
 type Bind = Rc<dyn Fn(&gtk::Widget, &glib::Object)>;
 type Activate = Rc<dyn Fn(&glib::Object)>;
 type SpotifyActivate = Rc<dyn Fn(usize)>;
@@ -174,9 +182,8 @@ mod imp {
         pub reflow_animation: OnceCell<adw::SpringAnimation>,
         /// Every row widget made, to find the tiles built now.
         pub row_widgets: RefCell<Vec<glib::WeakRef<GridRow>>>,
-        /// The width and cover size of the last layout.
+        /// The width of the last layout.
         pub laid_width: Cell<i32>,
-        pub laid_tile_size: Cell<i32>,
         /// The column count the rows were made for.
         pub built_columns: Cell<u32>,
         /// Off screen since the last layout (another page was shown): the
@@ -196,6 +203,11 @@ mod imp {
         /// their tiles (`GridRow::waiting`).
         pub pitch: Cell<i32>,
         pub header_height: Cell<i32>,
+        /// Shown as a list: lines (a small cover beside the text) in
+        /// columns, instead of covers (`set_list`).
+        pub list_mode: Cell<bool>,
+        /// The column width of the last layout (its cover size or list).
+        pub laid_column: Cell<i32>,
     }
 
     #[glib::object_subclass]
@@ -301,13 +313,13 @@ mod imp {
 
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
             let width = self.held_width.get().unwrap_or(width);
-            let tile_size = super::super::tile_size();
-            let columns = super::columns(width, tile_size, self.tile_padding.get());
+            let column = self.obj().column_width();
+            let columns = super::columns(width, column);
             let old = self.columns.get();
             if columns != old {
                 // Before the rows are laid out anew: the tiles are still
                 // where they were.
-                if old != 0 && !self.hidden.get() && self.laid_tile_size.get() == tile_size {
+                if old != 0 && !self.hidden.get() && self.laid_column.get() == column {
                     self.obj().start_reflow(lattice(self.laid_width.get(), old));
                 } else {
                     self.obj().end_reflow();
@@ -317,7 +329,7 @@ mod imp {
                 self.obj().rebuild_soon();
             }
             self.laid_width.set(width);
-            self.laid_tile_size.set(tile_size);
+            self.laid_column.set(column);
             self.hidden.set(false);
             self.scroller.allocate(width, height, baseline, None);
             // Once the rows for the new columns are laid out (not while
@@ -404,7 +416,7 @@ impl SectionedGrid {
         model: &impl IsA<gio::ListModel>,
         tile_padding: i32,
         class: &str,
-        create: impl Fn() -> gtk::Widget + 'static,
+        create: impl Fn(bool) -> gtk::Widget + 'static,
         bind: impl Fn(&gtk::Widget, &glib::Object) + 'static,
         activate: impl Fn(&glib::Object) + 'static,
     ) {
@@ -438,12 +450,89 @@ impl SectionedGrid {
                 .filter(|(w, h)| *w > 0 && *h > 0)
                 .unwrap_or((2560, 1440));
         }
-        tiles_on_screen(
-            width,
-            height,
-            super::tile_size(),
-            self.imp().tile_padding.get(),
-        )
+        let row = if self.imp().list_mode.get() {
+            LIST_ROW
+        } else {
+            super::tile_size() + self.imp().tile_padding.get()
+        };
+        tiles_on_screen(width, height, self.column_width(), row)
+    }
+
+    /// A column's narrowest width: a cover and its padding, or a list's
+    /// line.
+    fn column_width(&self) -> i32 {
+        let imp = self.imp();
+        if imp.list_mode.get() {
+            LIST_COLUMN
+        } else {
+            super::tile_size() + imp.tile_padding.get()
+        }
+    }
+
+    /// How high a row seems before one is measured: a cover, or a line.
+    fn pitch_guess(&self) -> i32 {
+        if self.imp().list_mode.get() {
+            LIST_ROW
+        } else {
+            super::tile_size()
+        }
+    }
+
+    /// Whether the grid is shown as a list.
+    pub fn is_list(&self) -> bool {
+        self.imp().list_mode.get()
+    }
+
+    /// Shows the grid as a list (lines in columns) or as covers: every
+    /// tile is made anew for it.
+    pub fn set_list(&self, list: bool) {
+        let imp = self.imp();
+        if imp.list_mode.replace(list) == list {
+            return;
+        }
+        // Other tiles: nothing glides.
+        self.end_reflow();
+        for row in imp
+            .row_widgets
+            .borrow()
+            .iter()
+            .filter_map(glib::WeakRef::upgrade)
+        {
+            // Headers stay as they are.
+            if matches!(row.imp().kind.get(), RowKind::Local | RowKind::Spotify) {
+                row.clear();
+                row.imp().kind.set(RowKind::None);
+            }
+        }
+        imp.local_dirty.set(true);
+        for section in imp.sections.borrow_mut().iter_mut() {
+            section.dirty = true;
+        }
+        imp.pitch.set(0);
+        if list {
+            imp.list.add_css_class("list-mode");
+        } else {
+            imp.list.remove_css_class("list-mode");
+        }
+        self.queue_resize();
+        self.rebuild_soon();
+    }
+
+    /// Shows the grid as a list while the boolean setting `key` is on.
+    pub fn follow_list_setting(&self, key: &str) {
+        let settings = self
+            .imp()
+            .settings
+            .get_or_init(|| gio::Settings::new(APP_ID));
+        self.set_list(settings.boolean(key));
+        settings.connect_changed(
+            Some(key),
+            glib::clone!(
+                #[weak(rename_to = grid)]
+                self,
+                move |settings, key| grid.set_list(settings.boolean(key))
+            ),
+        );
     }
 
     /// Scrolls to the end (screenshot tests of the Spotify sections).
@@ -916,7 +1005,7 @@ impl SectionedGrid {
         // Not measured yet: a row is at least as high as a cover, so this
         // fills every row that may be near, and a few more.
         let pitch = match imp.pitch.get() {
-            0 => super::tile_size(),
+            0 => self.pitch_guess(),
             pitch => pitch,
         };
         let header = match imp.header_height.get() {
@@ -1061,9 +1150,12 @@ mod row_imp {
 
         /// A tile's width in a column: its natural width (the cover size
         /// and padding), less where the column is narrower, never below
-        /// its minimum.
-        fn slot_width(slot: &gtk::Button, column: i32) -> i32 {
+        /// its minimum; a list's line fills its column.
+        fn slot_width(&self, slot: &gtk::Button, column: i32) -> i32 {
             let (narrowest, natural, _, _) = slot.measure(gtk::Orientation::Horizontal, -1);
+            if self.obj().list_mode() {
+                return column.max(narrowest);
+            }
             column.min(natural).max(narrowest)
         }
     }
@@ -1076,8 +1168,8 @@ mod row_imp {
         fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
             let grid = self.grid.upgrade().and_downcast::<SectionedGrid>();
             if self.waiting.get() {
-                let pitch = match grid.map_or(0, |g| g.imp().pitch.get()) {
-                    0 => super::super::tile_size(),
+                let pitch = match grid.as_ref().map_or(0, |g| g.imp().pitch.get()) {
+                    0 => grid.map_or_else(super::super::tile_size, |g| g.pitch_guess()),
                     pitch => pitch,
                 };
                 return match orientation {
@@ -1114,7 +1206,7 @@ mod row_imp {
                         let width = if for_size < 0 {
                             -1
                         } else {
-                            Self::slot_width(slot, for_size / count)
+                            self.slot_width(slot, for_size / count)
                         };
                         let (m, n, _, _) = slot.measure(orientation, width);
                         min = min.max(m);
@@ -1163,7 +1255,7 @@ mod row_imp {
                 let slot_width = if stale {
                     slot.measure(gtk::Orientation::Horizontal, -1).1
                 } else {
-                    Self::slot_width(slot, column)
+                    self.slot_width(slot, column)
                 };
                 let x = column * index as i32 + ((column - slot_width) / 2).max(0);
                 let transform =
@@ -1223,6 +1315,15 @@ impl Default for GridRow {
 }
 
 impl GridRow {
+    /// Whether the grid is shown as a list.
+    fn list_mode(&self) -> bool {
+        self.imp()
+            .grid
+            .upgrade()
+            .and_downcast::<SectionedGrid>()
+            .is_some_and(|g| g.is_list())
+    }
+
     /// The tiles shown (or the header), each with what it shows.
     fn tiles(&self) -> Vec<(TileKey, gtk::Widget)> {
         let imp = self.imp();
@@ -1308,7 +1409,7 @@ impl GridRow {
                 .css_classes(["flat", "grid-tile"])
                 .build();
             if let Some(create) = create {
-                button.set_child(Some(&create()));
+                button.set_child(Some(&create(self.list_mode())));
             }
             // Spotify's tiles: their names in full, only when cut off
             // (library tiles have their own).
@@ -1367,6 +1468,7 @@ impl GridRow {
         activate: Option<SpotifyActivate>,
     ) {
         let imp = self.imp();
+        let list = self.list_mode();
         self.prepare(RowKind::Spotify, columns, None, Rc::new(|_| {}));
         imp.spotify_start.set(start);
         imp.spotify_activate.replace(activate);
@@ -1375,7 +1477,7 @@ impl GridRow {
             button.set_visible(item.is_some());
             match item {
                 Some(item) => {
-                    button.set_child(Some(&tile_content(item).0));
+                    button.set_child(Some(&tile_content(item, list).0));
                 }
                 None => button.set_child(None::<&gtk::Widget>),
             }
@@ -1473,9 +1575,11 @@ mod tests {
     #[test]
     fn a_screenful_of_tiles() {
         // 1,000 wide: (1000 - 24) / 200 = 4 columns; 700 high: 3 rows + 1.
-        assert_eq!(tiles_on_screen(1000, 700, 180, 20), 16);
+        assert_eq!(tiles_on_screen(1000, 700, 200, 200), 16);
         // Not laid out: one column, one row.
-        assert_eq!(tiles_on_screen(0, 0, 180, 20), 1);
+        assert_eq!(tiles_on_screen(0, 0, 200, 200), 1);
+        // A list: 3 columns of lines, 10 lines + 1.
+        assert_eq!(tiles_on_screen(1000, 700, LIST_COLUMN, LIST_ROW), 33);
     }
 
     /// Rows within a page of the screen get their tiles; further ones wait.
@@ -1494,9 +1598,9 @@ mod tests {
     /// a column).
     #[test]
     fn a_narrow_grid_has_one_column() {
-        assert_eq!(columns(360, 160, 18), 1);
-        assert_eq!(columns(2 * 178 + 2 * PADDING, 160, 18), 2);
-        assert_eq!(columns(0, 160, 18), 1);
+        assert_eq!(columns(360, 178), 1);
+        assert_eq!(columns(2 * 178 + 2 * PADDING, 178), 2);
+        assert_eq!(columns(0, 178), 1);
     }
 
     /// Two playlists in a row of eight columns, then of two: the row is

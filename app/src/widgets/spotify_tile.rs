@@ -26,8 +26,9 @@ pub enum ShelfKind {
     Playlist,
 }
 
-/// The tile's content, and its cover (to show it once downloaded).
-pub fn tile_content(item: &ShelfItem) -> (gtk::Box, CoverImage) {
+/// The tile's content, and its cover (to show it once downloaded); `list`:
+/// as a line of a list (the grids shown as lists).
+pub fn tile_content(item: &ShelfItem, list: bool) -> (gtk::Box, CoverImage) {
     let cover = super::tile_cover();
     match item.kind {
         ShelfKind::Artist => cover.set_placeholder_icon("avatar-default-symbolic"),
@@ -53,7 +54,8 @@ pub fn tile_content(item: &ShelfItem) -> (gtk::Box, CoverImage) {
     let artist = item.kind == ShelfKind::Artist;
     content.add_css_class(if artist { "artist-tile" } else { "album-tile" });
     content.append(&cover);
-    content.append(&label(
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 3);
+    text.append(&label(
         &item.title,
         if artist {
             &["artist-name"]
@@ -62,7 +64,11 @@ pub fn tile_content(item: &ShelfItem) -> (gtk::Box, CoverImage) {
         },
     ));
     if !item.subtitle.is_empty() {
-        content.append(&label(&item.subtitle, &["dim-label"]));
+        text.append(&label(&item.subtitle, &["dim-label"]));
+    }
+    content.append(&text);
+    if list {
+        super::tile_as_list_row(&content, &cover, &text);
     }
     (content, cover)
 }

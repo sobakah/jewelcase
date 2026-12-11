@@ -8,6 +8,9 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Added
 
+- **Albums, artists and playlists as a list**: the button beside the sort button switches a
+  view between covers and lines with a small cover, in as many columns as fit. Each view
+  keeps its own choice.
 - **A dot after a song's title in an album** when one of your playlists has it, as in
   Jewelcase Mobile; Liked Songs doesn't count.
 

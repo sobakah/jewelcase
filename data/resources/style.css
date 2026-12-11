@@ -37,6 +37,17 @@
   padding: 12px;
 }
 
+/* The grids shown as lists: lines with a small cover, in columns
+   (sectioned_grid.rs). */
+.sectioned-grid.list-mode .grid-tile {
+  padding: 6px 9px;
+  border-radius: 12px;
+}
+
+.list-cover .cover {
+  border-radius: 6px;
+}
+
 .grid-section-header {
   margin: 18px 0 6px 0;
 }

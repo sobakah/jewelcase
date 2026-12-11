@@ -58,6 +58,13 @@ template $JewelcaseWindow: Adw.ApplicationWindow {
             menu-model: sort_menu;
           }
 
+          // Grid or list, for the view shown (window.rs: update_sort_button).
+          [start]
+          Gtk.Button view_button {
+            icon-name: "view-list-symbolic";
+            tooltip-text: _("Show as List");
+          }
+
           [end]
           Gtk.MenuButton {
             primary: true;

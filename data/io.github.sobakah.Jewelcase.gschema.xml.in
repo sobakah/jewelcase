@@ -473,6 +473,21 @@
       <summary>Show followed Spotify artists</summary>
       <description>Artists followed on Spotify that aren’t in the library; a section at the end of the artist grid.</description>
     </key>
+    <key name="albums-as-list" type="b">
+      <default>false</default>
+      <summary>Show the albums as a list</summary>
+      <description>Lines with a small cover, in as many columns as fit, instead of the cover grid. Changed with the button beside the sort button.</description>
+    </key>
+    <key name="artists-as-list" type="b">
+      <default>false</default>
+      <summary>Show the artists as a list</summary>
+      <description>Lines with a small picture, in as many columns as fit, instead of the grid.</description>
+    </key>
+    <key name="playlists-as-list" type="b">
+      <default>false</default>
+      <summary>Show the playlists as a list</summary>
+      <description>Lines with a small cover, in as many columns as fit, instead of the grid.</description>
+    </key>
     <key name="show-followed-playlists" type="b">
       <default>false</default>
       <summary>Show followed Spotify playlists</summary>

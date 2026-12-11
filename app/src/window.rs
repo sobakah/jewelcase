@@ -89,6 +89,8 @@ mod imp {
         #[template_child]
         pub sort_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
+        pub view_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub new_releases_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub new_releases_popover: TemplateChild<gtk::Popover>,
@@ -357,6 +359,19 @@ mod imp {
             }
             obj.add_action(&settings.create_action("album-sort"));
             obj.add_action(&settings.create_action("artist-sort"));
+            // Each view as a grid or a list (the button beside the sort
+            // button).
+            for key in ["albums-as-list", "artists-as-list", "playlists-as-list"] {
+                obj.add_action(&settings.create_action(key));
+                settings.connect_changed(
+                    Some(key),
+                    glib::clone!(
+                        #[weak]
+                        obj,
+                        move |_, _| obj.update_sort_button()
+                    ),
+                );
+            }
             self.settings.set(settings).expect("settings are set once");
             obj.load_window_state();
             if config::is_development() {
@@ -528,7 +543,13 @@ impl JewelcaseWindow {
             // A tile's padding (style.css: .grid-tile).
             ALBUM_TILE_PADDING,
             "album-grid",
-            || AlbumTile::new().upcast(),
+            |list| {
+                if list {
+                    AlbumTile::new_list().upcast()
+                } else {
+                    AlbumTile::new().upcast()
+                }
+            },
             |tile, item| {
                 if let (Some(tile), Some(album)) = (
                     tile.downcast_ref::<AlbumTile>(),
@@ -547,6 +568,7 @@ impl JewelcaseWindow {
                 }
             ),
         );
+        imp.album_grid.follow_list_setting("albums-as-list");
 
         imp.album_panel.connect_local(
             "close",
@@ -668,7 +690,13 @@ impl JewelcaseWindow {
             // A tile's padding (style.css: .artist-grid .grid-tile).
             ARTIST_TILE_PADDING,
             "artist-grid",
-            || ArtistTile::new().upcast(),
+            |list| {
+                if list {
+                    ArtistTile::new_list().upcast()
+                } else {
+                    ArtistTile::new().upcast()
+                }
+            },
             |tile, item| {
                 if let (Some(tile), Some(artist)) = (
                     tile.downcast_ref::<ArtistTile>(),
@@ -689,6 +717,7 @@ impl JewelcaseWindow {
                 }
             ),
         );
+        imp.artist_grid.follow_list_setting("artists-as-list");
 
         library.artists().connect_items_changed(glib::clone!(
             #[weak(rename_to = window)]
@@ -730,7 +759,13 @@ impl JewelcaseWindow {
             // Their tiles are as the album grid's.
             ALBUM_TILE_PADDING,
             "album-grid",
-            || PlaylistTile::new().upcast(),
+            |list| {
+                if list {
+                    PlaylistTile::new_list().upcast()
+                } else {
+                    PlaylistTile::new().upcast()
+                }
+            },
             |tile, item| {
                 if let (Some(tile), Some(playlist)) = (
                     tile.downcast_ref::<PlaylistTile>(),
@@ -752,6 +787,7 @@ impl JewelcaseWindow {
                 }
             ),
         );
+        imp.playlist_grid.follow_list_setting("playlists-as-list");
         // Translators: {} is a number of playlists.
         let section = imp.playlist_grid.add_section(
             &gettext("Followed Playlists ({})"),
@@ -1922,10 +1958,36 @@ impl JewelcaseWindow {
     }
 
     /// The sort button: on the albums page their sort and genre filter, on
-    /// the artists page their sort; hidden elsewhere.
+    /// the artists page their sort; hidden elsewhere. The grid or list
+    /// button beside it, for the albums, artists and playlists.
     fn update_sort_button(&self) {
         let imp = self.imp();
         let page = imp.stack.visible_child_name();
+        let key = match page.as_deref() {
+            Some("albums") => Some("albums-as-list"),
+            Some("artists") => Some("artists-as-list"),
+            Some("playlists") => Some("playlists-as-list"),
+            _ => None,
+        };
+        let view = &imp.view_button;
+        match (key, imp.settings.get()) {
+            (Some(key), Some(settings)) => {
+                let list = settings.boolean(key);
+                view.set_action_name(Some(&format!("win.{key}")));
+                view.set_icon_name(if list {
+                    "view-grid-symbolic"
+                } else {
+                    "view-list-symbolic"
+                });
+                view.set_tooltip_text(Some(&if list {
+                    gettext("Show as Grid")
+                } else {
+                    gettext("Show as List")
+                }));
+                view.set_visible(true);
+            }
+            _ => view.set_visible(false),
+        }
         let button = &imp.sort_button;
         match page.as_deref() {
             Some("albums") => {

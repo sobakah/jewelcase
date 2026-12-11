@@ -18,6 +18,8 @@ mod imp {
         pub cover: CoverImage,
         pub name: gtk::Label,
         pub count: gtk::Label,
+        /// The name and count, under the cover or beside it.
+        pub text: gtk::Box,
     }
 
     impl Default for PlaylistTile {
@@ -37,6 +39,7 @@ mod imp {
                 cover: super::super::tile_cover(),
                 name: label(&["album-title"]),
                 count: label(&["dim-label"]),
+                text: gtk::Box::new(gtk::Orientation::Vertical, 3),
             }
         }
     }
@@ -61,8 +64,9 @@ mod imp {
             obj.add_css_class("album-tile");
             self.cover.set_margin_bottom(6);
             obj.append(&self.cover);
-            obj.append(&self.name);
-            obj.append(&self.count);
+            self.text.append(&self.name);
+            self.text.append(&self.count);
+            obj.append(&self.text);
         }
     }
 
@@ -79,6 +83,14 @@ glib::wrapper! {
 impl PlaylistTile {
     pub fn new() -> Self {
         glib::Object::new()
+    }
+
+    /// A line of a list: small cover, the name and the song count.
+    pub fn new_list() -> Self {
+        let tile = Self::new();
+        let imp = tile.imp();
+        super::tile_as_list_row(tile.upcast_ref(), &imp.cover, &imp.text);
+        tile
     }
 
     pub fn bind(&self, playlist: &PlaylistObject) {

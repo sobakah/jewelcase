@@ -1035,7 +1035,7 @@ impl ArtistPage {
                 subtitle: album.year.map(|y| y.to_string()).unwrap_or_default(),
                 kind: super::ShelfKind::Album,
             };
-            let (tile, cover) = super::tile_content(&item);
+            let (tile, cover) = super::tile_content(&item, false);
             super::tooltip_when_cut(&tile);
             if let Some(url) = album.image_url.clone() {
                 covers.push((url.clone(), cover, album.cover_key()));
