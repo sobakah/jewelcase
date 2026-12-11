@@ -326,6 +326,11 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 
 ## Releasing
 
+**Offer a code review at every release** (the owner, 2026-12-11): when a release is coming
+(asked for, or suggested because changes have gathered), offer the owner a review of what
+changed since the last release's tag; it runs when the owner says so, and its fixes go in
+before the release commit.
+
 1. Raise the version in `Cargo.toml` (workspace), `meson.build` and `jewelcase.spec`; run
    `cargo update --workspace` (only the workspace crates may change in `Cargo.lock`).
 2. `CHANGELOG.md`: `## [Unreleased]` becomes `## [X.Y.Z] — YYYY-MM-DD` (the link list at the end
