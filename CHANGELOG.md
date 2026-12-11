@@ -6,6 +6,12 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Spotify playlists' pictures came back no more** once a month had passed and Spotify's
+  older pictures were removed; saved albums and followed artists only after a restart. They're
+  downloaded again right away now.
+
 ## [1.3.0] — 2026-12-11
 
 The library database doesn't change; 1.2.0 still opens it.

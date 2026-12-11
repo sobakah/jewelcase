@@ -492,6 +492,15 @@ pub fn parse_suggestion(text: &str) -> Option<(String, String, String)> {
     ))
 }
 
+/// Whether a Spotify playlist's picture (`key`, from Spotify's image URL)
+/// is downloaded: when the playlist shows another one (`stored`), or the
+/// file is gone (`has`: it's in the cover cache). Only the key was
+/// compared, and a picture removed as Spotify's older data never came
+/// back.
+fn cover_wanted(stored: Option<&str>, key: &str, has: bool) -> bool {
+    stored != Some(key) || !has
+}
+
 impl Spotify {
     fn set_syncing(&self, syncing: bool) {
         if self.imp().syncing.replace(syncing) != syncing {
@@ -1241,9 +1250,11 @@ impl Spotify {
         }
     }
 
-    /// Spotify playlists' covers, downloaded when Spotify's image changed.
-    async fn load_covers(&self) {
+    /// Spotify playlists' covers, downloaded when Spotify's image changed
+    /// or its picture is gone (Spotify's pictures expire, storage.rs).
+    pub(crate) async fn load_covers(&self) {
         let library = JewelcaseApplication::get().library();
+        let covers = crate::config::cover_cache();
         let wanted: Vec<(i64, String, String)> = library
             .db()
             .and_then(|db| db.linked_playlists().ok())
@@ -1252,12 +1263,14 @@ impl Spotify {
             .filter_map(|p| {
                 let url = p.image_url?;
                 let key = jewelcase_core::library::covers::cover_key('s', url.as_bytes());
-                (p.cover_key.as_deref() != Some(&key)).then_some((p.id, url, key))
+                cover_wanted(p.cover_key.as_deref(), &key, covers.has(&key))
+                    .then_some((p.id, url, key))
             })
             .collect();
         if wanted.is_empty() {
             return;
         }
+        let mut any = false;
         for (id, url, key) in wanted {
             let job_key = key.clone();
             let made = gtk::gio::spawn_blocking(move || {
@@ -1275,11 +1288,16 @@ impl Spotify {
             })
             .await
             .unwrap_or(false);
+            any |= made;
             if made && let Some(mut db) = library.db() {
                 let _ = db.set_spotify_cover(id, Some(&key));
             }
         }
-        library.reload_playlists();
+        if any {
+            library.reload_playlist_pictures();
+        } else {
+            library.reload_playlists();
+        }
     }
 
     /// The Spotify version of a library song: from the cache, another
@@ -2060,6 +2078,17 @@ fn boxed_list() -> gtk::ListBox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A playlist's picture is downloaded when Spotify's image changed,
+    /// and also when its file is gone under the same key (removed as
+    /// Spotify's older data, it never came back).
+    #[test]
+    fn a_playlist_picture_that_went_is_downloaded_again() {
+        assert!(cover_wanted(None, "s1", false));
+        assert!(cover_wanted(Some("s0"), "s1", true));
+        assert!(cover_wanted(Some("s1"), "s1", false));
+        assert!(!cover_wanted(Some("s1"), "s1", true));
+    }
 
     #[test]
     fn songs_added_one_after_another_go_together() {

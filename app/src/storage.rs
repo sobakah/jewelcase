@@ -91,6 +91,7 @@ fn expire_spotify() {
         if removed > 0 {
             tracing::info!("Removed {removed} pictures from Spotify kept longer than {days} days");
             crate::covers::clear();
+            JewelcaseApplication::get().spotify().reload_pictures();
         }
     });
 }
@@ -278,6 +279,7 @@ async fn clear(item: Item, before: Option<i64>) -> bool {
             .await
             .ok();
             crate::covers::clear();
+            JewelcaseApplication::get().spotify().reload_pictures();
             true
         }
         Item::Answers(kind) => {

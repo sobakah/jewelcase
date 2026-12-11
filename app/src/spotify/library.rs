@@ -292,6 +292,12 @@ impl Spotify {
         }
         self.imp().library.borrow_mut().needs_permission = needs_permission;
         self.emit_by_name::<()>("library-changed", &[]);
+        self.fetch_library_covers(urls);
+    }
+
+    /// Downloads the pictures of these saved albums and followed artists
+    /// that aren't there, and shows the sections again as they arrive.
+    fn fetch_library_covers(&self, mut urls: Vec<String>) {
         // Only covers not downloaded yet: each batch that arrives shows the
         // sections again, which is wasted work for covers already there.
         let covers = crate::config::cover_cache();
@@ -302,6 +308,30 @@ impl Spotify {
                 spotify.emit_by_name::<()>("library-changed", &[]);
             }
         });
+    }
+
+    /// Spotify's pictures were removed (expired, or cleared in
+    /// Preferences): those the grids show are downloaded again now, not at
+    /// the next sync (the playlists' never came back).
+    pub fn reload_pictures(&self) {
+        let urls: Vec<String> = JewelcaseApplication::get()
+            .library()
+            .db()
+            .map(|db| {
+                let albums = db.saved_albums().unwrap_or_default();
+                let artists = db.followed_artists().unwrap_or_default();
+                albums
+                    .into_iter()
+                    .filter_map(|a| a.image_url)
+                    .chain(artists.into_iter().filter_map(|a| a.image_url))
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.fetch_library_covers(urls);
+        if self.is_connected() {
+            let spotify = self.clone();
+            glib::spawn_future_local(async move { spotify.load_covers().await });
+        }
     }
 
     /// An artist's releases on Spotify: the stored ones while younger than

@@ -174,6 +174,9 @@ mod imp {
         pub db: OnceCell<RefCell<Database>>,
         pub settings: OnceCell<gio::Settings>,
         pub rescan_pending: Cell<bool>,
+        /// Pictures came back under keys the playlists had already: the
+        /// next reload makes their objects (and tiles) anew.
+        pub playlist_pictures_changed: Cell<bool>,
         pub watcher: RefCell<Option<WatcherHandle>>,
         /// Drives coming and going (a library folder on a USB drive or a
         /// network share mounted later).
@@ -1177,6 +1180,9 @@ impl Library {
             .collect();
         let mut unchanged: std::collections::HashMap<i64, PlaylistObject> =
             old.iter().map(|p| (p.id(), p.clone())).collect();
+        if self.imp().playlist_pictures_changed.take() {
+            unchanged.clear();
+        }
         let objects: Vec<PlaylistObject> = playlists
             .into_iter()
             .map(|playlist| {
@@ -1238,6 +1244,13 @@ impl Library {
                 }
             ));
         }
+    }
+
+    /// Reloads the playlists with their tiles made anew: pictures were
+    /// downloaded again under the keys they had.
+    pub fn reload_playlist_pictures(&self) {
+        self.imp().playlist_pictures_changed.set(true);
+        self.reload_playlists();
     }
 
     /// New or removed songs: Spotify entries are matched again (§9.5).
