@@ -16,6 +16,9 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Fixed
 
+- The bar at the top of the window no longer flashes up and pushes the library down for a
+  moment at every check for changes: it shows only while songs are read or covers made for
+  more than a moment.
 - The message on a followed Spotify playlist (*Spotify Doesn't Show These Songs*, with *Open
   in Spotify*) was cut off after the top of its icon; so could be *Empty Playlist*.
 

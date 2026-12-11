@@ -105,6 +105,22 @@ fn load_library(db: &mut Database, aliases: &Aliases) -> jewelcase_core::db::Res
     })
 }
 
+/// How long a scan that reads songs or makes covers runs before the banner
+/// shows its progress: most scans (the periodic check, a file a tool
+/// wrote) end sooner, and a banner shown for a moment pushed the library
+/// down and up again with nothing to read.
+const SCAN_BANNER_DELAY: Duration = Duration::from_millis(1500);
+
+/// Whether the scan banner shows: `Some(ZERO)` now, `Some(wait)` maybe
+/// after `wait` more, `None` not (no scan, or one that only looks for
+/// changes: `working` is false until it reads songs or makes covers).
+fn scan_banner_due(scanning: bool, working: bool, running: Duration) -> Option<Duration> {
+    if !scanning || !working {
+        return None;
+    }
+    Some(SCAN_BANNER_DELAY.saturating_sub(running))
+}
+
 /// How often the library folders are checked without a watcher event.
 const PERIODIC_SCAN_S: u32 = 30 * 60;
 
@@ -120,6 +136,10 @@ mod imp {
         /// Shown in the scan banner.
         #[property(get)]
         pub scan_status: RefCell<String>,
+        /// When the running scan started, and whether it found work (songs
+        /// to read, covers to make): the banner waits for both.
+        pub scan_started: Cell<Option<std::time::Instant>>,
+        pub scan_working: Cell<bool>,
         /// True if the library has no albums.
         #[property(get)]
         pub empty: Cell<bool>,
@@ -1738,6 +1758,8 @@ impl Library {
             return;
         }
         imp.scanning.set(true);
+        imp.scan_started.set(Some(std::time::Instant::now()));
+        imp.scan_working.set(false);
         self.notify_scanning();
         self.set_scan_status(&gettext("Looking for music…"));
 
@@ -1829,7 +1851,18 @@ impl Library {
                 .replace("{total}", &total.to_string()),
             ScanProgress::AlbumsReady => return,
         };
+        self.imp().scan_working.set(true);
         self.set_scan_status(&status);
+    }
+
+    /// Whether the scan banner shows (see `scan_banner_due`).
+    pub fn scan_banner_due(&self) -> Option<Duration> {
+        let imp = self.imp();
+        let running = imp
+            .scan_started
+            .get()
+            .map_or(Duration::ZERO, |started| started.elapsed());
+        scan_banner_due(imp.scanning.get(), imp.scan_working.get(), running)
     }
 
     fn set_scan_status(&self, status: &str) {
@@ -1933,6 +1966,19 @@ fn spotify_cover(source: &str, linked: bool, key: Option<String>) -> Option<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A scan that only looks for changes never shows the banner; one
+    /// that reads songs shows it once it has run a while, not at once (it
+    /// flashed for a split second at every check).
+    #[test]
+    fn the_scan_banner_waits_for_a_scan_with_work() {
+        let ms = Duration::from_millis;
+        assert_eq!(scan_banner_due(true, false, ms(5000)), None);
+        assert_eq!(scan_banner_due(false, true, ms(5000)), None);
+        assert_eq!(scan_banner_due(true, true, ms(200)), Some(ms(1300)));
+        assert_eq!(scan_banner_due(true, true, ms(1500)), Some(Duration::ZERO));
+        assert_eq!(scan_banner_due(true, true, ms(9000)), Some(Duration::ZERO));
+    }
 
     #[test]
     fn a_published_playlist_shows_spotifys_cover_too() {

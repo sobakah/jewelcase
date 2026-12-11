@@ -171,6 +171,8 @@ mod imp {
         #[template_child]
         pub playlist_panel: TemplateChild<PlaylistPanel>,
         pub settings: OnceCell<gio::Settings>,
+        /// Shows the scan banner once a scan with work has run a while.
+        pub scan_banner_timer: RefCell<Option<glib::SourceId>>,
         pub sorter: OnceCell<gtk::CustomSorter>,
         /// The album genre shown, or all (None).
         pub genre_filter: RefCell<Option<String>>,
@@ -2123,10 +2125,45 @@ impl JewelcaseWindow {
         imp.albums_stack.set_visible_child_name(page);
     }
 
+    /// The scan banner: only for a scan that reads songs or makes covers
+    /// and has run a while (`Library::scan_banner_due`).
     fn update_banner(&self, library: &crate::library::Library) {
-        let banner = &self.imp().scan_banner;
+        let imp = self.imp();
+        let banner = &imp.scan_banner;
         banner.set_title(&library.scan_status());
-        banner.set_revealed(library.scanning());
+        match library.scan_banner_due() {
+            Some(wait) if wait.is_zero() => {
+                if let Some(timer) = imp.scan_banner_timer.take() {
+                    timer.remove();
+                }
+                if !banner.is_revealed() {
+                    tracing::debug!("Scan banner shown: {}", library.scan_status());
+                }
+                banner.set_revealed(true);
+            }
+            Some(wait) => {
+                if imp.scan_banner_timer.borrow().is_none() {
+                    let timer = glib::timeout_add_local_once(
+                        wait,
+                        glib::clone!(
+                            #[weak(rename_to = window)]
+                            self,
+                            move || {
+                                window.imp().scan_banner_timer.replace(None);
+                                window.update_banner(&JewelcaseApplication::get().library());
+                            }
+                        ),
+                    );
+                    imp.scan_banner_timer.replace(Some(timer));
+                }
+            }
+            None => {
+                if let Some(timer) = imp.scan_banner_timer.take() {
+                    timer.remove();
+                }
+                banner.set_revealed(false);
+            }
+        }
     }
 
     /// Development aid: `JEWELCASE_SCREENSHOT=out.png` renders the window to
