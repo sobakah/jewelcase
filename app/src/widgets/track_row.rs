@@ -26,6 +26,7 @@ mod imp {
         pub hovered: std::cell::Cell<bool>,
         pub revealer: gtk::Revealer,
         pub details_built: RefCell<bool>,
+        pub dot: gtk::Box,
     }
 
     #[glib::object_subclass]
@@ -114,7 +115,16 @@ impl TrackRow {
             .artist
             .clone()
             .filter(|a| !a.eq_ignore_ascii_case(album_artist));
-        let text = super::song_lines(&track.title(), track.is_stand_in(), artist.as_deref());
+        imp.dot.add_css_class("playlist-dot");
+        imp.dot.set_valign(gtk::Align::Center);
+        imp.dot.set_visible(false);
+        imp.dot.set_tooltip_text(Some(&gettext("In a playlist")));
+        let text = super::song_lines_with(
+            &track.title(),
+            track.is_stand_in(),
+            artist.as_deref(),
+            Some(imp.dot.upcast_ref()),
+        );
 
         let duration = gtk::Label::builder()
             .label(format::duration(track.duration_ms()))
@@ -190,6 +200,15 @@ impl TrackRow {
 
     pub fn track(&self) -> &TrackObject {
         self.imp().track.get().expect("set in new()")
+    }
+
+    /// Shows the dot after the title: a playlist has this song.
+    pub fn set_in_playlist(&self, listed: bool) {
+        self.imp().dot.set_visible(listed);
+    }
+
+    pub fn is_in_playlist(&self) -> bool {
+        self.imp().dot.is_visible()
     }
 
     pub fn set_playing(&self, playing: bool) {

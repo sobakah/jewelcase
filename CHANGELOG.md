@@ -6,6 +6,11 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A dot after a song's title in an album** when one of your playlists has it, as in
+  Jewelcase Mobile; Liked Songs doesn't count.
+
 ### Fixed
 
 - The message on a followed Spotify playlist (*Spotify Doesn't Show These Songs*, with *Open

@@ -1143,6 +1143,16 @@ mod tests {
         let playlists = db.playlists().unwrap();
         let names: Vec<&str> = playlists.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["Liked Songs", "A Local One", "On Spotify"]);
+        // A liked song isn't "in a playlist" (the album panel's dot).
+        let hello: i64 = db
+            .conn
+            .query_row("SELECT id FROM track", [], |row| row.get(0))
+            .unwrap();
+        assert!(!db.in_a_playlist(hello, None).unwrap());
+        assert!(!db.in_a_playlist(0, Some("spotify:track:hello")).unwrap());
+        db.add_to_playlist(playlists[1].id, &[hello], None, 4)
+            .unwrap();
+        assert!(db.in_a_playlist(hello, None).unwrap());
         assert!(playlists[0].is_liked_songs() && !playlists[0].editable);
         assert!(!playlists[2].is_liked_songs());
         assert_eq!(
@@ -1514,6 +1524,9 @@ mod tests {
         assert_eq!(found, [mine, theirs]);
         // Only a likely match: the Spotify entry may be another version.
         assert!(db.playlists_containing(two, None).unwrap().is_empty());
+        assert!(db.in_a_playlist(one, None).unwrap());
+        assert!(!db.in_a_playlist(two, None).unwrap());
+        assert!(db.in_a_playlist(0, Some("spotify:track:two")).unwrap());
         // The streamed song finds the library song's playlist too.
         let stream = db
             .stream_track_id(&StreamInfo {

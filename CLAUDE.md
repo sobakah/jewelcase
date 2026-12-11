@@ -441,17 +441,16 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 
 - 1.0.0 released 2026-12-06 (the owner asked), with Jewelcase Mobile 1.0.0; the pre-releases
   before it stay on GitHub as an archive and aren't mentioned in the repository.
-- The pull from the NAS (CONCEPT.md §6.5, 2026-12-03, the owner asked): the owner ran a pull
-  from the mounted share in the test Flatpak; WebDAV is tested against a stand-in and rclone
-  over loopback, not the real NAS. The desktop logs in as its own user, which the owner added to
+- The pull from the NAS (CONCEPT.md §6.5, 2026-12-03, the owner asked): the owner pulled from
+  the mounted share (test Flatpak) and over WebDAV from the real NAS (2026-12-11). The desktop logs in as its own user, which the owner added to
   nas-services' `secrets/webdav_htpasswd` and its `docs/jewelcase.md` (2026-12-03). A pulled
   copy changed here stays until the NAS's file changes (`nas/src/plan.rs`), the phone's rule.
 - Syncing with a device is opt-in (2026-11-26, the owner asked, with Jewelcase Mobile 707a75e;
-  `sync-on-devices`; once, `sync-opt-in` keeps the devices known and not turned off). Not tried
-  in the running app: check the sync with the phone still runs after updating.
+  `sync-on-devices`; once, `sync-opt-in` keeps the devices known and not turned off). The owner
+  checked the sync with the phone after updating (2026-12-11).
 - The shuffle spreads an artist's songs and albums out (2026-11-26, the owner asked, after
-  Jewelcase Mobile d97f2bf) (`core/src/spread.rs`, CONCEPT.md §7). Tested in the core,
-  not tried in the running app. Jewelcase Mobile has the same algorithm in Kotlin
+  Jewelcase Mobile d97f2bf) (`core/src/spread.rs`, CONCEPT.md §7). The owner tried it in
+  the running app (2026-12-11). Jewelcase Mobile has the same algorithm in Kotlin
   (`playback/SpreadShuffle.kt`): change both together.
 - The artist page has two ↻ icons with different jobs ("Look Up Again" for the artist's
   information at the top, "Ask Spotify Again" for the releases); the owner chose to leave it for

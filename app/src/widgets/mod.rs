@@ -208,6 +208,17 @@ pub fn disconnect_with(
 /// player), and the icon is in the middle of both lines, like the rest of
 /// the row (the number, the buttons).
 pub fn song_lines(title: &str, from_spotify: bool, subtitle: Option<&str>) -> gtk::Widget {
+    song_lines_with(title, from_spotify, subtitle, None)
+}
+
+/// `song_lines` with `after_title` right after the title (the album panel's
+/// playlist dot), not at the row's end.
+pub fn song_lines_with(
+    title: &str,
+    from_spotify: bool,
+    subtitle: Option<&str>,
+    after_title: Option<&gtk::Widget>,
+) -> gtk::Widget {
     use gtk::prelude::*;
     let grid = gtk::Grid::builder()
         .column_spacing(6)
@@ -224,7 +235,15 @@ pub fn song_lines(title: &str, from_spotify: bool, subtitle: Option<&str>) -> gt
         .hexpand(true)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
-    grid.attach(&label, 1, 0, 1, 1);
+    if let Some(after) = after_title {
+        label.set_hexpand(false);
+        let line = gtk::Box::builder().spacing(8).hexpand(true).build();
+        line.append(&label);
+        line.append(after);
+        grid.attach(&line, 1, 0, 1, 1);
+    } else {
+        grid.attach(&label, 1, 0, 1, 1);
+    }
     if let Some(subtitle) = subtitle {
         grid.attach(
             &gtk::Label::builder()
@@ -404,6 +423,25 @@ mod tests {
                 .expect("a grid");
             assert!(one.child_at(0, 0).is_some_and(|c| c.is::<gtk::Image>()));
             assert!(one.child_at(0, 1).is_none());
+        });
+    }
+
+    /// The playlist dot follows the title, not the row's end: the title
+    /// doesn't take the line's spare width.
+    #[test]
+    fn a_widget_after_the_title_sits_beside_it() {
+        use gtk::prelude::*;
+        crate::gtk_test::run(|| {
+            let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let lines =
+                super::song_lines_with("Song", false, Some("Artist"), Some(dot.upcast_ref()))
+                    .downcast::<gtk::Grid>()
+                    .expect("a grid");
+            let line = lines.child_at(1, 0).expect("the title's line");
+            let title = line.first_child().expect("the title");
+            assert!(title.is::<gtk::Label>() && !title.hexpands());
+            assert_eq!(title.next_sibling().as_ref(), Some(dot.upcast_ref()));
+            assert!(line.hexpands());
         });
     }
 }

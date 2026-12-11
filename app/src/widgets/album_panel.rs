@@ -149,6 +149,23 @@ mod imp {
                 move |_| obj.update_playing()
             ));
             crate::widgets::disconnect_with(&*obj, &player, id);
+            // A song added to or taken out of a playlist: its dot.
+            let library = JewelcaseApplication::get().library();
+            let id = library.connect_local(
+                "playlists-changed",
+                false,
+                glib::clone!(
+                    #[weak]
+                    obj,
+                    #[upgrade_or]
+                    None,
+                    move |_| {
+                        obj.update_listed();
+                        None
+                    }
+                ),
+            );
+            crate::widgets::disconnect_with(&*obj, &library, id);
             // A click on the title copies it.
             self.title.set_cursor_from_name(Some("pointer"));
             self.title
@@ -629,6 +646,7 @@ impl AlbumPanel {
             rows.push(row);
         }
         imp.rows.replace(rows);
+        self.update_listed();
         // Another album, or another version: what was chosen there is
         // dropped; the same songs read again stay chosen.
         imp.selection
@@ -676,6 +694,14 @@ impl AlbumPanel {
                 row.remove_css_class("highlighted");
             });
         });
+    }
+
+    /// The dot after the songs a playlist has (as on Jewelcase Mobile).
+    fn update_listed(&self) {
+        let library = JewelcaseApplication::get().library();
+        for row in self.imp().rows.borrow().iter() {
+            row.set_in_playlist(library.in_a_playlist(row.track()));
+        }
     }
 
     fn update_playing(&self) {

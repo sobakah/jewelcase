@@ -1305,6 +1305,18 @@ impl Library {
             .unwrap_or_default()
     }
 
+    /// Whether a playlist other than Liked Songs has this song (the album
+    /// panel's dot), found as in `playlists_containing`.
+    pub fn in_a_playlist(&self, track: &TrackObject) -> bool {
+        let device_uri = JewelcaseApplication::get()
+            .spotify()
+            .device_song_uri(track.id());
+        let id = if device_uri.is_some() { 0 } else { track.id() };
+        self.db()
+            .and_then(|db| db.in_a_playlist(id, device_uri.as_deref()).ok())
+            .unwrap_or(false)
+    }
+
     /// The playlist's Spotify link, when edits go to Spotify too (§9.6).
     fn spotify_link(&self, id: i64) -> Option<LinkedPlaylist> {
         self.db()?.linked_playlist(id).ok().flatten()

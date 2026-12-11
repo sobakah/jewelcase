@@ -2052,6 +2052,30 @@ impl Database {
         Ok(playlists)
     }
 
+    /// Whether a playlist other than Liked Songs has this song, found as in
+    /// `playlists_containing` (the dot after a title in the album panel:
+    /// songs the user put in a playlist, as on Jewelcase Mobile).
+    pub fn in_a_playlist(&self, track_id: i64, uri: Option<&str>) -> Result<bool> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "WITH uri(uri) AS (
+                 SELECT uri FROM stream_track WHERE id = -?1
+                 UNION SELECT uri FROM spotify_track
+                   WHERE track_id = ?1 AND confidence = 'sure' AND uri IS NOT NULL
+                 UNION SELECT ?2 WHERE ?2 IS NOT NULL
+             ), local(id) AS (
+                 SELECT ?1 WHERE ?1 > 0
+                 UNION SELECT track_id FROM spotify_track
+                   WHERE confidence = 'sure' AND uri IN (SELECT uri FROM uri)
+             )
+             SELECT EXISTS (
+                 SELECT 1 FROM playlist_item i JOIN playlist p ON p.id = i.playlist_id
+                 WHERE p.spotify_id IS NOT '{LIKED_SONGS}'
+                   AND (i.spotify_uri IN (SELECT uri FROM uri)
+                        OR i.local_track_id IN (SELECT id FROM local)))"
+        ))?;
+        Ok(stmt.query_row(params![track_id, uri], |row| row.get(0))?)
+    }
+
     /// The playlist entries of this song (see `playlists_containing`), as
     /// (playlist, entry) pairs ordered by playlist.
     pub fn song_entries(&self, track_id: i64, uri: Option<&str>) -> Result<Vec<(i64, i64)>> {

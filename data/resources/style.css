@@ -114,6 +114,15 @@ listview.playlist-songs > row.activatable:hover > .track-row.chosen {
   font-weight: bold;
 }
 
+/* After a song's title in the album panel: a playlist has the song
+   (as on Jewelcase Mobile; Liked Songs doesn't count). */
+.playlist-dot {
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 9999px;
+  background-color: var(--accent-color);
+}
+
 .expand-button:checked {
   transform: rotate(180deg);
 }
