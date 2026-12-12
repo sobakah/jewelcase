@@ -958,7 +958,7 @@ impl Database {
         info.map(|info| self.stream_track_id(&info)).transpose()
     }
 
-    // ISRCs from MusicBrainz (§9.5, step 2) -------------------------------------
+    // ISRCs from MusicBrainz (§9.5) ---------------------------------------------
 
     /// Albums (MusicBrainz release IDs) with songs that have no ISRC, not
     /// asked for since `since`.

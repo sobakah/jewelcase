@@ -1,5 +1,5 @@
 //! Jewelcase's GTK-free core: library database, scanner, queue and playback
-//! (CONCEPT.md §2, "Crate / module layout").
+//! (CONCEPT.md §2).
 
 pub mod analysis;
 pub mod db;

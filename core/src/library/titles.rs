@@ -174,7 +174,7 @@ pub fn genre_key(genre: &str) -> String {
     words.join(" ")
 }
 
-/// Whether a genre marks a soundtrack (§3.4 rule 4).
+/// Whether a genre marks a soundtrack (§3.4).
 pub fn is_soundtrack_genre(genre: &str) -> bool {
     genre_key(genre) == "soundtrack"
 }

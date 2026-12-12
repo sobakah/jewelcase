@@ -71,7 +71,7 @@ pub enum Job {
         reply: async_channel::Sender<Result<Vec<(String, PortraitCandidate)>, String>>,
     },
     /// ISRCs of an album's songs from MusicBrainz, for matching Spotify
-    /// entries (§9.5, step 2); replies how many were found.
+    /// entries (§9.5); replies how many were found.
     ReleaseIsrcs {
         release: String,
         reply: async_channel::Sender<Result<usize, String>>,

@@ -1360,7 +1360,7 @@ impl Spotify {
             return Ok(not_found());
         };
         let mut local = local_track(&track);
-        // MusicBrainz' when the file has none (§9.5, step 2).
+        // MusicBrainz' when the file has none (§9.5).
         if local.isrcs.is_empty() {
             local.isrcs = library
                 .db()

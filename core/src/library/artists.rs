@@ -17,7 +17,7 @@ use super::TrackRecord;
 use super::grouping::AlbumInfo;
 use super::titles;
 
-/// Separators inside joint credits (§3.3 rule 3.3). Deliberately not a
+/// Separators inside joint credits (§3.3). Deliberately not a
 /// plain "x", because of "TOMORROW X TOGETHER".
 const CREDIT_SEPARATORS: &[&str] = &[" & ", ", ", " × ", " / ", " and ", " und "];
 

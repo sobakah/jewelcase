@@ -724,7 +724,7 @@ impl Library {
     }
 
     /// ISRCs from MusicBrainz for albums whose songs have none, so Spotify
-    /// entries match them surely (§9.5, step 2). With online lookups on;
+    /// entries match them surely (§9.5). With online lookups on;
     /// one request per album, asked again after half a year. Spotify
     /// entries are matched again afterwards.
     pub fn lookup_isrcs(&self) {

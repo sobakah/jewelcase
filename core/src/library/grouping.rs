@@ -211,7 +211,7 @@ fn build_album(key: String, tracks: &[&TrackRecord]) -> AlbumInfo {
     let edition = most_common(&|t| t.tags.release_comment.clone()).or(title_edition);
 
     // Without an album artist tag: the track artist of most songs (more
-    // than half, §3.3 rule 2), else "Various Artists" (an untagged
+    // than half, §3.3), else "Various Artists" (an untagged
     // compilation mustn't be credited to whoever has the most songs).
     let majority_artist = || {
         let artist = most_common(&|t| t.tags.artist.clone())?;

@@ -1,4 +1,4 @@
-# A Flatpak of the working tree, for testing (CONCEPT.md §13, phase 9).
+# A Flatpak of the working tree, for testing (CONCEPT.md §12).
 # Build and install it with `make flatpak` (or a bundle file with
 # `make flatpak-bundle`); see build-aux/flatpak/README.md.
 #

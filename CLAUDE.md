@@ -86,6 +86,8 @@ Silverblue, Bluefin and other image-based systems* under its installation.
 - `CLAUDE.md` is for Claude sessions: the same section order in every repository. Keep a reason
   only where it stops a session from undoing a decision.
 - Update README and CHANGELOG in the commit that changes the behaviour.
+- Before changing or reworking a document, read [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md):
+  what belongs where, length, how to check each claim against the program.
 
 ### Wording
 
@@ -116,24 +118,25 @@ metadata/   MusicBrainz, Wikidata, Commons and Deezer lookups
 spotify/    Spotify login (OAuth PKCE) and Web API
 soloist/    Spotify Soloist over its local WebSocket API, and soloistd
 stream/     optional librespot streaming (feature `spotify-stream`)
-nas/        the pull of the library from a NAS (WebDAV or a mounted share): plan, copy, record;
-            no GTK (app/src/nas.rs runs it; CONCEPT.md §6.5)
+nas/        the pull of the library from a NAS: plan, copy, record; no GTK (app/src/nas.rs runs
+            it; CONCEPT.md §6.5)
 tools/      lyrembed, cdport and tag editors: commands, configs, D-Bus names; lyrembed's network
-            API client (lyrembed_server.rs, for a lyrembed on a NAS)
+            API client (lyrembed_server.rs)
 data/       desktop file, metainfo, settings schema, icons, UI (data/resources: Blueprint, CSS)
 po/         translations (German), kept in step by build-aux/translations.py
+docs/       DOCUMENTATION.md: how to write and rework documentation
 build-aux/  headless.sh (test session), flatpak/ (test and release Flatpak manifests), cargo-build.sh
 ```
 
-- Meson builds the UI resources (Blueprint, CSS, icons) and runs Cargo, which embeds the GResource
-  bundle: a binary built by Cargo alone won't start (`cargo check`/`clippy` work on their own).
+- Meson builds the UI resources and runs Cargo, which embeds them: a binary built by Cargo alone
+  won't start (`cargo check`/`clippy` work on their own).
 - App ID `io.github.sobakah.Jewelcase`; development builds are `io.github.sobakah.Jewelcase.Devel`
   (own data, settings and keyring entries; striped header bar; the version shows the commit,
   "-dirty" with uncommitted changes).
-- Target: Fedora 45 (GNOME 51, GTK 4.24, libadwaita 1.10). Other distributions are meant to come
-  through the Flatpak, not through lower version floors or native packages.
-- Repository: `sobakah/jewelcase` on GitHub, public: everything committed, history
-  included, can be read by anyone; personal details belong in `CLAUDE.local.md`.
+- Target: Fedora 45 (GNOME 51, GTK 4.24, libadwaita 1.10). Don't propose lower version floors or
+  native packages for other distributions: the Flatpak is the route.
+- The repository is **public**, history included: personal details belong in `CLAUDE.local.md`.
+- Code comments cite CONCEPT.md by section number: keep the numbers.
 
 ## Commands
 
@@ -152,7 +155,7 @@ sudo dnf install cargo rust rustfmt clippy cargo-rpm-macros \
 ```sh
 make build      # meson setup + compile into _build (profile development, -Dspotify_stream=true)
 make run        # runs _build/app/jewelcase with GSETTINGS_SCHEMA_DIR=_build/data
-make test       # cargo tests + desktop file, metainfo and icon validation (meson test);
+make test       # cargo tests + desktop file, metainfo, icon and translation checks (meson test);
                 # about 40 s after a small change, much longer after a full rebuild
 make po         # new and changed texts into po/*.po, to be translated there
 make lint       # fmt --check + clippy (without the spotify-stream feature)
@@ -170,19 +173,22 @@ cargo clippy --workspace --all-targets --features spotify-stream -- -D warnings
 make test
 ```
 
-`JEWELCASE_LOG=debug` (or `trace`, `warn`) sets the log level; the log goes to the journal, with
-Spotify request counts per kind (hourly and at quit). Started from the dash, its lines carry the
-launcher's name (`journalctl --user | grep jewelcase::`), not `-t jewelcase`; after the update banner's
-restart they go nowhere. For Soloist trouble read soloistd's log first
-(`journalctl --user -t soloistd`): every song start, pause (a seek shows as one) and volume change,
-to the millisecond.
-`JEWELCASE_FRAME_STATS=1` logs each animation's frame rate, longest frame and painting time, and
-each frame over 10 ms with its phases (also in release builds): measure before changing anything
-for "it feels slow". `JEWELCASE_FRAME_DUMP=FOLDER:FROM:TO` (debug builds) saves every frame painted
-from FROM to TO seconds after the window appears, at half size, to see an animation frame by frame
-(it slows the frames it saves: time them without it). Headless runs render on
-the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
-(`CLAUDE.local.md`).
+**Logs** go to the journal; `JEWELCASE_LOG=debug` (or `trace`, `warn`) sets the level. They hold
+Spotify's request counts per kind, hourly and at quit.
+
+- Started from the dash, the lines carry the launcher's name: `journalctl --user | grep
+  jewelcase::`, not `-t jewelcase`. After the update banner's restart they go nowhere.
+- For Soloist trouble read soloistd's log first (`journalctl --user -t soloistd`): every song
+  start, pause (a seek shows as one) and volume change, to the millisecond.
+
+**"It feels slow"**: measure before changing anything.
+
+- `JEWELCASE_FRAME_STATS=1` logs each animation's frame rate, longest frame and painting time, and
+  each frame over 10 ms with its phases (also in release builds).
+- `JEWELCASE_FRAME_DUMP=FOLDER:FROM:TO` (debug builds) saves every frame painted from FROM to TO
+  seconds after the window appears, at half size. It slows the frames: time them without it.
+- Headless runs render on the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's
+  screen (`CLAUDE.local.md`).
 
 ## Rules that must not break
 
@@ -190,18 +196,21 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
   `~/.local/share/io.github.sobakah.Jewelcase/`, the settings, soloistd's config, the Spotify
   account. Never write to them in tests; open the database with `sqlite3 -readonly`.
 - **Jewelcase never changes music files**; the companion tools do. Don't rewrite music files
-  without asking. The one writer in the music folder is the pull from a NAS (the owner,
-  2026-12-03, as on Jewelcase Mobile): it **only copies whole files from the NAS and moves only
-  its own copies to the trash** (those in its record, and only after the user agreed); a file
-  it would replace that isn't its own unchanged copy goes to the trash first (none: not
-  replaced). Never another file of the music folder (CONCEPT.md §6.5).
+  without asking. The one writer in the music folder is the pull from a NAS (the owner's decision,
+  as on Jewelcase Mobile): it **only copies whole files from the NAS and moves only its own copies
+  to the trash** (those in its record, and only after the user agreed); a file it would replace
+  that isn't its own unchanged copy goes to the trash first (none: not replaced). Never another
+  file of the music folder (CONCEPT.md §6.5).
 - **Don't read or print secrets**: Spotify tokens, the gh token, the Soloist API key (soloistd's
   `config.json` holds it: read only the keys you need, e.g. `device_name`, `websocket`).
 - **Tests that open windows or play audio run in `build-aux/headless.sh`** (see Testing). If
   something can only be tried on the real desktop or speakers, warn and ask first.
 - **Don't touch `~/.local/share/dbus-1/services`**: the owner's real service files for cdport
   and lyrembed.
-- **Keep the migration from the old name, Gatefold** (installations of Gatefold still exist):
+- **Never edit a migration** (`core/src/db/0NN_*.sql`) once a build has run it, development builds
+  and the test Flatpak included: add a new one. (029 was edited the day it was written;
+  `release_seen_column` in `core/src/db.rs` repairs the databases that broke.)
+- **Keep the migration from the old name, Gatefold** (installations of it still exist):
   - `app/src/rename.rs`, on the first start: moves Gatefold's data, cache and config folders to
     the new app ID, copies its dconf settings with the `dconf` CLI while Jewelcase has none (only
     with the dconf backend), swaps a pinned dash launcher. Not in a Flatpak.
@@ -215,134 +224,140 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
   - None of this goes into the README or the CHANGELOG.
 - **Keep `_build/target`** between commits (it's tens of GB). Only suggest deleting it above
   ~20 GB or at a release, and ask.
-- Don't propose lowering the GTK/libadwaita requirement or native packages for other
-  distributions (the Flatpak is the route).
+- soloistd's `device_name` is the owner's config; don't change it unasked.
 
 ## Conventions
 
 - Commits go directly on `main` (history is linear) and end with
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. They are authored as
   `sobakah <88095929+sobakah@users.noreply.github.com>` (the repository's git config): the
-  owner's name and personal email must not appear in commits (the history was rewritten for
-  that before the repository went public).
+  owner's name and personal email must not appear in commits.
 - **Change UI elements everywhere they appear**, unasked: grips, panel slides, buttons. Grep for
   the style class or widget (`.grip`, `SlideView`, `panel-close-handle`, `sheet-close-handle`) and
   bring every place in line, or say why one can't follow.
-- Tooltips: common symbols (play, pause, next, volume, close, ⋮) have no tooltip, only an
-  accessible label (`widgets::set_accessible_label`); less common icons keep one, with the key
-  combination if there is one. Shuffle and repeat have one that names the current mode (the
-  owner's choice). Tooltips use GTK's own timing (the owner had a one-second wait removed).
+- Tooltips: common symbols (play, pause, next, volume, close, ⋮) have none, only an accessible
+  label (`widgets::set_accessible_label`); less common icons keep one, with the key combination if
+  there is one. Shuffle's and repeat's name the current mode (the owner's choice). GTK's own
+  timing (the owner had a one-second wait removed).
 - **Translations** (`po/`, German complete): a commit that adds or changes a text also has its
-  German. `make po` brings the texts into `po/de.po`, `make test` fails while one is missing or
+  German. `make po` brings the texts into `po/de.po`; `make test` fails while one is missing or
   lost a placeholder or mnemonic. Never Meson's `jewelcase-update-po`: xgettext doesn't see texts
   inside Rust macros (`glib::clone!`) and would drop about 90. German as GNOME's: *Sie*, „…“,
   a no-break space before "…", *Titel* (song), *Liedtext*, *Warteschlange*, *Playlist*. Dates and
   decimal separators are translatable formats; words with two meanings get a context
   (`npgettext`).
-- **The language** (`app/src/i18n.rs`, setting `language`): put into `LANGUAGE` before GTK starts,
-  so a change needs a restart (`app/src/restart.rs`, which `exec`s the program in its own process:
-  a Flatpak's sandbox ends with it). A new language: `po/LINGUAS`, `LANGUAGES` in `i18n.rs` and the
-  schema's choices (a test compares them).
+- **The language** (`app/src/i18n.rs`, setting `language`) is put into `LANGUAGE` before GTK
+  starts, so a change needs a restart (`app/src/restart.rs` `exec`s the program in its own
+  process: a Flatpak's sandbox ends with it). A new language: `po/LINGUAS`, `LANGUAGES` in
+  `i18n.rs` and the schema's choices (a test compares them).
 - Settings are GSettings keys in `data/io.github.sobakah.Jewelcase.gschema.xml.in`.
-- **Keep what's learnt online, and cache what's slow** (the owner, 2026-12-06): anything that
-  saves requests to Spotify's API or to free services (MusicBrainz, Wikidata, LRCLIB, Deezer),
-  and any local cache that makes the app quicker, is worth doing unasked; suggest the larger
-  ones. Answers that don't change are kept for good, misses and changing ones for a while;
-  Spotify's only up to `spotify-keep-days` (default a month: its Developer Terms forbid keeping
-  them indefinitely; the owner, 2026-12-10; *For Good* is the user's choice);
-  each kept kind gets a row in Preferences → Online → *Kept on This Computer*
-  (`app/src/storage.rs`, `CacheKind`). The list of what's kept: CONCEPT.md §9.10.
+- **Keep what's learnt online, and cache what's slow** (the owner's wish): anything that saves
+  requests to Spotify or to free services, and any local cache that makes the app quicker, is
+  worth doing unasked; suggest the larger ones. Each kept kind gets a row in Preferences → Online
+  → *Kept on This Computer* (`app/src/storage.rs`, `CacheKind`). How long each is kept, and why
+  Spotify's answers go after a month: CONCEPT.md §9.10.
 - A hidden extra, not in the README: ↑ ↑ ↓ ↓ ← → ← → B A in the main window toggles `jewel-cases`
-  (album covers drawn in CD jewel cases, `widgets/cover_image.rs` `draw_case`).
-- Companion tools (`app/src/tools.rs`, `tools/`): cdport and lyrembed are used over D-Bus whenever
-  their `GetInfo` answers, else as programs (found in `PATH`, then `~/.local/bin`). Features are
-  detected (`lyrembed romanize --help` for `--stdio`), not read from version numbers.
+  (covers drawn in CD jewel cases, `draw_case` in `widgets/cover_image.rs`).
+- **Companion tools** (`app/src/tools.rs`, `tools/`; CONCEPT.md §10): over D-Bus whenever their
+  `GetInfo` answers, else as programs. Features are detected (`lyrembed romanize --help` for
+  `--stdio`), not read from version numbers.
 - **lyrembed on a server** (`lyrembed-server*` settings, the key in the keyring as
-  `lyrembed-server-key`): albums in its music folder go there (`Tools::server_folder`), all else
-  stays as above; romanization and aliases ask the lyrembed here first. Its TLS roots are the
+  `lyrembed-server-key`): `Tools::server_folder` says which albums go there. Its TLS roots are the
   system's bundle file plus the certificates in `lyrembed-server-certificate` (ureq's
   `RootCerts::Specific`; no new crate, and the Flatpak sees only its runtime's bundle).
-  The file watcher misses its writes: the library is rescanned when its run or page ends.
 
 ## Testing
 
-- **Headless session**: `build-aux/headless.sh COMMAND` gives a headless mutter (its language is `LANG`'s:
-  set `LANG=en_GB.UTF-8` for English screenshots), its own D-Bus
-  session, in-memory GSettings, silent audio (`JEWELCASE_SILENT=1`), no browser, no keyring, and
-  its own data in `_build/headless/` (or `$JEWELCASE_HEADLESS_STATE`). Always set
-  `GSETTINGS_SCHEMA_DIR=$PWD/_build/data`.
-  ```sh
-  GSETTINGS_SCHEMA_DIR=$PWD/_build/data JEWELCASE_SCREENSHOT=<scratchpad>/shot.png \
-      build-aux/headless.sh _build/app/jewelcase
-  ```
-- **Screenshot hooks** (debug builds; all in `setup_screenshot` in `app/src/window.rs`):
-  `JEWELCASE_SCREENSHOT`, `_DELAY`, `_SIZE` (with `JEWELCASE_HEADLESS_MONITOR=WxH` for a taller
-  screen: the mini player covers the bottom), `_SETTINGS="key=value …"`, `_PLAY=1`, `_ACTIONS`,
-  `_LATE_ACTIONS`, `_TIMED_ACTIONS="8:win.x …"`, `_SCROLL="9:600"` (the open panel or page with a
-  cover backdrop scrolled down 600 px over a second, at 9 s; mutter's pointer axis events don't
-  reach it headless), `_RESIZE="7:900x1000 9.5:1600x1000"` (the
-  window resized at those seconds; with `JEWELCASE_FRAME_DUMP` to see it frame by frame),
-  `_PAGE_ACTIONS` (artist page/album panel actions after 4 s), `_ALBUM`, `_ARTIST`, `_PLAYLIST=name`, `_ADD_SONGS=text`, `_ADD_SPOTIFY=1`,
-  `_FILTER_SONGS=text` (both 2 s after the playlist opens), `_PREFS=<page>`, `_SEARCH`,
-  `_SPOTIFY=1` (connect), `_STREAM=1`, `_EDITS`, `_PUBLISH`, `_DEVICE`, `_IMPORT`,
-  `_NEW_RELEASES=1` (the bell's feed opened 12 s in, also saved as `<name>-popover.png`; use a
-  `_DELAY` of 20, a screenshot while it opens loses both; `=open` clicks its first release),
-  `JEWELCASE_SCREENSHOT_UPDATE=1` (the update dialog after the check).
-- The headless library scans the owner's music folder **read-only** (through `user-dirs.dirs`).
-- **Real clicks headless**: mutter's `org.gnome.Mutter.RemoteDesktop` on the private bus. The
-  session dies with its caller, so use one process (Python `Gio.DBus`): `CreateSession`, `Start`,
-  `NotifyPointerMotionRelative(-10000,-10000)` then `(x,y)`, `NotifyPointerButton(272, true/false)`.
-  Keys: `NotifyKeyboardKeysym(keysym, true/false)`; the first key after `Start` is lost (send
-  Shift first). The screenshot hook renders the window only: tooltips don't show in it.
-- **Spotify without the account**: debug builds talk to
-  `JEWELCASE_SPOTIFY_TEST_SERVER=http://127.0.0.1:<port>` and complete the login by themselves.
-  The stand-in server is a throwaway Python script in the scratchpad (not in the repo):
-  `POST /api/token`, `GET /v1/me`, `/v1/search` (tracks, artists), `/v1/artists/<id>/albums`, an
-  empty page for everything else. A sync against it drops Spotify playlists it doesn't list, so
-  use a copy of the headless state (`JEWELCASE_HEADLESS_STATE=<scratchpad>/state`).
-  `JEWELCASE_DEEZER_TEST_SERVER` does the same for Deezer's new releases (`/search/artist`,
-  `/album/upc:<upc>`, `/artist/<id>/albums`, `/album/<id>`; one server can answer both). To be
-  sure nothing reaches the internet (online lookups on), run the stand-in and headless.sh inside
-  `unshare -rn sh -c 'ip link set lo up; …'`: only loopback exists there.
-- **Soloist and soloistd**: headless runs set `JEWELCASE_SOLOISTD_CONFIG` to the state folder, so
-  they never control the owner's real Soloist. Don't connect tests to the owner's soloistd.
-- **Updates**: `JEWELCASE_UPDATE_TEST=<version>` pretends to be that version (and checks in
-  development builds); `JEWELCASE_UPDATE_REPO=owner/name` asks a public repository instead.
-- **dconf instead of memory settings** (e.g. to test settings migration): a copy of headless.sh
-  without `GSETTINGS_BACKEND=memory` and with `XDG_CONFIG_HOME=<scratchpad>/config`; read the
-  result with `XDG_CONFIG_HOME=… dconf dump /io/github/sobakah/`.
-- **Companion tools over D-Bus**: a private service file in the headless state's
-  `data/dbus-1/services/` with `Exec=/usr/bin/env XDG_CONFIG_HOME=<scratch>/config … --dbus`.
-  lyrembed falls back to writing real files when a lyrics search is outside its music folder: use
-  a scratch music folder and `lyrembed-path='/nonexistent/…'`. Afterwards remove the service files
-  and stray processes (by PID).
-- **lyrembed on a server, end to end**: lyrembed's server mode (`run.py --listen 127.0.0.1:PORT
-  --root <scratch music> --allow-host localhost:PORT`, `LYREMBED_PASSWORD_FILE`,
-  `LYREMBED_API_KEYS_FILE`) and headless.sh together inside `unshare -rn` (its lyrics search can't
-  reach the internet; `set -m` in the script, or the background lyrembed ignores SIGINT), with
-  `XDG_CONFIG_HOME` holding a `user-dirs.dirs` whose music folder is the scratch one,
-  `lyrembed-path='/nonexistent/…'`, and the key in the headless state's
-  `data/io.github.sobakah.Jewelcase.Devel/logins.json` (`{"lyrembed-server-key": "…"}`: the file
-  store is read even with `JEWELCASE_NO_KEYRING`). For HTTPS, Caddy's binary (from the
-  `caddy:2` image) in the same namespace with `tls internal` and `skip_install_trust`.
-- **The pull from a NAS, end to end**: `rclone serve webdav <scratch> --addr 127.0.0.1:8447
-  --user … --pass … --dir-cache-time 1s --config /dev/null` and headless.sh together inside
-  `unshare -rn` (`set -m`), with `JEWELCASE_HEADLESS_STATE=<scratch>/state`, the password in its
-  `logins.json` (`{"nas-password": "…"}`), and `_SETTINGS="library-folders=['<scratch>/music']
-  nas-address='http://127.0.0.1:8447' nas-user='…'"` (http only in debug builds);
-  `_TIMED_ACTIONS="3:app.nas-pull"` (or `app.nas-check`, `app.nas-pull-stop`; `--bwlimit 4M`
-  on rclone to stop one midway). The puller logs a resume at debug level. GIO won't trash on
-  `/tmp` ("system internal mounts"): for *Move to Trash* put the music folder and state under
-  `_build/`, where the trash is the state's own `data/Trash`.
-- Things headless can't show: alternating frames from real input. For "doubled"/flicker reports,
-  ask for a photo of the screen; never put a drag gesture on a widget that moves with the drag.
+**The headless session**, `build-aux/headless.sh COMMAND`: a headless mutter with its own D-Bus
+session, in-memory GSettings, silent audio, no browser, no keyring, and its own data in
+`_build/headless/` (or `$JEWELCASE_HEADLESS_STATE`). It scans the owner's music folder
+**read-only** (through `user-dirs.dirs`). Always set `GSETTINGS_SCHEMA_DIR`; `LANG=en_GB.UTF-8`
+gives English screenshots.
+
+```sh
+GSETTINGS_SCHEMA_DIR=$PWD/_build/data JEWELCASE_SCREENSHOT=<scratchpad>/shot.png \
+    build-aux/headless.sh _build/app/jewelcase
+```
+
+**Screenshot hooks** (debug builds; all in `setup_screenshot` in `app/src/window.rs`), each with
+the prefix `JEWELCASE_SCREENSHOT`:
+
+| Hook | Does |
+|---|---|
+| `_DELAY`, `_SIZE` | when, and the window's size (`JEWELCASE_HEADLESS_MONITOR=WxH` for a taller screen: the mini player covers the bottom) |
+| `_SETTINGS="key=value …"` | settings, set after the player read them |
+| `_PLAY=1`, `_STREAM=1`, `_SPOTIFY=1` | play, stream, connect |
+| `_ACTIONS`, `_LATE_ACTIONS`, `_TIMED_ACTIONS="8:win.x …"` | actions, also at given seconds |
+| `_PAGE_ACTIONS` | artist page and album panel actions, after 4 s |
+| `_SCROLL="9:600"` | scrolls the open panel or page 600 px from second 9 (mutter's pointer axis events don't reach it) |
+| `_RESIZE="7:900x1000 9.5:1600x1000"` | resizes the window at those seconds |
+| `_ALBUM`, `_ARTIST`, `_PLAYLIST=name`, `_PREFS=<page>`, `_SEARCH` | opens it |
+| `_ADD_SONGS=text`, `_ADD_SPOTIFY=1`, `_FILTER_SONGS=text` | in the open playlist |
+| `_EDITS="move:0:2 remove:1 add:Title rename:Name …"` | edits the open playlist, 3 s in |
+| `_PUBLISH=1` | *Create on Spotify* for the open playlist, without asking |
+| `_DEVICE=name`, `_IMPORT=file.m3u8` | plays on that Spotify device; imports and shows a playlist |
+| `_NEW_RELEASES=1` | the bell's feed at 12 s, also saved as `<name>-popover.png`; needs a `_DELAY` of 20. `=open` clicks its first release |
+| `_UPDATE=1` | the update dialog after the check |
+
+**Real clicks**: mutter's `org.gnome.Mutter.RemoteDesktop` on the private bus, from one process
+(the session dies with its caller; Python `Gio.DBus`): `CreateSession`, `Start`,
+`NotifyPointerMotionRelative(-10000,-10000)` then `(x,y)`, `NotifyPointerButton(272, true/false)`.
+Keys: `NotifyKeyboardKeysym(keysym, true/false)`; the first key after `Start` is lost (send Shift
+first). Tooltips don't show in screenshots, which render the window only.
+
+**Without the internet**: run the stand-in server and headless.sh inside
+`unshare -rn sh -c 'ip link set lo up; …'`, where only loopback exists. With `set -m` in the
+script, a server in the background takes SIGINT.
+
+**Spotify without the account**: debug builds talk to
+`JEWELCASE_SPOTIFY_TEST_SERVER=http://127.0.0.1:<port>` and complete the login by themselves
+(`spotify-client-id` must be set). The stand-in is a throwaway Python script in the scratchpad:
+`POST /api/token`, `GET /v1/me`, `/v1/search` (tracks, artists), `/v1/artists/<id>/albums`, an
+empty page for everything else. A sync against it drops Spotify playlists it doesn't list: use a
+copy of the headless state. `JEWELCASE_DEEZER_TEST_SERVER` does the same for Deezer
+(`/search/artist`, `/album/upc:<upc>`, `/artist/<id>/albums`, `/album/<id>`).
+
+**Soloist**: headless runs set `JEWELCASE_SOLOISTD_CONFIG` to the state folder, so they never
+control the owner's real Soloist. Don't connect tests to the owner's soloistd.
+
+**Updates**: `JEWELCASE_UPDATE_TEST=<version>` pretends to be that version (and checks in
+development builds); `JEWELCASE_UPDATE_REPO=owner/name` asks a public repository instead.
+
+**dconf instead of memory settings** (e.g. to test their migration): a copy of headless.sh without
+`GSETTINGS_BACKEND=memory` and with `XDG_CONFIG_HOME=<scratchpad>/config`; read the result with
+`XDG_CONFIG_HOME=… dconf dump /io/github/sobakah/`.
+
+**Companion tools over D-Bus**: a private service file in the headless state's
+`data/dbus-1/services/` with `Exec=/usr/bin/env XDG_CONFIG_HOME=<scratch>/config … --dbus`.
+lyrembed falls back to writing real files when a lyrics search is outside its music folder: use a
+scratch music folder and `lyrembed-path='/nonexistent/…'`. Afterwards remove the service files and
+stray processes (by PID).
+
+**lyrembed on a server**: its server mode (`run.py --listen 127.0.0.1:PORT --root <scratch music>
+--allow-host localhost:PORT`, `LYREMBED_PASSWORD_FILE`, `LYREMBED_API_KEYS_FILE`) and headless.sh
+inside one `unshare -rn`, with `XDG_CONFIG_HOME` holding a `user-dirs.dirs` whose music folder is
+the scratch one, and `lyrembed-path='/nonexistent/…'`. The key goes into the headless state's
+`data/io.github.sobakah.Jewelcase.Devel/logins.json` (`{"lyrembed-server-key": "…"}`, read even
+without a keyring). For HTTPS, Caddy's binary (from the `caddy:2` image) with `tls internal` and
+`skip_install_trust`.
+
+**The pull from a NAS**: `rclone serve webdav <scratch> --addr 127.0.0.1:8447 --user … --pass …
+--dir-cache-time 1s --config /dev/null` and headless.sh inside one `unshare -rn`, the password in
+`logins.json` (`{"nas-password": "…"}`), `_SETTINGS="library-folders=['<scratch>/music']
+nas-address='http://127.0.0.1:8447' nas-user='…'"` (http only in debug builds) and
+`_TIMED_ACTIONS="3:app.nas-pull"` (or `app.nas-check`, `app.nas-pull-stop`; `--bwlimit 4M` on
+rclone to stop one midway). GIO won't trash on `/tmp`: for *Move to Trash* put the music folder
+and the state under `_build/`.
+
+**What headless can't show**: alternating frames from real input. For "doubled" or flickering
+reports, ask for a photo of the screen; never put a drag gesture on a widget that moves with the
+drag.
 
 ## Releasing
 
-**Offer a code review at every release** (the owner, 2026-12-11): when a release is coming
-(asked for, or suggested because changes have gathered), offer the owner a review of what
-changed since the last release's tag; it runs when the owner says so, and its fixes go in
-before the release commit.
+**Offer a code review at every release** (the owner's wish): when a release is coming, offer the
+owner a review of what changed since the last release's tag; it runs when the owner says so, and
+its fixes go in before the release commit.
 
 1. Raise the version in `Cargo.toml` (workspace), `meson.build` and `jewelcase.spec`; run
    `cargo update --workspace` (only the workspace crates may change in `Cargo.lock`).
@@ -354,130 +369,89 @@ before the release commit.
    RPMs afterwards.
 4. Commit `Jewelcase X.Y.Z: <what it brings>`, `git tag -a X.Y.Z -m "Jewelcase X.Y.Z"`, push
    `main` and the tag.
-5. The tag starts `.github/workflows/rpm.yml` (plain version tags only; it checks the tag against
-   `meson.build`): it builds the RPMs in a clean Fedora 45 container (20–30 min) and the release
-   Flatpak bundle (`make flatpak-release` in a privileged one), and creates a **draft** release
-   titled "Jewelcase X.Y.Z" with both and the version's CHANGELOG section as notes (a
-   pre-release only for tags with "-"). Check it (`gh release view X.Y.Z`, download the RPM and
-   inspect it), then publish it with `gh release edit X.Y.Z --draft=false --latest`. Don't also
-   create the release by hand: that leaves a duplicate draft.
-6. Installed copies find the release through their update banner (`app/src/updates.rs`: GitHub
-   releases via `gh api` or HTTPS, tags with or without `v`, any `*.x86_64.rpm` asset, installed
-   with `pkexec dnf install`, restarted with `exec jewelcase`). The release Flatpak's banner names
-   the release's `.flatpak` asset instead (no *Install*: a bundle has no repository and the
-   sandbox can't install). The banner is off in development builds and the test Flatpak.
-7. Before a *public* release (Flathub, public repository): check the icon and texts for anything
-   borrowed.
+5. The tag starts `.github/workflows/rpm.yml` (20–30 min), which builds the RPMs and the Flatpak
+   bundle and creates a **draft** release with both and the CHANGELOG section. Check it
+   (`gh release view X.Y.Z`, download the RPM and inspect it), then publish it with
+   `gh release edit X.Y.Z --draft=false --latest`. Don't also create the release by hand: that
+   leaves a duplicate draft.
+6. Installed copies find the release through their update banner (`app/src/updates.rs`), which
+   takes any `*.x86_64.rpm` asset, or names the `.flatpak` one. It's off in development builds and
+   the test Flatpak.
+7. Before publishing on Flathub: check the icon and texts for anything borrowed.
 
 ## Gotchas
 
+**Building and packaging**
+
 - Without a host `flatpak-builder`, `make flatpak` uses the Flathub app `org.flatpak.Builder`; its
-  warning "Unknown bus method ReloadConfig" at the end is harmless (its sandboxed D-Bus may only
-  talk to `org.freedesktop.Flatpak`).
-- Flatpak's icon check recognizes an SVG by `<svg` near the file's start: nothing long (a comment)
-  may come before the `<svg>` element. `make test` checks the app icons
-  (release, `.Devel` with GNOME's construction stripes, symbolic).
-- Rendering SVGs for review: Python with `gi` `Rsvg` 2.0 and cairo works. Compare app icons against
-  `/usr/share/icons/hicolor/scalable/apps/org.gnome.*.svg` at 64 px.
+  warning "Unknown bus method ReloadConfig" at the end is harmless.
+- Flatpak's icon check recognizes an SVG by `<svg` near the file's start: no long comment may come
+  before it. Compare app icons against `/usr/share/icons/hicolor/scalable/apps/org.gnome.*.svg` at
+  64 px, rendered with Python's `gi` `Rsvg` 2.0 and cairo.
+- `Cargo.lock` pins vergen 9.0.6 for librespot-core's build script.
 - GitHub redirects `sobakah/gatefold` to `sobakah/jewelcase`, also for the API, so old installs
-  find new releases.
-- Logs of Gatefold builds are under `journalctl --user -t gatefold`.
-- soloistd's `device_name` is the owner's config; don't change it unasked.
-- **Never edit a migration** (`core/src/db/0NN_*.sql`) once a build has run it, development builds
-  and the test Flatpak included: add a new one. 029 was edited the day it was written, and a
-  Flatpak database stayed without `new_release.seen` until 030 refused it;
-  `release_seen_column` in `core/src/db.rs` repairs such databases.
-- R128 gain tags are ignored when ReplayGain tags exist (some cyanrip rips have R128 tags 10 dB
-  too high). Some M4A files stop decoding partway in plain GStreamer too: check with
-  `gst-launch-1.0` before calling it a Jewelcase bug.
-- **Spotify Web API**: the owner's own client ID (Preferences → Spotify has the steps; redirect URI
-  `http://127.0.0.1:8974/callback`). Development Mode refuses followed playlists' items (403).
-- **Spotify's allowance for artist requests is the account's, not the client ID's**: the test
-  Flatpak and the installed app (two client IDs) were blocked until the same second, 24 h after
-  the first artist request, after about 95 requests (29 discographies, 10 releases a request).
-  So an artist page reads only the first page of releases (`artist_albums_start`; Show All reads
-  the rest, `Ask` in `app/src/spotify/library.rs`); don't go back to reading all of them on open.
-  Discographies are kept a week (`DISCOGRAPHY_AGE_S`); the two builds don't share them. When the
-  owner reports a block: read the journal (request counts per kind, hourly and at quit, and with
-  the block) and the `spotify_discography_read` times in both read-only databases (the test
-  Flatpak's is under `~/.var/app/io.github.sobakah.Jewelcase.Devel/data/`).
-- **Streaming through Spotify Soloist** (default): Jewelcase attaches to soloistd's Soloist
-  (address from `websocket` in `~/.config/soloistd/config.json`), else to a running Soloist, else
-  starts one itself with the key from the keyring. **Spotify gives one Soloist API key per
-  account**: the installed app's soloistd and the test Flatpak share it. Preferences → Spotify →
-  Streaming has step lists for setting it up, with or without soloistd
-  (`app/src/spotify/streaming_guide.rs`).
-- The test Flatpak reads soloistd's config (`--filesystem=xdg-config/soloistd:ro`) and uses the
-  same Soloist as the installed app; it falls back to running soloistd's downloaded Soloist itself
-  (`xdg-data/soloistd/bin:ro`). Both apps then control one Spotify device: whichever plays last
-  has it.
-- librespot (`stream` crate) is the unofficial alternative; Spotify refuses its audio keys on some
-  accounts (librespot issue #1649). `Cargo.lock` pins vergen 9.0.6 for librespot-core's build
-  script.
-- Jewelcase only asks LRCLIB for lyrics of Spotify songs while the lyrics are on screen.
-- **The album, artist and playlist grids** (`widgets/sectioned_grid.rs`) change their rows in place when
-  the columns change (also a row whose items stayed: its tiles take the new columns' places):
-  new list items would make the list view build every row and tile anew
-  (11 ms of a panel's first frame). Their tiles glide to the new places (`widgets/grid_reflow.rs`)
-  while the rows are already laid out for the new columns; only the drawing moves.
-  GTK's list view keeps up to 200 rows built, most off screen and never allocated: a row
-  that isn't near the screen *waits* (no tiles, a row's height) and fills itself in its own
-  `size_allocate`, in the same frame (1,200 tiles cost 100 ms of a big library's first frame).
-  Don't place rows by index further down: the list guesses heights of rows it never measured.
+  find new releases. Their logs are under `journalctl --user -t gatefold`.
+
+**Playback**
+
+- R128 gain tags are ignored when ReplayGain tags exist (CONCEPT.md §3.5). Some M4A files stop
+  decoding partway in plain GStreamer too: check with `gst-launch-1.0` before calling it a
+  Jewelcase bug.
+
+**Spotify** (CONCEPT.md §9)
+
+- **The allowance for artist requests is the account's, not the client ID's** (§9.1). So an artist
+  page reads only the first page of releases (`artist_albums_start`; Show All reads the rest,
+  `Ask` in `app/src/spotify/library.rs`): don't go back to reading all of them on open.
+- When the owner reports a block, read the journal's request counts and the
+  `spotify_discography_read` times in both read-only databases (the test Flatpak's is under
+  `~/.var/app/io.github.sobakah.Jewelcase.Devel/data/`). The two builds share the allowance, but
+  not what they keep.
+- **Spotify gives one Soloist API key per account**: the installed app's soloistd and the test
+  Flatpak share it and its one Spotify device, and whichever plays last has it.
+- The steps for setting up streaming, with or without soloistd, are in
+  `app/src/spotify/streaming_guide.rs`.
+
+**Widgets** (CONCEPT.md §4.1)
+
+- **The grids** (`widgets/sectioned_grid.rs`) change their rows in place when the columns change:
+  new list items would build every tile anew. The rows are laid out for the new columns at once,
+  and only the drawing glides (`widgets/grid_reflow.rs`). GTK's list view keeps up to 200 rows
+  built: a row that isn't near the screen *waits* without tiles and fills itself in its own
+  `size_allocate`. Don't place rows by index further down: the list guesses the heights of rows it
+  never measured.
 - **Panel widths** are worked out in each layout of `SlideView` (`set_width_rule`, rules in
-  `panel_resizer.rs`), also whether a panel goes over what it covers: no breakpoints or idles
-  for them, which lag a frame behind the window. The owner's order as the window narrows: the
-  grid down to two columns, then the page and its album at the same rate, then the page (album
-  beside its content) over the grid, then the album over the page, the whole window wide. **What
-  was opened last stays in sight longest** (the owner's rule): no panel closes or goes out of
-  sight for want of room; album and playlist panels lie over their grid, window-wide (CONCEPT.md
-  §4.1). The artist page's sections go down to one column (`min_children_per_line(1)`): with
-  the current count as minimum, the page's minimum width followed its columns and an album
-  stayed over the page; with two, a page as narrow as the window was cut off. `ArtistPage::size_allocate` allocates its child itself
-  (`adw::Bin`'s parent allocate doesn't: the page drew empty).
+  `panel_resizer.rs`), also whether a panel goes over what it covers: no breakpoints or idles for
+  them, which lag a frame behind. The owner's order as the window narrows: the grid down to two
+  columns, then the page and its album at the same rate, then the page over the grid, then the
+  album over the page, the whole window wide. **What was opened last stays in sight longest** (the
+  owner's rule): no panel closes for want of room.
+- The artist page's sections go down to one column (`min_children_per_line(1)`); with more, the
+  page's minimum width follows its columns and it gets stuck or cut off.
 - **Nothing may ask for more width than the window has**: `AdwApplicationWindow` with breakpoints
-  doesn't stop at its content's minimum, it clips the right side (header buttons, player, panels).
-  Widths that depend on the content (the header's view switcher: `FitBin`; the mini player's full
-  bar; the full player with a pane open: `PlayerView::choose_width`) adapt in their own layout,
-  not by a breakpoint in sp. The full player counts while closed (it's in the bottom sheet). To
-  check: measure the window's content (`window.content().measure(Horizontal)`) against
-  `window.width()` at several widths, with the player's panes open (`win.toggle-queue`: settings
-  set by the screenshot hook come after the player read them).
+  clips the right side instead of stopping. Widths that depend on the content (`FitBin` in the
+  header, the mini player's full bar, `PlayerView::choose_width`) adapt in their own layout. The
+  full player counts while closed. To check: `window.content().measure(Horizontal)` against
+  `window.width()` at several widths, also with the player's panes open (`win.toggle-queue`).
 - **`adw::Bin` subclasses with their own `measure`/`size_allocate`** must
-  `set_layout_manager(None)` in `constructed` and allocate the child themselves: with the bin's
-  layout manager, GTK calls neither (the mini player's measure was ignored; `parent_size_allocate`
-  left the artist page empty).
-- **A playlist's songs are a `GtkListView`, not a boxed `GtkListBox`**: a list box restyles all
-  its rows whenever the hovered row changes (3000 songs scrolled at 20–40 fps; split into
-  smaller list boxes too), and builds every row up front. The panel's top is the list's first
-  row, the boxed list's card is drawn behind the rows by `widgets/list_card.rs`, and the rows'
-  content carries the separators, corners and hover tint. In `bind`, never take the list
-  view's own row widget (`item.child().parent()`): it may not be in the list yet, and holding
-  it then ends it (GTK criticals, a double borrow).
+  `set_layout_manager(None)` in `constructed` and allocate the child themselves: else GTK calls
+  neither, or the child stays empty.
+- **A playlist's songs are a `GtkListView`, not a boxed `GtkListBox`**: a list box restyles all its
+  rows whenever the hovered row changes (3000 songs scrolled at 20–40 fps) and builds every row up
+  front. The panel's top is the list's first row, and `widgets/list_card.rs` draws the card behind
+  the rows. In `bind`, never take the list view's own row widget (`item.child().parent()`): it may
+  not be in the list yet, and holding it then ends it (GTK criticals, a double borrow).
 
 ## Open items
 
-- 1.0.0 released 2026-12-06 (the owner asked), with Jewelcase Mobile 1.0.0; the pre-releases
-  before it stay on GitHub as an archive and aren't mentioned in the repository.
-- The pull from the NAS (CONCEPT.md §6.5, 2026-12-03, the owner asked): the owner pulled from
-  the mounted share (test Flatpak) and over WebDAV from the real NAS (2026-12-11). The desktop logs in as its own user, which the owner added to
-  nas-services' `secrets/webdav_htpasswd` and its `docs/jewelcase.md` (2026-12-03). A pulled
-  copy changed here stays until the NAS's file changes (`nas/src/plan.rs`), the phone's rule.
-- Syncing with a device is opt-in (2026-11-26, the owner asked, with Jewelcase Mobile 707a75e;
-  `sync-on-devices`; once, `sync-opt-in` keeps the devices known and not turned off). The owner
-  checked the sync with the phone after updating (2026-12-11).
-- The shuffle spreads an artist's songs and albums out (2026-11-26, the owner asked, after
-  Jewelcase Mobile d97f2bf) (`core/src/spread.rs`, CONCEPT.md §7). The owner tried it in
-  the running app (2026-12-11). Jewelcase Mobile has the same algorithm in Kotlin
-  (`playback/SpreadShuffle.kt`): change both together.
 - The artist page has two ↻ icons with different jobs ("Look Up Again" for the artist's
   information at the top, "Ask Spotify Again" for the releases); the owner chose to leave it for
   now.
 - Not verified: two Soloists running on one API key at the same time; Soloist's WebSocket with two
   connected apps at once.
-- Jewelcase Mobile copies code from here (tags, grouping, titles and artists, matching,
-  lyrics, the statistics' ranking; its `rust/UPSTREAM.md` lists them). It stays copied, no
-  shared crate (the owner, 2026-11-23): a bug fixed in that code here is worth fixing there
-  too.
-- Known issues left from the code reviews: CONCEPT.md §13 "Known issues". Roadmap and optional
-  features: CONCEPT.md §13; open questions: §14.
+- Jewelcase Mobile copies code from here (tags, grouping, titles and artists, matching, lyrics,
+  the statistics' ranking; its `rust/UPSTREAM.md` lists them) and has the shuffle of
+  `core/src/spread.rs` in Kotlin (`playback/SpreadShuffle.kt`). It stays copied, no shared crate
+  (the owner's decision): a bug fixed in that code here is worth fixing there too.
+- Pre-releases from before 1.0.0 stay on GitHub as an archive.
+- Known issues and ideas: CONCEPT.md §14.

@@ -1,4 +1,4 @@
-//! Updates (CONCEPT.md §13, phase 9): new versions of Jewelcase, of the
+//! Updates (CONCEPT.md §13): new versions of Jewelcase, of the
 //! Soloist build and of soloistd, checked when Jewelcase starts and twice a
 //! day, shown in a banner and installed only when asked.
 //!

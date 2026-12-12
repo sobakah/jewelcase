@@ -1,5 +1,4 @@
-//! Playlist files: M3U/M3U8 and XSPF, import and export (CONCEPT.md §13,
-//! phase 5).
+//! Playlist files: M3U/M3U8 and XSPF, import and export (CONCEPT.md §4.1).
 //!
 //! Imported entries keep what the file says (location, title, artist,
 //! album, duration); matching them to library tracks is the database's
