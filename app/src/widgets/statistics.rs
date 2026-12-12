@@ -9,7 +9,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gettextrs::{gettext, ngettext, npgettext};
 use gtk::{gio, glib};
-use jewelcase_core::db::{PlayEntry, Ranked, Summary, Trend};
+use jewelcase_core::db::{Database, PlayEntry, Ranked, Summary, Trend};
 use jewelcase_core::library::covers::CoverSize;
 
 use super::CoverImage;
@@ -51,6 +51,182 @@ impl Period {
             Period::All => String::new(),
         }
     }
+}
+
+/// What a cover shows: a song, or an album by the song played last.
+struct Cover {
+    track_id: i64,
+    /// The album's title and artist.
+    album: Option<(String, Option<String>)>,
+    /// An album: the library's cover of it before the song's.
+    album_first: bool,
+}
+
+impl Cover {
+    /// The cover cache keys it may be found under, best first, and
+    /// Spotify's picture of the album (the last key) to download.
+    fn sources(&self, db: &Database) -> (Vec<String>, Option<String>) {
+        let mut song: Vec<String> = db
+            .tracks(&[self.track_id])
+            .ok()
+            .and_then(|mut tracks| tracks.remove(&self.track_id))
+            .map(|t| t.album_cover_key.into_iter().chain(t.record.cover_key))
+            .into_iter()
+            .flatten()
+            .collect();
+        let mut keys = Vec::new();
+        let mut url = None;
+        if let Some((title, artist)) = &self.album {
+            let artist = artist.as_deref();
+            keys.extend(
+                db.album_named(title, artist)
+                    .ok()
+                    .flatten()
+                    .and_then(|(_, key)| key),
+            );
+            url = db.spotify_album_picture(title, artist).ok().flatten();
+        }
+        if self.album_first {
+            keys.append(&mut song);
+        } else {
+            song.append(&mut keys);
+            keys = song;
+        }
+        keys.extend(url.as_deref().map(crate::spotify::image_cover_key));
+        (keys, url)
+    }
+}
+
+/// The page's pictures: shown from what's on disk, and those missing
+/// filled in as they're downloaded.
+#[derive(Default)]
+struct Pictures {
+    artists: RefCell<Vec<(String, glib::WeakRef<adw::Avatar>)>>,
+    covers: RefCell<Vec<(Cover, glib::WeakRef<CoverImage>)>>,
+}
+
+impl Pictures {
+    fn add_artist(&self, name: &str, avatar: &adw::Avatar) {
+        self.artists
+            .borrow_mut()
+            .push((name.to_owned(), avatar.downgrade()));
+    }
+
+    fn add_cover(&self, source: Cover, cover: &CoverImage) {
+        self.covers.borrow_mut().push((source, cover.downgrade()));
+    }
+
+    /// Shows the pictures that are there where none is shown yet.
+    fn show(&self) {
+        let library = JewelcaseApplication::get().library();
+        for (name, avatar) in &*self.artists.borrow() {
+            if let Some(avatar) = avatar.upgrade()
+                && avatar.custom_image().is_none()
+            {
+                avatar.set_custom_image(artist_picture(name).as_ref());
+            }
+        }
+        for (source, cover) in &*self.covers.borrow() {
+            if let Some(cover) = cover.upgrade()
+                && cover.key().is_none()
+            {
+                let keys = library.db().map(|db| source.sources(&db).0);
+                let key = keys
+                    .into_iter()
+                    .flatten()
+                    .find(|key| covers::has(key, CoverSize::Grid));
+                cover.set_cover(key.as_deref());
+            }
+        }
+    }
+
+    /// The page was closed, or shows another period.
+    fn gone(&self) -> bool {
+        let artists = self.artists.borrow();
+        let covers = self.covers.borrow();
+        artists.iter().all(|(_, w)| w.upgrade().is_none())
+            && covers.iter().all(|(_, w)| w.upgrade().is_none())
+    }
+
+    /// Downloads what's missing: covers of streamed songs and albums, and
+    /// artists' pictures (library artists through their lookup, others
+    /// from Spotify, searched by name only with online lookups on).
+    async fn load_missing(&self) {
+        let app = JewelcaseApplication::get();
+        let (library, spotify) = (app.library(), app.spotify());
+        let without_cover = || -> (Vec<i64>, Vec<String>) {
+            let covers = self.covers.borrow();
+            let missing = covers
+                .iter()
+                .filter(|(_, w)| w.upgrade().is_some_and(|c| c.key().is_none()))
+                .map(|(source, _)| source);
+            let db = library.db();
+            missing
+                .map(|source| {
+                    let url = db.as_ref().and_then(|db| source.sources(db).1);
+                    (source.track_id, url)
+                })
+                .fold(Default::default(), |(mut ids, mut urls), (id, url)| {
+                    ids.push(id);
+                    urls.extend(url);
+                    (ids, urls)
+                })
+        };
+        let (ids, _) = without_cover();
+        spotify.load_stream_covers(ids).await;
+        self.show();
+        // Songs that are gone: their album's picture.
+        let (_, urls) = without_cover();
+        crate::spotify::load_covers(urls).await;
+        self.show();
+
+        let missing: Vec<String> = self
+            .artists
+            .borrow()
+            .iter()
+            .filter(|(_, w)| w.upgrade().is_some_and(|a| a.custom_image().is_none()))
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in missing {
+            if self.gone() {
+                return;
+            }
+            let in_library = library
+                .db()
+                .and_then(|db| db.artist_named(&name).ok().flatten())
+                .and_then(|id| library.artist(id));
+            let mut artist = library
+                .db()
+                .and_then(|db| db.spotify_artist_named(&name).ok().flatten());
+            if let Some(known) = &in_library {
+                // Its picture comes with "artist-changed".
+                library.request_lookup(known);
+            } else if artist.is_none()
+                && library.online_enabled()
+                && let Ok(Some(id)) = spotify.artist_id_for(&name, None).await
+            {
+                artist = spotify.spotify_artist(&id).await;
+            }
+            let url = artist.and_then(|a| a.image_url);
+            crate::spotify::load_covers(url.into_iter().collect()).await;
+            self.show();
+        }
+    }
+}
+
+/// An artist's picture, if it's there: the library's, else Spotify's.
+fn artist_picture(name: &str) -> Option<gtk::gdk::Texture> {
+    let library = JewelcaseApplication::get().library();
+    let id = library
+        .db()
+        .and_then(|db| db.artist_named(name).ok().flatten());
+    id.and_then(|id| library.artist(id))
+        .and_then(|artist| artist.artist().portrait_key.clone())
+        .and_then(|key| covers::portrait(&key, CoverSize::Grid))
+        .or_else(|| {
+            let artist = library.db()?.spotify_artist_named(name).ok()??;
+            covers::texture(&artist.cover_key()?, CoverSize::Grid)
+        })
 }
 
 /// A stretch of the timeline: start, end (Unix seconds), its label under
@@ -366,6 +542,7 @@ fn build(
     column.append(&totals(summary));
     column.append(&timeline(buckets, current));
     let since = period.since();
+    let pictures = Rc::new(Pictures::default());
     if !summary.artists.is_empty() {
         column.append(&section(
             &gettext("Top Artists"),
@@ -374,6 +551,7 @@ fn build(
                 dialog,
                 &summary.artists[..summary.artists.len().min(TOP_ARTISTS)],
                 &since,
+                &pictures,
             ),
         ));
     }
@@ -385,6 +563,7 @@ fn build(
                 dialog,
                 &summary.albums[..summary.albums.len().min(TOP_ALBUMS)],
                 &since,
+                &pictures,
             ),
         ));
     }
@@ -420,7 +599,7 @@ fn build(
     column.append(&section(
         &gettext("Top Songs"),
         Some(&play_all),
-        &song_list(songs, &since),
+        &song_list(songs, &since, &pictures),
     ));
     if !summary.genres.is_empty() {
         column.append(&section(
@@ -429,6 +608,26 @@ fn build(
             &genre_list(&summary.genres[..summary.genres.len().min(TOP_GENRES)]),
         ));
     }
+    pictures.show();
+    let arrived = JewelcaseApplication::get().library().connect_local(
+        "artist-changed",
+        false,
+        glib::clone!(
+            #[strong]
+            pictures,
+            move |_| {
+                pictures.show();
+                None
+            }
+        ),
+    );
+    let arrived = std::cell::Cell::new(Some(arrived));
+    column.connect_destroy(move |_| {
+        if let Some(arrived) = arrived.take() {
+            JewelcaseApplication::get().library().disconnect(arrived);
+        }
+    });
+    glib::spawn_future_local(async move { pictures.load_missing().await });
     let clamp = adw::Clamp::builder()
         .maximum_size(640)
         .child(&column)
@@ -765,19 +964,20 @@ fn tile(
     button.upcast()
 }
 
-fn artist_tiles(dialog: &adw::Dialog, artists: &[Ranked], since: &str) -> gtk::Widget {
+fn artist_tiles(
+    dialog: &adw::Dialog,
+    artists: &[Ranked],
+    since: &str,
+    pictures: &Pictures,
+) -> gtk::Widget {
     let library = JewelcaseApplication::get().library();
     let flow = flow_box();
     for ranked in artists {
         let id = library
             .db()
             .and_then(|db| db.artist_named(&ranked.name).ok().flatten());
-        let portrait = id
-            .and_then(|id| library.artist(id))
-            .and_then(|artist| artist.artist().portrait_key.clone())
-            .and_then(|key| covers::portrait(&key, CoverSize::Grid));
         let avatar = adw::Avatar::new(96, Some(&ranked.name), true);
-        avatar.set_custom_image(portrait.as_ref());
+        pictures.add_artist(&ranked.name, &avatar);
         avatar.set_halign(gtk::Align::Center);
         flow.append(&tile(
             dialog,
@@ -791,10 +991,13 @@ fn artist_tiles(dialog: &adw::Dialog, artists: &[Ranked], since: &str) -> gtk::W
     flow.upcast()
 }
 
-fn album_tiles(dialog: &adw::Dialog, albums: &[Ranked], since: &str) -> gtk::Widget {
+fn album_tiles(
+    dialog: &adw::Dialog,
+    albums: &[Ranked],
+    since: &str,
+    pictures: &Pictures,
+) -> gtk::Widget {
     let library = JewelcaseApplication::get().library();
-    let ids: Vec<i64> = albums.iter().map(|a| a.track_id).collect();
-    let tracks = library.tracks(&ids);
     let flow = flow_box();
     for ranked in albums {
         let found = library.db().and_then(|db| {
@@ -802,16 +1005,18 @@ fn album_tiles(dialog: &adw::Dialog, albums: &[Ranked], since: &str) -> gtk::Wid
                 .ok()
                 .flatten()
         });
-        let cover_key = found.as_ref().and_then(|(_, key)| key.clone()).or_else(|| {
-            tracks
-                .get(&ranked.track_id)
-                .and_then(|t| t.album_cover_key.clone().or(t.record.cover_key.clone()))
-        });
         let cover: CoverImage = glib::Object::builder()
             .property("min-size", 112)
             .property("natural-size", 112)
             .build();
-        cover.set_cover(cover_key.as_deref());
+        pictures.add_cover(
+            Cover {
+                track_id: ranked.track_id,
+                album: Some((ranked.name.clone(), ranked.artist.clone())),
+                album_first: true,
+            },
+            &cover,
+        );
         cover.set_label(&ranked.name);
         cover.set_halign(gtk::Align::Center);
         let subtitle = match &ranked.artist {
@@ -834,24 +1039,23 @@ fn short_plays(plays: u32) -> String {
     ngettext("{} play", "{} plays", plays).replace("{}", &plays.to_string())
 }
 
-fn song_list(songs: &[Ranked], since: &str) -> gtk::Widget {
+fn song_list(songs: &[Ranked], since: &str, pictures: &Pictures) -> gtk::Widget {
     let library = JewelcaseApplication::get().library();
     let ids: Vec<i64> = songs.iter().map(|s| s.track_id).collect();
-    let tracks = Rc::new(RefCell::new(library.tracks(&ids)));
+    let tracks = library.tracks(&ids);
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
     let mut rows: HashMap<i32, i64> = HashMap::new();
     for (place, ranked) in songs.iter().enumerate() {
-        let track = tracks.borrow().get(&ranked.track_id).cloned();
         let row = adw::ActionRow::builder()
             .title(glib::markup_escape_text(&ranked.name))
             .subtitle(glib::markup_escape_text(&match &ranked.artist {
                 Some(artist) => format!("{artist} · {}", plays_line(ranked)),
                 None => plays_line(ranked),
             }))
-            .activatable(track.is_some())
+            .activatable(tracks.contains_key(&ranked.track_id))
             .build();
         let rank = gtk::Label::builder()
             .label((place + 1).to_string())
@@ -864,11 +1068,14 @@ fn song_list(songs: &[Ranked], since: &str) -> gtk::Widget {
             .property("natural-size", 40)
             .build();
         // As everywhere: the album's chosen cover first, else the file's.
-        cover.set_cover(track.as_ref().and_then(|t| {
-            t.album_cover_key
-                .as_deref()
-                .or(t.record.cover_key.as_deref())
-        }));
+        pictures.add_cover(
+            Cover {
+                track_id: ranked.track_id,
+                album: ranked.album.clone().map(|a| (a, ranked.artist.clone())),
+                album_first: false,
+            },
+            &cover,
+        );
         cover.set_valign(gtk::Align::Center);
         // Prefixes are packed from the start: the rank first.
         row.add_prefix(&rank);
@@ -883,12 +1090,12 @@ fn song_list(songs: &[Ranked], since: &str) -> gtk::Widget {
         let Some(&id) = rows.get(&row.index()) else {
             return;
         };
-        let Some(track) = tracks.borrow().get(&id).cloned() else {
+        // Read now: a song from the phone got its length meanwhile.
+        let app = JewelcaseApplication::get();
+        let Some(track) = app.library().tracks(&[id]).remove(&id) else {
             return;
         };
-        JewelcaseApplication::get()
-            .player()
-            .play_now(TrackObject::new(track));
+        app.player().play_now(TrackObject::new(track));
         if let Some(dialog) = list
             .ancestor(adw::Dialog::static_type())
             .and_downcast::<adw::Dialog>()
@@ -926,4 +1133,47 @@ fn genre_list(genres: &[Ranked]) -> gtk::Widget {
         list.append(&row);
     }
     list.upcast()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jewelcase_core::db::StreamInfo;
+
+    /// Covers came only from the song played last: one that's gone, or
+    /// whose cover wasn't downloaded, left an empty tile.
+    #[test]
+    fn a_cover_has_more_than_one_source() {
+        let mut db = Database::open_in_memory().unwrap();
+        let song = |uri: &str, album: &str, image: Option<&str>| StreamInfo {
+            uri: uri.into(),
+            title: uri.into(),
+            artist: Some("Björk, Arca".into()),
+            album: Some(album.into()),
+            image_url: image.map(Into::into),
+            ..StreamInfo::default()
+        };
+        let one = db
+            .stream_track_id(&song("1", "Vulnicura", Some("u1")))
+            .unwrap();
+        let bare = db.stream_track_id(&song("2", "Vulnicura", None)).unwrap();
+        let key = crate::spotify::image_cover_key("u1");
+        let cover = |track_id, album: &str| Cover {
+            track_id,
+            album: Some((album.into(), Some("Björk".into()))),
+            album_first: false,
+        };
+        let (keys, url) = cover(one, "Vulnicura").sources(&db);
+        assert_eq!(keys.first(), Some(&key));
+        assert_eq!(url.as_deref(), Some("u1"));
+        // No picture of its own, or not there any more: the album's.
+        for id in [bare, 0, 987] {
+            let (keys, url) = cover(id, "Vulnicura").sources(&db);
+            assert_eq!(keys, std::slice::from_ref(&key));
+            assert_eq!(url.as_deref(), Some("u1"));
+        }
+        assert_eq!(cover(0, "Homogenic").sources(&db), (vec![], None));
+        let asked = db.streams_without_image(&[one, bare, 5]).unwrap();
+        assert_eq!(asked, [(bare, "2".to_owned())]);
+    }
 }

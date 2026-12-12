@@ -43,6 +43,63 @@ impl Spotify {
         self.imp().stream.borrow().ready
     }
 
+    /// Downloads the covers of these streamed songs that aren't there, for
+    /// a few on screen. Spotify is asked first for songs known without a
+    /// picture (played on the phone or another device); what it answers is
+    /// kept.
+    pub async fn load_stream_covers(&self, ids: Vec<i64>) {
+        let library = JewelcaseApplication::get().library();
+        let unknown = library
+            .db()
+            .and_then(|db| db.streams_without_image(&ids).ok())
+            .unwrap_or_default();
+        for (id, uri) in unknown {
+            if !self.is_connected() {
+                break;
+            }
+            if !self.imp().pictures_asked.borrow_mut().insert(id) {
+                continue;
+            }
+            let Some(spotify_id) = uri.strip_prefix("spotify:track:").map(str::to_owned) else {
+                continue;
+            };
+            match self.call(move |client| client.track(&spotify_id)).await {
+                Ok(track) => {
+                    let info = jewelcase_core::db::StreamInfo {
+                        uri,
+                        title: track.name.clone(),
+                        artist: Some(track.artist_line()),
+                        album: track.album.clone(),
+                        duration_ms: track.duration_ms,
+                        isrc: track.isrc.clone(),
+                        image_url: track.image_url.clone(),
+                    };
+                    if let Some(mut db) = library.db()
+                        && let Err(err) = db.stream_track_id(&info)
+                    {
+                        tracing::warn!("Cannot keep the Spotify song: {err}");
+                    }
+                }
+                Err(err) => {
+                    tracing::info!("Cannot read a song from Spotify: {err}");
+                    if !err.is_about_request() {
+                        // The others wouldn't work now either.
+                        self.imp().pictures_asked.borrow_mut().remove(&id);
+                        break;
+                    }
+                }
+            }
+        }
+        let urls = library
+            .db()
+            .and_then(|db| db.stream_covers(&ids).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(_, url)| url)
+            .collect();
+        load_covers(urls).await;
+    }
+
     /// Downloads the covers of streamed songs into the cover cache, in the
     /// background (their cache keys are known in advance).
     pub fn fetch_stream_covers(&self, ids: Vec<i64>) {
@@ -144,6 +201,13 @@ fn fetch_into_cache(urls: &[String]) -> Fetched {
             }
         },
     )
+}
+
+/// Downloads those of these Spotify images that aren't in the cover cache.
+pub async fn load_covers(urls: Vec<String>) {
+    if !urls.is_empty() {
+        let _ = gtk::gio::spawn_blocking(move || fetch_into_cache(&urls)).await;
+    }
 }
 
 /// Downloads Spotify images in batches; `done` gets each batch's URLs

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
-use super::{Database, Result};
+use super::{Database, Result, StreamInfo};
 
 /// The sync files' format and version this reads and writes.
 const FORMAT: &str = "jewelcase-sync";
@@ -276,9 +276,18 @@ impl Database {
 
     // Plays ------------------------------------------------------------------------------------
 
-    /// The other device's plays this side hasn't got (nor deleted), kept with their id.
+    /// The other device's plays this side hasn't got (nor deleted), kept with their id, and
+    /// linked to the song here: by its path, else its Spotify URI, else its title and artist.
     fn merge_plays(&mut self, plays: &[Value], device: &Device, folders: &[PathBuf]) -> Result<()> {
         let mine = format!("{}:", device.id);
+        // Read before without finding their song (the URI was ignored once).
+        let unlinked: HashSet<String> = {
+            let mut stmt = self.conn.prepare(
+                "SELECT remote_id FROM play_log WHERE remote_id IS NOT NULL AND track_id = 0",
+            )?;
+            stmt.query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?
+        };
         let have: HashSet<String> = {
             let mut stmt = self.conn.prepare(
                 "SELECT remote_id FROM play_log WHERE remote_id IS NOT NULL
@@ -288,15 +297,27 @@ impl Database {
                 .collect::<rusqlite::Result<_>>()?
         };
         for play in plays {
-            let Some(id) =
-                str_of(play, "id").filter(|id| !have.contains(*id) && !id.starts_with(&mine))
-            else {
+            let Some(id) = str_of(play, "id").filter(|id| {
+                (!have.contains(*id) || unlinked.contains(*id)) && !id.starts_with(&mine)
+            }) else {
                 continue;
             };
-            let track = match str_of(play, "path") {
+            let mut track = match str_of(play, "path") {
                 Some(path) => self.track_at(path, folders)?,
                 None => None,
             };
+            if track.is_none() {
+                track = self.played_stream(play)?;
+            }
+            if have.contains(id) {
+                if let Some(track) = track {
+                    self.conn.execute(
+                        "UPDATE play_log SET track_id = ?2 WHERE remote_id = ?1",
+                        params![id, track],
+                    )?;
+                }
+                continue;
+            }
             self.conn.execute(
                 "INSERT OR IGNORE INTO play_log (played, ms_played, track_id, title, artist, album,
                    album_artist, genre, remote_id)
@@ -314,7 +335,30 @@ impl Database {
                 ],
             )?;
         }
+        self.relink_plays()?;
         Ok(())
+    }
+
+    /// The Spotify song of the other device's play, as a song to stream here. One not met yet
+    /// has no length or picture: Spotify is asked for them when it's shown.
+    fn played_stream(&mut self, play: &Value) -> Result<Option<i64>> {
+        let Some(uri) = str_of(play, "uri").filter(|uri| uri.starts_with("spotify:track:")) else {
+            return Ok(None);
+        };
+        if let Some(known) = self.stream_track_for_uri(uri)? {
+            return Ok(Some(known));
+        }
+        let Some(title) = str_of(play, "title").filter(|title| !title.is_empty()) else {
+            return Ok(None);
+        };
+        let song = StreamInfo {
+            uri: uri.to_owned(),
+            title: title.to_owned(),
+            artist: str_of(play, "artist").map(str::to_owned),
+            album: str_of(play, "album").map(str::to_owned),
+            ..StreamInfo::default()
+        };
+        self.stream_track_id(&song).map(Some)
     }
 
     // Playlists --------------------------------------------------------------------------------
@@ -1087,6 +1131,45 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM play_log", [], |row| row.get(0))
             .unwrap();
         assert_eq!(count, 0);
+    }
+
+    /// The phone's plays of Spotify songs came without their song: no cover in the statistics,
+    /// and nothing to play. Those read before are linked at the next sync.
+    #[test]
+    fn the_other_devices_spotify_plays_know_their_song() {
+        let mut db = db_with_songs();
+        db.conn
+            .execute(
+                "INSERT INTO play_log (played, ms_played, track_id, title, artist, remote_id)
+                 VALUES (100, 60000, 0, 'Jóga', 'Björk', 'phone:1')",
+                [],
+            )
+            .unwrap();
+        let play = |id: &str, title: &str, artist: &str, uri: &str| {
+            json!({ "id": id, "played": 200, "msPlayed": 60_000, "title": title,
+                "artist": artist, "uri": uri })
+        };
+        let files = [phone(json!({ "plays": [
+            play("phone:1", "Jóga", "Björk", "spotify:track:joga"),
+            play("phone:2", "Jóga", "Björk", "spotify:track:joga"),
+            json!({ "id": "phone:3", "played": 300, "title": "hello", "artist": "adele" }),
+        ] }))];
+        sync(&mut db, &files);
+        sync(&mut db, &files);
+        let joga = db
+            .stream_track_for_uri("spotify:track:joga")
+            .unwrap()
+            .unwrap();
+        let hello = id_of(&db, "/m/Adele/25/01.flac");
+        let linked: Vec<i64> = db
+            .conn
+            .prepare("SELECT track_id FROM play_log ORDER BY remote_id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(linked, [joga, joga, hello]);
     }
 
     #[test]

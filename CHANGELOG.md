@@ -14,6 +14,14 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Fixed
 
+- **Pictures missing in the listening statistics**: covers of Spotify songs that aren't on
+  your computer are downloaded when the statistics open, and artists who aren't in your
+  library get their picture from Spotify.
+- **Songs that left the library and came back** (a folder moved, files copied anew) have
+  their cover in the statistics again, can be played from there and count in an artist's
+  *Your Most Played*.
+- **Spotify songs played on your phone** show their cover in the statistics and can be played
+  from there, also those synced before.
 - **Spotify playlists' pictures came back no more** once a month had passed and Spotify's
   older pictures were removed; saved albums and followed artists only after a restart. They're
   downloaded again right away now.

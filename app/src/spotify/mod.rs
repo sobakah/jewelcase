@@ -35,7 +35,7 @@ use crate::config::APP_ID;
 
 pub use library::{Ask, Discography, LibraryItem, album_from};
 pub use remote::RemoteCommand;
-pub use stream::{StreamNote, fetch_covers, fetch_covers_in_batches, image_cover_key};
+pub use stream::{StreamNote, fetch_covers, fetch_covers_in_batches, image_cover_key, load_covers};
 pub use sync::{Op, answer_error, parse_suggestion, search_error};
 
 /// How long the browser has to come back.
@@ -101,6 +101,8 @@ mod imp {
         pub sync: RefCell<sync::SyncState>,
         pub remote: RefCell<remote::RemoteState>,
         pub library: RefCell<library::LibraryState>,
+        /// Songs Spotify was asked for a picture of, once a session.
+        pub pictures_asked: RefCell<std::collections::HashSet<i64>>,
     }
 
     #[glib::object_subclass]

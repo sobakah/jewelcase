@@ -1,7 +1,7 @@
 //! Spotify playlists in the database (CONCEPT.md §9.5, §9.6): mirrors,
 //! matching their entries to the library, and the outbox of changes.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::{OptionalExtension, params};
 
@@ -873,6 +873,23 @@ impl Database {
             let url: Option<Option<String>> = stmt.query_row([-id], |row| row.get(0)).optional()?;
             if let Some(Some(url)) = url {
                 missing.push((*id, url));
+            }
+        }
+        Ok(missing)
+    }
+
+    /// Those of these streamed songs known without a picture (played on the
+    /// phone or on another device), with their URIs.
+    pub fn streams_without_image(&self, ids: &[i64]) -> Result<Vec<(i64, String)>> {
+        let pictured: HashSet<i64> = self
+            .stream_covers(ids)?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let mut missing = Vec::new();
+        for id in ids.iter().filter(|id| **id < 0 && !pictured.contains(id)) {
+            if let Some(uri) = self.stream_uri(*id)? {
+                missing.push((*id, uri));
             }
         }
         Ok(missing)

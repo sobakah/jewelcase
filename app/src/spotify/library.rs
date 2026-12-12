@@ -448,10 +448,17 @@ impl Spotify {
             Ok(artists) => {
                 let aliases = JewelcaseApplication::get().library().aliases().clone();
                 let wanted = aliases.identity(name).to_lowercase();
-                artists
+                let artist = artists
                     .into_iter()
-                    .find(|a| aliases.identity(&a.name).to_lowercase() == wanted)
-                    .map(|a| a.id)
+                    .find(|a| aliases.identity(&a.name).to_lowercase() == wanted);
+                // Kept with the picture: no request of its own for it.
+                if let Some(artist) = &artist
+                    && let Some(mut db) = library.db()
+                    && let Err(err) = db.store_spotify_artist(&artist_from(artist))
+                {
+                    tracing::warn!("Cannot keep the Spotify artist: {err}");
+                }
+                artist.map(|a| a.id)
             }
             // Asked again next time.
             Err(err) => {

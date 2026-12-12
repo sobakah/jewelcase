@@ -42,6 +42,8 @@ pub struct Ranked {
     pub ms_played: u64,
     /// The song played last (for covers and playing it).
     pub track_id: i64,
+    /// That song's album, as logged (songs only).
+    pub album: Option<String>,
     /// None when there's nothing to compare with (no earlier plays).
     pub trend: Option<Trend>,
 }
@@ -103,6 +105,116 @@ impl Database {
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Points plays whose song is gone at the same song (title and artist,
+    /// the same album first) under the ID it has now: a song that was
+    /// removed and scanned in again gets a new one, and its plays lost their
+    /// cover and couldn't be played. Without one in the library, at the
+    /// streamed song. Returns how many plays.
+    pub fn relink_plays(&mut self) -> Result<usize> {
+        type Song = (String, Option<String>, Option<String>);
+        let song = |row: &rusqlite::Row| -> rusqlite::Result<(i64, Song)> {
+            Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?)))
+        };
+        let lower = |text: &Option<String>| text.as_deref().unwrap_or_default().to_lowercase();
+        let lost: Vec<(i64, Song)> = self
+            .conn
+            .prepare(
+                "SELECT id, title, coalesce(artist, album_artist), album FROM play_log p
+                 WHERE title <> ''
+                   AND NOT EXISTS (SELECT 1 FROM track WHERE id = p.track_id)
+                   AND NOT EXISTS (SELECT 1 FROM stream_track WHERE id = -p.track_id)",
+            )?
+            .query_map([], song)?
+            .collect::<rusqlite::Result<_>>()?;
+        if lost.is_empty() {
+            return Ok(0);
+        }
+        let wanted: HashSet<(String, String)> = lost
+            .iter()
+            .map(|(_, (title, artist, _))| (title.to_lowercase(), lower(artist)))
+            .collect();
+        // Library songs first, each kind in the order it was added.
+        let mut found: HashMap<(String, String), Vec<(i64, String)>> = HashMap::new();
+        for sql in [
+            "SELECT id, coalesce(title, ''), coalesce(artist, album_artist), album FROM track
+             ORDER BY id",
+            "SELECT -id, title, artist, album FROM stream_track ORDER BY id",
+        ] {
+            let mut stmt = self.conn.prepare(sql)?;
+            for row in stmt.query_map([], song)? {
+                let (id, (title, artist, album)) = row?;
+                let key = (title.to_lowercase(), lower(&artist));
+                if wanted.contains(&key) {
+                    found.entry(key).or_default().push((id, lower(&album)));
+                }
+            }
+        }
+        let tx = self.conn.transaction()?;
+        let mut linked = 0;
+        {
+            let mut stmt = tx.prepare("UPDATE play_log SET track_id = ?2 WHERE id = ?1")?;
+            for (play, (title, artist, album)) in &lost {
+                let Some(songs) = found.get(&(title.to_lowercase(), lower(artist))) else {
+                    continue;
+                };
+                let album = lower(album);
+                let in_library = songs[0].0 > 0;
+                let song = songs
+                    .iter()
+                    .filter(|(id, _)| (*id > 0) == in_library)
+                    .find(|(_, a)| *a == album)
+                    .unwrap_or(&songs[0]);
+                linked += stmt.execute(params![play, song.0])?;
+            }
+        }
+        tx.commit()?;
+        Ok(linked)
+    }
+
+    /// Spotify's picture of an album, from anything kept that names it:
+    /// songs streamed or in playlists, and albums met on Spotify.
+    pub fn spotify_album_picture(
+        &self,
+        title: &str,
+        artist: Option<&str>,
+    ) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .prepare_cached(
+                "SELECT image_url FROM (
+                   SELECT image_url, album AS title, artist FROM stream_track
+                   UNION ALL SELECT image_url, album, artist FROM playlist_item
+                   UNION ALL SELECT image_url, name, artist FROM spotify_album)
+                 WHERE image_url IS NOT NULL AND lower(title) = lower(?1)
+                   -- 'Artist', or the first of 'Artist, Guest'.
+                   AND lower(substr(artist || ', ', 1, length(?2) + 2)) = lower(?2 || ', ')
+                 LIMIT 1",
+            )?
+            .query_row(params![title, artist.unwrap_or_default()], |row| row.get(0))
+            .optional()?)
+    }
+
+    /// A Spotify artist met before, by name: the one a search matched, else
+    /// the only one of that name.
+    pub fn spotify_artist_named(&self, name: &str) -> Result<Option<super::SpotifyArtist>> {
+        if let Some((Some(id), _)) = self.spotify_artist_match(name)?
+            && let Some(artist) = self.spotify_artist(&id)?
+        {
+            return Ok(Some(artist));
+        }
+        let ids: Vec<String> = self
+            .conn
+            .prepare_cached(
+                "SELECT spotify_id FROM spotify_artist WHERE lower(name) = lower(?1) LIMIT 2",
+            )?
+            .query_map([name], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        match ids.as_slice() {
+            [id] => self.spotify_artist(id),
+            _ => Ok(None),
+        }
     }
 
     /// The plays from `from` (inclusive) to `to` (exclusive), oldest first.
@@ -327,6 +439,7 @@ fn tally(entries: &[PlayEntry], kind: Kind, known: &HashSet<String>) -> Vec<Rank
                 plays: 0,
                 ms_played: 0,
                 track_id: entry.track_id,
+                album: None,
                 trend: None,
             });
             ranked.plays += 1;
@@ -335,6 +448,9 @@ fn tally(entries: &[PlayEntry], kind: Kind, known: &HashSet<String>) -> Vec<Rank
             ranked.name = name;
             ranked.artist = artist;
             ranked.track_id = entry.track_id;
+            if matches!(kind, Kind::Song) {
+                ranked.album.clone_from(&entry.album);
+            }
         }
     }
     let mut ranked: Vec<Ranked> = groups.into_values().collect();
@@ -586,5 +702,104 @@ mod tests {
         assert!(db.artist_named("ADELE").unwrap().is_some());
         assert!(db.artist_named("Nobody").unwrap().is_none());
         assert!(db.known_artist_names().unwrap().contains("adele"));
+    }
+
+    fn stream(uri: &str, title: &str, artist: &str, album: &str, image: &str) -> StreamInfo {
+        StreamInfo {
+            uri: uri.into(),
+            title: title.into(),
+            artist: Some(artist.into()),
+            album: Some(album.into()),
+            duration_ms: 1000,
+            image_url: Some(image.into()),
+            ..StreamInfo::default()
+        }
+    }
+
+    /// A song that left the library and came back got a new ID: its plays
+    /// had no cover any more, and couldn't be played from the statistics.
+    #[test]
+    fn plays_follow_a_song_that_was_scanned_in_again() {
+        let mut db = Database::open_in_memory().unwrap();
+        let path = std::path::PathBuf::from("/m/A/B/01.flac");
+        let files = [
+            file("/m/A/B/01.flac", "B", "Élan", 1),
+            file("/m/A/C/01.flac", "C", "Élan", 1),
+        ];
+        db.upsert_tracks(&files, 1).unwrap();
+        let id = |db: &Database, path: &str| -> i64 {
+            db.conn
+                .query_row("SELECT id FROM track WHERE path = ?1", [path], |r| r.get(0))
+                .unwrap()
+        };
+        let old = id(&db, "/m/A/B/01.flac");
+        let other = id(&db, "/m/A/C/01.flac");
+        db.log_play(old, 1, 1000).unwrap();
+        db.log_play(other, 2, 1000).unwrap();
+        let logged = |db: &Database| -> Vec<i64> {
+            let log = db.play_log(0, 100).unwrap();
+            log.iter().map(|p| p.track_id).collect()
+        };
+        assert_eq!(db.relink_plays().unwrap(), 0);
+
+        db.delete_tracks(&[path]).unwrap();
+        db.upsert_tracks(&files, 2).unwrap();
+        let new = id(&db, "/m/A/B/01.flac");
+        assert_ne!(new, old);
+        // The same album's song, not the other of that name.
+        assert_eq!(db.relink_plays().unwrap(), 1);
+        assert_eq!(logged(&db), [new, other]);
+
+        // Gone for good, but on Spotify: that one. Its title's case may
+        // differ, beyond ASCII too.
+        db.delete_tracks(&files.map(|f| f.path)).unwrap();
+        assert_eq!(db.relink_plays().unwrap(), 0);
+        assert_eq!(logged(&db), [new, other]);
+        let streamed = db
+            .stream_track_id(&stream("spotify:track:e", "ÉLAN", "adele", "B", "u"))
+            .unwrap();
+        assert_eq!(db.relink_plays().unwrap(), 2);
+        assert_eq!(logged(&db), [streamed, streamed]);
+    }
+
+    #[test]
+    fn pictures_from_whatever_names_the_album_or_artist() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.stream_track_id(&stream(
+            "spotify:track:a",
+            "S",
+            "Björk, Arca",
+            "Vulnicura",
+            "u1",
+        ))
+        .unwrap();
+        let album = |title, artist| db.spotify_album_picture(title, artist).unwrap();
+        assert_eq!(album("vulnicura", Some("Björk")).as_deref(), Some("u1"));
+        assert_eq!(
+            album("Vulnicura", Some("Björk, Arca")).as_deref(),
+            Some("u1")
+        );
+        // Not another artist's album of that name.
+        assert_eq!(album("Vulnicura", Some("Bj")), None);
+        assert_eq!(album("Vulnicura", None), None);
+
+        let artist = |id: &str, name: &str| super::super::SpotifyArtist {
+            spotify_id: id.into(),
+            name: name.into(),
+            image_url: Some(id.into()),
+            genres: Vec::new(),
+        };
+        for (id, name) in [("1", "Arca"), ("2", "Emp"), ("3", "EMP")] {
+            db.store_spotify_artist(&artist(id, name)).unwrap();
+        }
+        let named = |db: &Database, name| {
+            let found = db.spotify_artist_named(name).unwrap();
+            found.map(|a| a.spotify_id)
+        };
+        assert_eq!(named(&db, "arca").as_deref(), Some("1"));
+        // Two of one name: only the one a search found.
+        assert_eq!(named(&db, "EMP"), None);
+        db.store_spotify_artist_match("EMP", Some("3"), 1).unwrap();
+        assert_eq!(named(&db, "EMP").as_deref(), Some("3"));
     }
 }

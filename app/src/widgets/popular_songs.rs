@@ -166,16 +166,20 @@ fn song_row(
 /// "Your Most Played": a click plays them from there.
 fn played_column(name: &str, played: Vec<(TrackObject, u32)>) -> gtk::Widget {
     let list = gtk::ListBox::new();
+    let mut missing: Vec<(i64, glib::WeakRef<CoverImage>)> = Vec::new();
     for (track, plays) in &played {
         // Translators: how often you played a song, on an artist page.
         let plays_text = ngettext("{} play", "{} plays", *plays).replace("{}", &plays.to_string());
-        let (row, line, _) = song_row(
+        let (row, line, cover) = song_row(
             track.cover_key(),
             &track.title(),
             track.is_stand_in(),
             track.track().album_title.as_deref(),
             &plays_text,
         );
+        if cover.key().is_none() {
+            missing.push((track.id(), cover.downgrade()));
+        }
         // The queue's song menu (as for Recently Played).
         line.append(&super::queue_view::song_menu(
             &row,
@@ -184,6 +188,18 @@ fn played_column(name: &str, played: Vec<(TrackObject, u32)>) -> gtk::Widget {
         ));
         list.append(&row);
     }
+    // Streamed songs whose cover isn't there (any more).
+    glib::spawn_future_local(async move {
+        let app = JewelcaseApplication::get();
+        let ids: Vec<i64> = missing.iter().map(|(id, _)| *id).collect();
+        app.spotify().load_stream_covers(ids.clone()).await;
+        let tracks = app.library().tracks(&ids);
+        for (id, cover) in missing {
+            if let (Some(track), Some(cover)) = (tracks.get(&id), cover.upgrade()) {
+                cover.set_cover(track.album_cover_key.as_deref());
+            }
+        }
+    });
     let tracks: Vec<TrackObject> = played.into_iter().map(|(track, _)| track).collect();
     let name = name.to_owned();
     list.connect_row_activated(move |_, row| {

@@ -176,6 +176,11 @@ pub fn scan(
         summary.regrouped = true;
         progress(ScanProgress::AlbumsReady);
     }
+    // Also without changes: plays from before a song came back.
+    let plays = db.relink_plays()?;
+    if plays > 0 {
+        tracing::info!("{plays} plays found their song again");
+    }
 
     summary.covers_made = make_covers(db, covers, progress)?;
     clean_covers(db, covers)?;
@@ -770,6 +775,44 @@ mod tests {
         // It couldn't be read: the next scan tries again.
         let summary = scan_now(&mut db);
         assert_eq!(summary.failed, 1, "tried again");
+    }
+
+    /// Also a scan that finds nothing new links plays to songs that came
+    /// back under a new ID before.
+    #[test]
+    fn a_scan_links_plays_to_their_songs_again() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut db = Database::open_in_memory().unwrap();
+        let covers = CoverCache::new(dir.path().join("covers"));
+        // On a drive that isn't there: the scan keeps it as it is.
+        let drive = dir.path().join("Drive");
+        let song = ScannedFile {
+            path: drive.join("a.flac"),
+            mtime: 0,
+            size: 0,
+            tags: tags::TrackTags {
+                title: Some("Hello".into()),
+                ..Default::default()
+            },
+            cover_key: None,
+        };
+        let id = |db: &Database| db.all_tracks().unwrap()[0].id;
+        db.upsert_tracks(std::slice::from_ref(&song), 0).unwrap();
+        let old = id(&db);
+        db.log_play(old, 1, 1000).unwrap();
+        db.delete_tracks(std::slice::from_ref(&song.path)).unwrap();
+        db.upsert_tracks(&[song], 0).unwrap();
+        assert_ne!(id(&db), old);
+        scan(
+            &mut db,
+            &[drive],
+            &Aliases::default(),
+            &covers,
+            false,
+            &|_| {},
+        )
+        .unwrap();
+        assert_eq!(db.play_log(0, 9).unwrap()[0].track_id, id(&db));
     }
 
     #[test]
