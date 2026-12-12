@@ -1,7 +1,7 @@
 //! What a pull does, worked out before anything is written (CONCEPT.md
 //! §6.5). Jewelcase Mobile's `nas/PullPlan.kt` has the same rules but one:
-//! there a pulled copy is up to date only with its pulled size too, since a
-//! phone's files don't change in place.
+//! Android has no trash to move a file to that isn't the pull's own unchanged
+//! copy, so there it's left out of the plan and asked about.
 
 use std::collections::{HashMap, HashSet};
 
