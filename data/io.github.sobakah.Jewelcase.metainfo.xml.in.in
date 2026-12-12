@@ -49,6 +49,11 @@
 
   <!-- The releases stay in English, like the changelog. -->
   <releases>
+    <release version="1.4.0" date="2026-12-13" type="stable">
+      <description translate="no">
+        <p>Jewelcase in German, with a language setting; covers and artist pictures in the listening statistics also for songs played from Spotify or on the phone; shorter descriptions in Preferences.</p>
+      </description>
+    </release>
     <release version="1.3.0" date="2026-12-11" type="stable">
       <description translate="no">
         <p>Albums, artists and playlists as a list in columns, a dot after the songs of an album that are in a playlist, no more flashing bar at every check of the library, and Spotify's data kept for a month.</p>
