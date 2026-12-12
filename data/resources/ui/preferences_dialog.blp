@@ -13,7 +13,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
     Adw.PreferencesGroup folders_group {
       title: _("Music Folders");
       description: _(
-        "Jewelcase reads music from these folders. Symlinked folders and folders inside another music folder can't be added."
+        "Folders Jewelcase plays music from. Subfolders are included."
       );
 
       header-suffix: Gtk.Button {
@@ -57,7 +57,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
       // The languages are filled in by preferences_dialog.rs.
       Adw.ComboRow language_row {
         title: _("_Language");
-        subtitle: _("Changes when Jewelcase starts again");
+        subtitle: _("Takes effect after a restart");
         use-underline: true;
       }
 
@@ -78,7 +78,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
       // Covers keep this size when the window or a panel changes width.
       Adw.ActionRow tile_size_row {
         title: _("_Cover Size");
-        subtitle: _("In the album, artist and playlist grids");
+        subtitle: _("For albums, artists and playlists");
         use-underline: true;
         activatable-widget: tile_size_scale;
 
@@ -141,7 +141,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
     // §4.1), in the order of playlist_panel.rs: DEFAULT_SORTS.
     Adw.PreferencesGroup {
       title: _("Playlists");
-      description: _("How songs are listed in playlists whose sort you haven’t changed. A sort chosen in a playlist stays until you choose “Use Default Sort” there.");
+      description: _("How playlists are sorted when you haven’t chosen a sort in them.");
 
       Adw.ComboRow playlist_sort_row {
         title: _("_Jewelcase Playlists");
@@ -162,7 +162,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.ComboRow spotify_playlist_sort_row {
         title: _("S_potify Playlists");
-        subtitle: _("Custom order: as on Spotify");
+        subtitle: _("Custom Order is the order on Spotify");
         use-underline: true;
 
         model: Gtk.StringList {
@@ -185,7 +185,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.ComboRow popular_row {
         title: _("P_opular Songs");
-        subtitle: _("Deezer’s needs Look Up Artists Online");
+        subtitle: _("Deezer’s songs need “Look Up Artists Online”");
         use-underline: true;
 
         model: Gtk.StringList {
@@ -203,7 +203,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
     Adw.PreferencesGroup {
       title: _("Song Analysis");
       description: _(
-        "Tempo and sound of each song, for “Mix In Similar Songs” and “Keep Playing”. In the background it runs at low priority and waits while on battery; as fast as possible uses several cores, then continues in the background for new songs."
+        "Lets Jewelcase find songs that sound alike, for “Mix In Similar Songs” and “Keep Playing”. In the background it pauses while on battery."
       );
 
       Adw.ComboRow analysis_row {
@@ -247,7 +247,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
     Adw.PreferencesGroup sync_group {
       title: _("Jewelcase Mobile");
       description: _(
-        "Your choices of which file plays a Spotify song, MusicBrainz’s ISRCs, LRCLIB’s lyrics, the listening statistics and your playlists, the same on the phone: each writes a sync file into a folder both reach, such as a cloud folder kept in step or one you copy over USB, and reads the other’s."
+        "Keeps playlists, listening statistics and lyrics the same here and on your phone. Choose a folder both can open, such as a cloud folder."
       );
 
       Adw.ActionRow sync_folder_row {
@@ -277,7 +277,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.SwitchRow sync_phone_row {
         title: _("Sync With a Connected Phone");
-        subtitle: _("Without asking first, when a phone connected over USB has Jewelcase Mobile’s sync file");
+        subtitle: _("Sync without asking when you connect your phone over USB");
       }
     }
   }
@@ -292,7 +292,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.ComboRow replaygain_row {
         title: _("_ReplayGain");
-        subtitle: _("Evens out loudness using the volume tags in your files; Off plays them as they are");
+        subtitle: _("Plays songs at a similar volume, using the volume tags in your files");
         use-underline: true;
 
         model: Gtk.StringList {
@@ -308,11 +308,11 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
     Adw.PreferencesGroup {
       title: _("Crossfade");
-      description: _("Songs fade into each other instead of following gaplessly. Only between your files, not Spotify songs.");
+      description: _("Songs fade into each other. Works only for your own files.");
 
       Adw.SpinRow crossfade_row {
         title: _("_Crossfade");
-        subtitle: _("The longest fade, in seconds; 0 is off");
+        subtitle: _("In seconds. 0 turns it off");
         use-underline: true;
 
         adjustment: Gtk.Adjustment {
@@ -325,13 +325,13 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.SwitchRow crossfade_smart_row {
         title: _("_Smart Crossfade");
-        subtitle: _("Fades where a song gets quiet and skips silence at the next song’s start; uses the song analysis (Library page)");
+        subtitle: _("Picks the best moment to fade and skips silence. Needs the song analysis (Library page)");
         use-underline: true;
       }
 
       Adw.SwitchRow crossfade_albums_row {
         title: _("Also Within _Albums");
-        subtitle: _("Off: an album playing in order stays gapless");
+        subtitle: _("Also fade between the songs of an album");
         use-underline: true;
       }
     }
@@ -342,7 +342,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.ComboRow lyrics_pane_row {
         title: _("_Lyrics Pane");
-        subtitle: _("Shown when the player opens");
+        subtitle: _("When the player opens");
         use-underline: true;
 
         model: Gtk.StringList {
@@ -356,7 +356,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.ComboRow queue_pane_row {
         title: _("Queue _Pane");
-        subtitle: _("Shown when the player opens");
+        subtitle: _("When the player opens");
         use-underline: true;
 
         model: Gtk.StringList {
@@ -370,7 +370,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.SwitchRow visualizer_row {
         title: _("_Visualizer");
-        subtitle: _("Bars that move with the music, in the player and the mini player; for songs from your library, while GNOME’s animations are on");
+        subtitle: _("Bars that move with the music, for songs from your library. Needs GNOME’s animations");
         use-underline: true;
       }
     }
@@ -380,7 +380,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.ComboRow lyrics_layout_row {
         title: _("_Romanized Lyrics");
-        subtitle: _("For lyrics with an original and a romanized line");
+        subtitle: _("For lyrics that have both versions");
         use-underline: true;
 
         model: Gtk.StringList {
@@ -398,18 +398,18 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.SwitchRow restore_queue_row {
         title: _("Restore _Queue on Start");
-        subtitle: _("Reopen the last queue, paused where it stopped");
+        subtitle: _("Continue where you left off");
         use-underline: true;
       }
     }
 
     Adw.PreferencesGroup {
       title: _("Listening Statistics");
-      description: _("Kept on this computer only; nothing is sent anywhere");
+      description: _("Shared only with devices you sync with");
 
       Adw.SwitchRow stats_row {
         title: _("_Keep Listening Statistics");
-        subtitle: _("Logs every song that really played: half of it, or 30 seconds");
+        subtitle: _("A song counts after half of it, or 30 seconds");
         use-underline: true;
       }
 
@@ -432,32 +432,32 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
     Adw.PreferencesGroup {
       title: _("Artist Information");
       description: _(
-        "Photos, links and short biographies of album artists. Only artist names, album titles and the artists' IDs are sent."
+        "Photos, links and short biographies of your artists. Only artist names, album titles and IDs are sent."
       );
 
       Adw.SwitchRow online_row {
         title: _("_Look Up Artists Online");
-        subtitle: _("MusicBrainz identifies artists and finds their links");
+        subtitle: _("Finds artists and their links on MusicBrainz");
         use-underline: true;
       }
 
       Adw.SwitchRow wikidata_row {
         title: _("_Wikidata and Wikipedia");
-        subtitle: _("Spotify and Wikipedia links, a short biography and a photo from Wikimedia Commons");
+        subtitle: _("Adds a short biography, a photo and more links");
         use-underline: true;
         sensitive: bind online_row.active;
       }
 
       Adw.SwitchRow spotify_photos_row {
         title: _("Photos from _Spotify");
-        subtitle: _("The artist’s Spotify picture, while Spotify is connected");
+        subtitle: _("Needs a connected Spotify account");
         use-underline: true;
         sensitive: bind online_row.active;
       }
 
       Adw.SwitchRow deezer_row {
         title: _("Photos from _Deezer");
-        subtitle: _("The artist’s Deezer picture, found by name and checked against your albums");
+        subtitle: _("Found by name and checked against your albums");
         use-underline: true;
         sensitive: bind online_row.active;
       }
@@ -468,7 +468,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.SwitchRow new_releases_row {
         title: _("New Releases of _Followed Artists");
-        subtitle: _("Once a day from Deezer, under the bell in the header bar; sends the names of the artists you follow on Spotify and barcodes of their albums; needs “Look Up Artists Online”");
+        subtitle: _("Shown under the bell in the header bar. Sends the names of the artists you follow and barcodes of their albums to Deezer once a day. Needs “Look Up Artists Online”");
         use-underline: true;
         sensitive: bind online_row.active;
       }
@@ -479,7 +479,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.SwitchRow lrclib_row {
         title: _("Lyrics for _Spotify Songs");
-        subtitle: _("From LRCLIB, for songs that aren’t in your library, while the lyrics are shown; needs “Look Up Artists Online”");
+        subtitle: _("Looks up lyrics on LRCLIB. Needs “Look Up Artists Online”");
         use-underline: true;
         sensitive: bind online_row.active;
       }
@@ -490,7 +490,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
       Adw.SwitchRow updates_row {
         title: _("Check for _Updates");
-        subtitle: _("New versions of Jewelcase, Soloist and soloistd, when Jewelcase starts and twice a day; installed only when you choose to");
+        subtitle: _("Look for new versions of Jewelcase, Soloist and soloistd. You decide when to install");
         use-underline: true;
       }
     }
@@ -501,7 +501,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
       Adw.SwitchRow spotify_app_row {
         title: _("Open Spotify Links in the _App");
         subtitle: _(
-          "Otherwise they open in the browser. Careful: the Spotify app starts playing the artist right away, alongside Jewelcase."
+          "Instead of the browser. Careful: the Spotify app starts playing right away, alongside Jewelcase."
         );
         use-underline: true;
       }
@@ -518,7 +518,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
     Adw.PreferencesGroup lyrembed_group {
       title: _("lyrembed");
-      description: _("Finds, checks and romanizes lyrics. Its page opens in your browser.");
+      description: _("Finds lyrics and adds romanization. Opens in your browser.");
 
       header-suffix: Gtk.Button {
         icon-name: "view-refresh-symbolic";
@@ -544,7 +544,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
       Adw.ActionRow layout_hint {
         title: _("Romanization Layout");
         subtitle: _(
-          "lyrembed replaces the original lyrics with the romanization. Set “romanization_layout” to “below” in its config to see both."
+          "lyrembed keeps only the romanization. To see both, set “romanization_layout” to “below” in its config."
         );
         visible: false;
       }
@@ -569,7 +569,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
     Adw.PreferencesGroup lyrembed_server_group {
       title: _("lyrembed on a Server");
-      description: _("With your music on a NAS: a lyrembed running there in server mode finds the lyrics of albums in its music folder, where the files are. Its page opens in your browser.");
+      description: _("If your music is on a NAS, lyrembed can run there and find the lyrics. Opens in your browser.");
 
       Adw.ActionRow lyrembed_server_status {
         title: _("Status");
@@ -601,7 +601,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
     // The pull of the library from the NAS (nas.rs, CONCEPT.md §6.5).
     Adw.PreferencesGroup nas_group {
       title: _("NAS");
-      description: _("Copies the library from your NAS into your music folder here, to have it where the NAS is out of reach. Only whole files are copied; copies of files gone from the NAS go to the trash when you agree.");
+      description: _("Copies your music from the NAS to this computer, so you can play it without the NAS. If it replaces one of your own files, yours goes to the trash.");
 
       Adw.ActionRow nas_pull_row {
         title: _("Pull From the NAS");
@@ -683,7 +683,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
     // (the same Caddy).
     Adw.PreferencesGroup {
       title: _("Server Certificate");
-      description: _("For lyrembed on a server and the NAS’s WebDAV.");
+      description: _("For lyrembed on a server and for the NAS.");
 
       Adw.ActionRow lyrembed_certificate_row {
         title: _("Certificate");
@@ -711,7 +711,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
     Adw.PreferencesGroup cdport_group {
       title: _("cdport");
-      description: _("Rips CDs to tagged FLAC and moves them into your library. Its page opens in your browser.");
+      description: _("Copies CDs into your library. Opens in your browser.");
 
       header-suffix: Gtk.Button {
         icon-name: "view-refresh-symbolic";
@@ -754,7 +754,7 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
 
     Adw.PreferencesGroup tag_editor_group {
       title: _("Tag Editor");
-      description: _("Jewelcase never changes your files. Editing opens them in a tag editor: cdport’s opens in your browser, one album at a time.");
+      description: _("Jewelcase never edits tags itself, but opens your files in the editor you choose here.");
 
       Adw.ComboRow tag_editor_row {
         title: _("_Editor");

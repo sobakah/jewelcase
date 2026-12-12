@@ -801,7 +801,7 @@ impl PreferencesDialog {
         let dialog = adw::AlertDialog::new(
             Some(&gettext("Delete Listening Statistics?")),
             Some(&gettext(
-                "Everything logged so far is deleted; they can't be brought back. Recently Played stays.",
+                "This deletes everything you’ve played so far from the statistics. It can’t be undone. Recently Played stays.",
             )),
         );
         dialog.add_responses(&[
@@ -944,10 +944,10 @@ impl PreferencesDialog {
             None => gettext("Not synced yet this session"),
             Some(Err(err)) => gettext("The sync failed: {}").replace("{}", &err),
             Some(Ok(done)) if done.devices.is_empty() => {
-                gettext("Synced; no file of Jewelcase Mobile in the folder yet")
+                gettext("Synced. Your phone hasn’t used this folder yet")
             }
             Some(Ok(done)) if done.synced().is_empty() => {
-                gettext("Synced; every other device is turned off below")
+                gettext("Synced. All other devices are turned off below")
             }
             Some(Ok(done)) => gettext("Synced with {}").replace("{}", &done.synced().join(", ")),
         };
@@ -969,7 +969,7 @@ impl PreferencesDialog {
             adw::ActionRow::builder()
                 .title(gettext("Devices in the Folder"))
                 .subtitle(gettext(
-                    "A device is synced with once you turn it on; a new one starts off. Turned off again, what came from it stays. Devices pass on what they read, so turn a device off on each of them to keep it apart.",
+                    "Turn on the devices you want to sync with. If you turn one off, the data you already have from it stays. Its data can still arrive through another device that syncs with it.",
                 ))
                 .build()
                 .upcast(),
@@ -977,7 +977,7 @@ impl PreferencesDialog {
         for device in &devices {
             let written = crate::format::days_ago(device.written / 1000);
             // Translators: {} is when, e.g. "today" or "3 days ago".
-            let mut subtitle = gettext("Wrote {}").replace("{}", &written);
+            let mut subtitle = gettext("Last change: {}").replace("{}", &written);
             if devices.iter().filter(|d| d.name == device.name).count() > 1 {
                 subtitle = format!("{subtitle} · {}", &device.id[..device.id.len().min(8)]);
             }
@@ -1091,7 +1091,7 @@ impl PreferencesDialog {
         let mounted = gio::Settings::new(APP_ID).string("nas-folder");
         let mounted = mounted.trim();
         imp.nas_folder_row.set_subtitle(&if mounted.is_empty() {
-            gettext("Not mounted here. If the NAS’s share or its music folder is, choose it: a folder inside it named as the music folder on the NAS is the music")
+            gettext("Not found. If the NAS is mounted on this computer, choose its folder")
         } else {
             crate::tools::host_path(Path::new(mounted))
                 .to_string_lossy()
@@ -1156,9 +1156,7 @@ impl PreferencesDialog {
             ),
             Some(&format!(
                 "{}\n\n{}",
-                gettext(
-                    "The pull copied these files, and the NAS no longer has them. Other files in your music folder stay as they are."
-                ),
+                gettext("These files are no longer on the NAS. Your own files stay."),
                 list.join("\n")
             )),
         );
@@ -1180,14 +1178,12 @@ impl PreferencesDialog {
         let pem = gio::Settings::new(APP_ID).string("lyrembed-server-certificate");
         let count = jewelcase_tools::lyrembed_server::parse_certificates(&pem).len();
         let text = if count == 0 {
-            gettext(
-                "The system’s. For a server with its own authority (such as Caddy’s), choose its root certificate, or add it to the system’s",
-            )
+            gettext("Only needed if your server uses its own certificate")
         } else {
             // Translators: {} is a number of certificates.
             ngettext(
-                "{} certificate, besides the system’s",
-                "{} certificates, besides the system’s",
+                "{} certificate added",
+                "{} certificates added",
                 count as u32,
             )
             .replace("{}", &count.to_string())
@@ -1231,7 +1227,9 @@ impl PreferencesDialog {
         };
         let blocks = jewelcase_tools::lyrembed_server::certificate_blocks(&text);
         if jewelcase_tools::lyrembed_server::parse_certificates(&blocks).is_empty() {
-            self.toast(&gettext("No certificate in that file (PEM text is needed)"));
+            self.toast(&gettext(
+                "This file contains no certificate (PEM format needed)",
+            ));
             return;
         }
         let _ = gio::Settings::new(APP_ID).set_string("lyrembed-server-certificate", &blocks);
@@ -1279,19 +1277,17 @@ impl PreferencesDialog {
         imp.romanize_status
             .set_visible(lyrembed.usable() || server.is_some());
         let romanize = if detected.can_romanize_here() {
-            gettext("Lyrics without romanization get it for display, also from LRCLIB")
+            gettext("Shows lyrics in Latin letters too; your files stay as they are")
         } else if detected.can_romanize() {
             gettext(
-                "Lyrics without romanization get it for display from lyrembed on the server, also from LRCLIB",
+                "Shows lyrics in Latin letters too, made by lyrembed on the server; your files stay as they are",
             )
         } else if !lyrembed.usable() {
-            gettext(
-                "Not available: lyrembed on the server has none of its romanization packages. Lyrics show as tagged.",
-            )
+            gettext("Not available: lyrembed on the server is missing its romanization packages")
         } else {
             // §5.1: without "romanize --stdio", lyrics show as tagged.
             gettext(
-                "Not available: needs a newer lyrembed (update it on lyrembed's page, or with “pipx upgrade lyrembed”). Lyrics show as tagged.",
+                "Needs a newer lyrembed. Update it on its page, or with “pipx upgrade lyrembed”",
             )
         };
         imp.romanize_status.set_subtitle(&romanize);
@@ -1584,7 +1580,7 @@ fn lyrembed_setup(
         return Some(Setup {
             title: gettext("Repair lyrembed’s D-Bus Service"),
             description: gettext(
-                "The service is set up, but lyrembed didn't start through it, e.g. because lyrembed was moved or removed since.",
+                "The service is set up, but lyrembed didn't start. It may have been moved or removed.",
             ),
             steps,
         });
@@ -1593,7 +1589,7 @@ fn lyrembed_setup(
         return Some(Setup {
             title: gettext("Set Up lyrembed’s D-Bus Service"),
             description: gettext(
-                "Recommended. Jewelcase starts lyrembed directly now. Through D-Bus, its pages and lyrics searches keep running when Jewelcase closes, and the Flatpak version of Jewelcase can use lyrembed too.",
+                "Recommended: lyrembed then keeps running when you close Jewelcase, and the Flatpak version of Jewelcase can use it too.",
             ),
             steps: vec![set_up_step(
                 has_program,
@@ -1605,11 +1601,11 @@ fn lyrembed_setup(
     }
     let description = if flatpak {
         gettext(
-            "In a terminal on your computer (not inside Jewelcase). Jewelcase, as a Flatpak, reaches lyrembed through its D-Bus service, the last step.",
+            "Run these commands in a terminal on your computer. The last one lets Jewelcase find lyrembed.",
         )
     } else {
         gettext(
-            "In a terminal. Jewelcase finds lyrembed by itself afterwards, or press Look Again above.",
+            "Run these commands in a terminal. If Jewelcase doesn’t find lyrembed afterwards, press Look Again above.",
         )
     };
     Some(Setup {
@@ -1660,7 +1656,7 @@ fn cdport_setup(cdport: &crate::tools::Cdport, flatpak: bool, image_based: bool)
         return Some(Setup {
             title: gettext("Repair cdport’s D-Bus Service"),
             description: gettext(
-                "The service is set up, but cdport didn't start through it, e.g. because cdport was moved or removed since.",
+                "The service is set up, but cdport didn't start. It may have been moved or removed.",
             ),
             steps,
         });
@@ -1669,7 +1665,7 @@ fn cdport_setup(cdport: &crate::tools::Cdport, flatpak: bool, image_based: bool)
         return Some(Setup {
             title: gettext("Set Up cdport’s D-Bus Service"),
             description: gettext(
-                "Recommended. Jewelcase starts cdport directly now. Through D-Bus, imports keep running when Jewelcase closes, and the Flatpak version of Jewelcase can use cdport too.",
+                "Recommended: imports then keep running when you close Jewelcase, and the Flatpak version of Jewelcase can use cdport too.",
             ),
             steps: vec![set_up_step(
                 cdport.program.is_some(),
@@ -1684,7 +1680,7 @@ fn cdport_setup(cdport: &crate::tools::Cdport, flatpak: bool, image_based: bool)
         return Some(Setup {
             title: gettext("Install cdport"),
             description: gettext(
-                "In a terminal. cdport rips with cyanrip, which has to be built, and the system image can't do that: cdport goes into a toolbox, where it builds cyanrip when it first needs it. Its D-Bus service, set up inside the toolbox, starts it there for Jewelcase.",
+                "Run these commands in a terminal. They install cdport in a toolbox, because your system can’t build cyanrip, which cdport copies CDs with.",
             ),
             steps: vec![
                 Step::command(
@@ -1699,11 +1695,11 @@ fn cdport_setup(cdport: &crate::tools::Cdport, flatpak: bool, image_based: bool)
     }
     let description = if flatpak {
         gettext(
-            "In a terminal on your computer (not inside Jewelcase). Jewelcase, as a Flatpak, reaches cdport through its D-Bus service, the last step. cdport offers to install cyanrip, which it rips with, when it first needs it.",
+            "Run these commands in a terminal on your computer. The last one lets Jewelcase find cdport. cdport later offers to install cyanrip, which it copies CDs with.",
         )
     } else {
         gettext(
-            "In a terminal. cdport offers to install cyanrip, which it rips with, when it first needs it. Jewelcase finds cdport by itself afterwards, or press Look Again above.",
+            "Run these commands in a terminal. If Jewelcase doesn’t find cdport afterwards, press Look Again above. cdport later offers to install cyanrip, which it copies CDs with.",
         )
     };
     Some(Setup {

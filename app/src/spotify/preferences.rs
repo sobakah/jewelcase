@@ -27,14 +27,14 @@ pub fn page() -> adw::PreferencesPage {
     let account = adw::PreferencesGroup::builder()
         .title(gettext("Spotify Account"))
         .description(gettext(
-            "Control your Spotify devices from Jewelcase and use your Spotify playlists here; songs you have play from your library. Needs Spotify Premium and a free developer app of your own.",
+            "Use your Spotify playlists and devices in Jewelcase. Songs you have play from your own files. Needs Spotify Premium and a free client ID.",
         ))
         .build();
     // Without a keyring service, the logins are kept in a file (keyring.rs).
     let no_keyring = adw::ActionRow::builder()
         .title(gettext("No Keyring on This System"))
         .subtitle(gettext(
-            "Your Spotify logins are kept in a file only your user account can read. With a keyring service running (such as GNOME Keyring or KWallet), Jewelcase keeps them there instead.",
+            "Your Spotify logins are kept in a file only your user account can read. With GNOME Keyring or KWallet running, they’re kept there instead.",
         ))
         .visible(false)
         .build();
@@ -53,7 +53,7 @@ pub fn page() -> adw::PreferencesPage {
     let again = gtk::Button::builder()
         .label(gettext("Connect Again"))
         .tooltip_text(gettext(
-            "Log in to Spotify again, for permissions Jewelcase has started to use; your playlists stay",
+            "Jewelcase needs new permissions. Your playlists stay",
         ))
         .valign(gtk::Align::Center)
         .css_classes(["pill"])
@@ -138,9 +138,7 @@ pub fn page() -> adw::PreferencesPage {
         .build();
     let show = adw::SwitchRow::builder()
         .title(gettext("Show _Spotify Playlists"))
-        .subtitle(gettext(
-            "Your Spotify playlists next to the local ones. Playlists created on Spotify from Jewelcase stay linked either way.",
-        ))
+        .subtitle(gettext("Show them next to your Jewelcase playlists"))
         .use_underline(true)
         .build();
     settings.bind("spotify-playlists", &show, "active").build();
@@ -279,9 +277,7 @@ fn streaming_group(spotify: &Spotify) -> adw::PreferencesGroup {
     let settings = spotify.settings().clone();
     let group = adw::PreferencesGroup::builder()
         .title(gettext("Streaming"))
-        .description(gettext(
-            "Plays Spotify songs that aren’t in your library. Your own files always play from your library.",
-        ))
+        .description(gettext("Plays Spotify songs that aren’t in your library."))
         .build();
 
     // Which way (only offered when librespot is built in).
@@ -412,7 +408,9 @@ fn streaming_group(spotify: &Spotify) -> adw::PreferencesGroup {
     // Spotify's songs are louder than ReplayGain'd files.
     let offset = adw::SpinRow::builder()
         .title(gettext("Volume of Spotify Songs"))
-        .subtitle(gettext("In dB; 0 matches your files with ReplayGain"))
+        .subtitle(gettext(
+            "In dB. 0 is as loud as your own files with ReplayGain",
+        ))
         .adjustment(&gtk::Adjustment::new(0.0, -15.0, 6.0, 1.0, 3.0, 0.0))
         .build();
     settings
@@ -460,17 +458,17 @@ fn streaming_group(spotify: &Spotify) -> adw::PreferencesGroup {
             let soloist = spotify.stream_backend() == Backend::Soloist;
             about.set_title(&if soloist {
                 gettext(
-                    "Spotify Soloist is Spotify’s own player without a screen: it plays through your speakers, and Jewelcase tells it what to play. It needs Spotify Premium and a free Soloist API key. Spotify’s terms don’t clearly cover using it from another app.",
+                    "Spotify’s own player, controlled by Jewelcase. Needs Spotify Premium and a free API key. Spotify’s terms don’t clearly say whether other apps may use it.",
                 )
             } else {
                 gettext(
-                    "librespot is an unofficial Spotify client; songs play through Jewelcase’s own output. Needs Spotify Premium. Using it goes against Spotify’s terms of use, and Spotify can stop it from working at any time (on some accounts it already doesn’t).",
+                    "An unofficial Spotify player. Needs Spotify Premium. Using it goes against Spotify’s terms of use, and it may stop working at any time. It already doesn’t work with some accounts.",
                 )
             });
             switch.set_subtitle(&if soloist {
                 String::new()
             } else {
-                gettext("Turning it on opens a second Spotify login in the browser, as librespot")
+                gettext("You log in to Spotify once more in the browser")
             });
             program.set_visible(soloist);
             key.set_visible(soloist);

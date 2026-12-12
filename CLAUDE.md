@@ -242,10 +242,13 @@ Spotify's request counts per kind, hourly and at quit.
 - **Translations** (`po/`, German complete): a commit that adds or changes a text also has its
   German. `make po` brings the texts into `po/de.po`; `make test` fails while one is missing or
   lost a placeholder or mnemonic. Never Meson's `jewelcase-update-po`: xgettext doesn't see texts
-  inside Rust macros (`glib::clone!`) and would drop about 90. German as GNOME's: *Sie*, „…“,
+  inside Rust macros (`glib::clone!`) and would drop about 90. German as GNOME's, but *du* (the owner's choice); „…“,
   a no-break space before "…", *Titel* (song), *Liedtext*, *Warteschlange*, *Playlist*. Dates and
   decimal separators are translatable formats; words with two meanings get a context
   (`npgettext`).
+- **Descriptions in Preferences are short and plain** (the owner's wish): one sentence, two at
+  most, on what the setting does for you. No internals, no list of exceptions; those belong in
+  README. Jewelcase Mobile's Settings use the same wording for the same setting.
 - **The language** (`app/src/i18n.rs`, setting `language`) is put into `LANGUAGE` before GTK
   starts, so a change needs a restart (`app/src/restart.rs` `exec`s the program in its own
   process: a Flatpak's sandbox ends with it). A new language: `po/LINGUAS`, `LANGUAGES` in

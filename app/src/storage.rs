@@ -161,20 +161,14 @@ impl Item {
     /// What it holds, before the amount.
     fn what(self) -> String {
         match self {
-            Item::Pictures => gettext("Covers and artist pictures"),
-            Item::Answers(CacheKind::Spotify) => {
-                gettext("Artists’ releases, albums’ songs, songs’ links and artists found by name")
+            Item::Pictures => gettext("Downloaded covers and artist pictures"),
+            Item::Answers(CacheKind::Spotify) => gettext("Details about artists, albums and songs"),
+            Item::Answers(CacheKind::Deezer) => gettext("The artists’ most popular songs"),
+            Item::Answers(CacheKind::Lyrics) => gettext("Lyrics for Spotify songs"),
+            Item::Answers(CacheKind::Romanizations) => {
+                gettext("Lyrics in Latin letters, made by lyrembed")
             }
-            Item::Answers(CacheKind::Deezer) => {
-                gettext("Artists’ top songs and the Spotify songs they were found as")
-            }
-            Item::Answers(CacheKind::Lyrics) => {
-                gettext("For Spotify songs, also the songs LRCLIB doesn’t have")
-            }
-            Item::Answers(CacheKind::Romanizations) => gettext("Made by lyrembed for display"),
-            Item::Answers(CacheKind::Biographies) => {
-                gettext("From Wikipedia, and whether they sing in Cantonese")
-            }
+            Item::Answers(CacheKind::Biographies) => gettext("Texts from Wikipedia"),
         }
     }
 
@@ -182,22 +176,18 @@ impl Item {
     fn consequence(self) -> String {
         match self {
             Item::Pictures => gettext(
-                "They’re downloaded again when they’re shown. Your album covers and the pictures you chose stay.",
+                "They’re downloaded again when needed. Your album covers and the pictures you chose stay.",
             ),
             Item::Answers(CacheKind::Spotify) => gettext(
-                "Spotify is asked again when they’re needed. Artists’ releases count against the allowance Spotify gives your account for artist requests each day. Your saved albums and followed artists stay.",
+                "They’re loaded again when needed. Spotify limits how many artists can be looked up each day, so clear this only if you have to. Your saved albums and followed artists stay.",
             ),
             Item::Answers(CacheKind::Deezer) => {
-                gettext("Deezer and Spotify are asked again when an artist page shows them.")
+                gettext("They’re loaded again when you open an artist page.")
             }
-            Item::Answers(CacheKind::Lyrics) => {
-                gettext("LRCLIB is asked again when a Spotify song’s lyrics are shown.")
-            }
-            Item::Answers(CacheKind::Romanizations) => {
-                gettext("lyrembed romanizes the lyrics again when they’re shown.")
-            }
+            Item::Answers(CacheKind::Lyrics) => gettext("They’re looked up again when needed."),
+            Item::Answers(CacheKind::Romanizations) => gettext("They’re made again when needed."),
             Item::Answers(CacheKind::Biographies) => {
-                gettext("Wikipedia is asked again when a Spotify artist’s page opens.")
+                gettext("They’re loaded again when you open a Spotify artist’s page.")
             }
         }
     }
@@ -351,9 +341,7 @@ pub fn fill(dialog: &adw::PreferencesDialog, group: &adw::PreferencesGroup) {
     let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
     let keep = adw::ComboRow::builder()
         .title(gettext("_Keep Spotify’s Data"))
-        .subtitle(gettext(
-            "Its answers and pictures; Spotify’s developer terms allow keeping them only for a while. What’s older is asked for again when it’s needed.",
-        ))
+        .subtitle(gettext("Older data is loaded again when needed"))
         .use_underline(true)
         .model(&gtk::StringList::new(&labels))
         .build();
@@ -458,7 +446,7 @@ fn ask_older(section: &Rc<Section>) {
     let alert = adw::AlertDialog::new(
         Some(&gettext("Clear Older Data")),
         Some(&gettext(
-            "It’s asked for or made again when it’s needed. Your saved albums, followed artists and the pictures you chose stay.",
+            "It’s loaded again when needed. Your saved albums, followed artists and chosen pictures stay.",
         )),
     );
     let list = gtk::ListBox::builder()

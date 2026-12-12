@@ -523,10 +523,10 @@ fn nas_error_text(err: &DavError) -> String {
 pub fn not_offered_text(why: &NotOffered) -> String {
     match why {
         NotOffered::NoNas => gettext(
-            "Set up the NAS below: its WebDAV address and login, or where its music folder is mounted",
+            "Enter the NAS’s address and login below, or choose its folder on this computer",
         ),
         NotOffered::OnTheNas => {
-            gettext("Your music folders are on the NAS: there’s no folder here to pull into")
+            gettext("Your music folders are all on the NAS. Add one on this computer to copy into")
         }
         // Translators: {} is a folder.
         NotOffered::NotMounted(folder) => gettext("The NAS isn’t mounted at {}")
@@ -593,7 +593,7 @@ pub fn state_text(state: &State, setup: &Result<Setup, NotOffered>) -> String {
             return format!(
                 "{}. {}",
                 into(setup),
-                gettext("Check first shows what’s new.")
+                gettext("Press Check to see what’s new.")
             );
         }
         _ => {}
@@ -638,7 +638,7 @@ pub fn state_text(state: &State, setup: &Result<Setup, NotOffered>) -> String {
         State::Done(result, _) => done_message(result),
         State::NoRoom { needed, free } => {
             // Translators: {needed} and {free} are sizes ("12 GB").
-            gettext("Not enough room: the pull needs {needed} with 1 GB to spare, {free} is free. Nothing was copied.")
+            gettext("Not enough space: {needed} needed (including 1 GB that stays free), {free} free. Nothing was copied.")
                 .replace("{needed}", &glib::format_size(*needed))
                 .replace("{free}", &glib::format_size(*free))
         }

@@ -12,6 +12,10 @@ All notable changes to Jewelcase are documented here. The format follows
   Preferences → Library → *Language* (System Language, English or Deutsch), which is used
   after a restart that Preferences offers.
 
+### Changed
+
+- The descriptions in Preferences are shorter and easier to understand.
+
 ### Fixed
 
 - **Pictures missing in the listening statistics**: covers of Spotify songs that aren't on

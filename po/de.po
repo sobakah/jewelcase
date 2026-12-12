@@ -147,8 +147,7 @@ msgstr "Nur der Besitzer kann diese Spotify-Playlist ändern"
 #. Translators: {} is a playlist name.
 #: app/src/library.rs:1385
 msgid "“{}” is being sent to Spotify; try again in a moment"
-msgstr ""
-"„{}“ wird gerade an Spotify gesendet; versuchen Sie es gleich noch einmal"
+msgstr "„{}“ wird gerade an Spotify gesendet; versuche es gleich noch einmal"
 
 #. Translators: {} is a playlist name.
 #: app/src/library.rs:1454
@@ -237,17 +236,18 @@ msgstr "Die Antwort des NAS ist kein WebDAV: {}"
 
 #: app/src/nas.rs:525
 msgid ""
-"Set up the NAS below: its WebDAV address and login, or where its music "
-"folder is mounted"
+"Enter the NAS’s address and login below, or choose its folder on this "
+"computer"
 msgstr ""
-"Richten Sie das NAS unten ein: seine WebDAV-Adresse und Anmeldung oder den "
-"Ort, an dem sein Musikordner eingehängt ist"
+"Gib unten Adresse und Anmeldung des NAS ein oder wähle seinen Ordner auf "
+"diesem Rechner"
 
 #: app/src/nas.rs:529
-msgid "Your music folders are on the NAS: there’s no folder here to pull into"
+msgid ""
+"Your music folders are all on the NAS. Add one on this computer to copy into"
 msgstr ""
-"Ihre Musikordner liegen auf dem NAS: Hier gibt es keinen Ordner, in den "
-"kopiert werden kann"
+"Deine Musikordner liegen alle auf dem NAS. Füge einen auf diesem Rechner "
+"hinzu, in den kopiert werden kann"
 
 #. Translators: {} is a folder.
 #: app/src/nas.rs:532
@@ -293,8 +293,8 @@ msgid "From {from} into {to}"
 msgstr "Von {from} nach {to}"
 
 #: app/src/nas.rs:596
-msgid "Check first shows what’s new."
-msgstr "„Prüfen“ zeigt zuerst, was neu ist."
+msgid "Press Check to see what’s new."
+msgstr "Drücke auf „Prüfen“, um zu sehen, was neu ist."
 
 #: app/src/nas.rs:603
 msgid "Checking the NAS…"
@@ -328,11 +328,11 @@ msgstr[1] "{} aktuell"
 #. Translators: {needed} and {free} are sizes ("12 GB").
 #: app/src/nas.rs:641
 msgid ""
-"Not enough room: the pull needs {needed} with 1 GB to spare, {free} is free. "
-"Nothing was copied."
+"Not enough space: {needed} needed (including 1 GB that stays free), {free} "
+"free. Nothing was copied."
 msgstr ""
-"Nicht genug Platz: Zum Kopieren werden {needed} benötigt (1 GB Reserve "
-"eingerechnet), {free} sind frei. Es wurde nichts kopiert."
+"Nicht genug Platz: {needed} nötig (mit 1 GB, das frei bleibt), {free} frei. "
+"Es wurde nichts kopiert."
 
 #: app/src/nas.rs:645
 msgid "Stopped. The next pull goes on from there."
@@ -346,8 +346,8 @@ msgstr "Zur Warteschlange hinzugefügt"
 #: app/src/player.rs:1450
 msgid "“{}” is only on Spotify; turn on streaming in Preferences to play it"
 msgstr ""
-"„{}“ gibt es nur auf Spotify; schalten Sie zum Wiedergeben das Streaming in "
-"den Einstellungen ein"
+"„{}“ gibt es nur auf Spotify; schalte zum Wiedergeben das Streaming in den "
+"Einstellungen ein"
 
 #: app/src/player.rs:1508
 msgid "Spotify streaming can't play songs right now; Jewelcase stopped"
@@ -386,7 +386,7 @@ msgstr "{done} von {total} Titeln analysiert"
 msgid "Done"
 msgstr "Fertig"
 
-#: app/src/preferences_dialog.rs:498 app/src/spotify/preferences.rs:552
+#: app/src/preferences_dialog.rs:498 app/src/spotify/preferences.rs:550
 #: app/src/widgets/shuffle_options.rs:190
 msgid "Off"
 msgstr "Aus"
@@ -437,15 +437,15 @@ msgstr "Hörstatistik löschen?"
 
 #: app/src/preferences_dialog.rs:803
 msgid ""
-"Everything logged so far is deleted; they can't be brought back. Recently "
-"Played stays."
+"This deletes everything you’ve played so far from the statistics. It can’t "
+"be undone. Recently Played stays."
 msgstr ""
-"Alles bisher Aufgezeichnete wird gelöscht und lässt sich nicht "
-"wiederherstellen. „Zuletzt wiedergegeben“ bleibt erhalten."
+"Alles, was du bisher gehört hast, wird aus der Statistik gelöscht. Das lässt "
+"sich nicht rückgängig machen. „Zuletzt wiedergegeben“ bleibt."
 
-#: app/src/preferences_dialog.rs:808 app/src/preferences_dialog.rs:1166
-#: app/src/spotify/preferences.rs:605 app/src/spotify/soloistd_prefs.rs:511
-#: app/src/spotify/sync.rs:1767 app/src/storage.rs:432 app/src/storage.rs:492
+#: app/src/preferences_dialog.rs:808 app/src/preferences_dialog.rs:1164
+#: app/src/spotify/preferences.rs:603 app/src/spotify/soloistd_prefs.rs:511
+#: app/src/spotify/sync.rs:1767 app/src/storage.rs:420 app/src/storage.rs:480
 #: app/src/tools.rs:667 app/src/widgets/playlist_panel.rs:2060
 #: app/src/widgets/playlist_panel.rs:2152
 #: app/src/widgets/playlist_panel.rs:2182
@@ -495,12 +495,12 @@ msgid "The sync failed: {}"
 msgstr "Der Abgleich ist fehlgeschlagen: {}"
 
 #: app/src/preferences_dialog.rs:947
-msgid "Synced; no file of Jewelcase Mobile in the folder yet"
-msgstr "Abgeglichen; im Ordner liegt noch keine Datei von Jewelcase Mobile"
+msgid "Synced. Your phone hasn’t used this folder yet"
+msgstr "Abgeglichen. Dein Telefon hat diesen Ordner noch nicht genutzt"
 
 #: app/src/preferences_dialog.rs:950
-msgid "Synced; every other device is turned off below"
-msgstr "Abgeglichen; alle anderen Geräte sind unten ausgeschaltet"
+msgid "Synced. All other devices are turned off below"
+msgstr "Abgeglichen. Alle anderen Geräte sind unten ausgeschaltet"
 
 #: app/src/preferences_dialog.rs:952
 msgid "Synced with {}"
@@ -512,19 +512,18 @@ msgstr "Geräte im Ordner"
 
 #: app/src/preferences_dialog.rs:971
 msgid ""
-"A device is synced with once you turn it on; a new one starts off. Turned "
-"off again, what came from it stays. Devices pass on what they read, so turn "
-"a device off on each of them to keep it apart."
+"Turn on the devices you want to sync with. If you turn one off, the data you "
+"already have from it stays. Its data can still arrive through another device "
+"that syncs with it."
 msgstr ""
-"Mit einem Gerät wird erst abgeglichen, wenn Sie es einschalten; ein neues "
-"ist zunächst ausgeschaltet. Schalten Sie es wieder aus, bleibt erhalten, was "
-"von ihm kam. Geräte geben weiter, was sie gelesen haben: Um eines ganz "
-"herauszuhalten, schalten Sie es auf jedem Gerät aus."
+"Schalte die Geräte ein, mit denen du abgleichen möchtest. Schaltest du eines "
+"aus, bleiben seine bisherigen Daten erhalten. Neue können weiterhin über ein "
+"anderes Gerät kommen, das mit ihm abgleicht."
 
 #. Translators: {} is when, e.g. "today" or "3 days ago".
 #: app/src/preferences_dialog.rs:980
-msgid "Wrote {}"
-msgstr "Geschrieben: {}"
+msgid "Last change: {}"
+msgstr "Letzte Änderung: {}"
 
 #: app/src/preferences_dialog.rs:1013
 msgid "Add Music Folder"
@@ -543,13 +542,10 @@ msgid "Only folders mounted here can be chosen"
 msgstr "Nur hier eingehängte Ordner können gewählt werden"
 
 #: app/src/preferences_dialog.rs:1094
-msgid ""
-"Not mounted here. If the NAS’s share or its music folder is, choose it: a "
-"folder inside it named as the music folder on the NAS is the music"
+msgid "Not found. If the NAS is mounted on this computer, choose its folder"
 msgstr ""
-"Hier nicht eingehängt. Ist die Freigabe des NAS oder sein Musikordner "
-"eingehängt, wählen Sie sie aus: Ein Ordner darin, der wie der Musikordner "
-"auf dem NAS heißt, enthält die Musik"
+"Nicht gefunden. Wenn das NAS auf diesem Rechner eingehängt ist, wähle seinen "
+"Ordner"
 
 #: app/src/preferences_dialog.rs:1107
 msgid "_Stop"
@@ -583,169 +579,159 @@ msgstr[0] "{} Datei in den Papierkorb verschieben?"
 msgstr[1] "{} Dateien in den Papierkorb verschieben?"
 
 #: app/src/preferences_dialog.rs:1159
-msgid ""
-"The pull copied these files, and the NAS no longer has them. Other files in "
-"your music folder stay as they are."
+msgid "These files are no longer on the NAS. Your own files stay."
 msgstr ""
-"Diese Dateien wurden vom NAS kopiert, und dort gibt es sie nicht mehr. "
-"Andere Dateien in Ihrem Musikordner bleiben, wie sie sind."
+"Diese Dateien sind nicht mehr auf dem NAS. Deine eigenen Dateien bleiben."
 
-#: app/src/preferences_dialog.rs:1167
+#: app/src/preferences_dialog.rs:1165
 msgid "_Move to Trash"
 msgstr "_In den Papierkorb verschieben"
 
-#: app/src/preferences_dialog.rs:1183
-msgid ""
-"The system’s. For a server with its own authority (such as Caddy’s), choose "
-"its root certificate, or add it to the system’s"
-msgstr ""
-"Die des Systems. Für einen Server mit eigener Zertifizierungsstelle (etwa "
-"der von Caddy) wählen Sie deren Wurzelzertifikat oder fügen es denen des "
-"Systems hinzu"
+#: app/src/preferences_dialog.rs:1181
+msgid "Only needed if your server uses its own certificate"
+msgstr "Nur nötig, wenn dein Server ein eigenes Zertifikat verwendet"
 
 #. Translators: {} is a number of certificates.
-#: app/src/preferences_dialog.rs:1188
-msgid "{} certificate, besides the system’s"
-msgid_plural "{} certificates, besides the system’s"
-msgstr[0] "{} Zertifikat, zusätzlich zu denen des Systems"
-msgstr[1] "{} Zertifikate, zusätzlich zu denen des Systems"
+#: app/src/preferences_dialog.rs:1184
+msgid "{} certificate added"
+msgid_plural "{} certificates added"
+msgstr[0] "{} Zertifikat hinzugefügt"
+msgstr[1] "{} Zertifikate hinzugefügt"
 
-#: app/src/preferences_dialog.rs:1203
+#: app/src/preferences_dialog.rs:1199
 msgid "Certificates"
 msgstr "Zertifikate"
 
-#: app/src/preferences_dialog.rs:1210
+#: app/src/preferences_dialog.rs:1206
 msgid "Choose the Server’s Certificate"
 msgstr "Zertifikat des Servers wählen"
 
-#: app/src/preferences_dialog.rs:1228
+#: app/src/preferences_dialog.rs:1224
 msgid "The file couldn't be read"
 msgstr "Die Datei konnte nicht gelesen werden"
 
-#: app/src/preferences_dialog.rs:1234
-msgid "No certificate in that file (PEM text is needed)"
-msgstr "Kein Zertifikat in dieser Datei (benötigt wird PEM-Text)"
+#: app/src/preferences_dialog.rs:1230
+msgid "This file contains no certificate (PEM format needed)"
+msgstr "Diese Datei enthält kein Zertifikat (PEM-Format nötig)"
 
-#: app/src/preferences_dialog.rs:1244
+#: app/src/preferences_dialog.rs:1242
 msgid "None set"
 msgstr "Keiner eingerichtet"
 
 #. Translators: {version} is lyrembed's, {folder} the server's music folder.
-#: app/src/preferences_dialog.rs:1252
+#: app/src/preferences_dialog.rs:1250
 msgid "lyrembed {version} · music folder {folder}"
 msgstr "lyrembed {version} · Musikordner {folder}"
 
 #. Translators: {} says why, e.g. "the server doesn't answer: …".
-#: app/src/preferences_dialog.rs:1257
+#: app/src/preferences_dialog.rs:1255
 msgid "Not usable: {}"
 msgstr "Nicht nutzbar: {}"
 
+#: app/src/preferences_dialog.rs:1280
+msgid "Shows lyrics in Latin letters too; your files stay as they are"
+msgstr ""
+"Zeigt Liedtexte auch in lateinischer Schrift; deine Dateien bleiben "
+"unverändert"
+
 #: app/src/preferences_dialog.rs:1282
-msgid "Lyrics without romanization get it for display, also from LRCLIB"
-msgstr ""
-"Liedtexte ohne Romanisierung bekommen eine für die Anzeige, auch die von "
-"LRCLIB"
-
-#: app/src/preferences_dialog.rs:1284
 msgid ""
-"Lyrics without romanization get it for display from lyrembed on the server, "
-"also from LRCLIB"
+"Shows lyrics in Latin letters too, made by lyrembed on the server; your "
+"files stay as they are"
 msgstr ""
-"Liedtexte ohne Romanisierung bekommen eine für die Anzeige vom lyrembed auf "
-"dem Server, auch die von LRCLIB"
+"Zeigt Liedtexte auch in lateinischer Schrift, erstellt von lyrembed auf dem "
+"Server; deine Dateien bleiben unverändert"
 
-#: app/src/preferences_dialog.rs:1288
+#: app/src/preferences_dialog.rs:1286
 msgid ""
-"Not available: lyrembed on the server has none of its romanization packages. "
-"Lyrics show as tagged."
+"Not available: lyrembed on the server is missing its romanization packages"
 msgstr ""
-"Nicht verfügbar: Dem lyrembed auf dem Server fehlen alle Pakete zum "
-"Romanisieren. Liedtexte werden wie in den Tags angezeigt."
+"Nicht verfügbar: Dem lyrembed auf dem Server fehlen die Pakete zum "
+"Romanisieren"
 
-#: app/src/preferences_dialog.rs:1293
+#: app/src/preferences_dialog.rs:1289
 msgid ""
-"Not available: needs a newer lyrembed (update it on lyrembed's page, or with "
-"“pipx upgrade lyrembed”). Lyrics show as tagged."
+"Needs a newer lyrembed. Update it on its page, or with “pipx upgrade "
+"lyrembed”"
 msgstr ""
-"Nicht verfügbar: Ein neueres lyrembed wird benötigt (aktualisieren Sie es "
-"auf der Seite von lyrembed oder mit „pipx upgrade lyrembed“). Liedtexte "
-"werden wie in den Tags angezeigt."
+"Benötigt ein neueres lyrembed. Aktualisiere es auf seiner Seite oder mit "
+"„pipx upgrade lyrembed“"
 
-#: app/src/preferences_dialog.rs:1322
+#: app/src/preferences_dialog.rs:1318
 msgid "Asked on first use"
 msgstr "Wird bei der ersten Nutzung abgefragt"
 
-#: app/src/preferences_dialog.rs:1331
+#: app/src/preferences_dialog.rs:1327
 msgid "Installed"
 msgstr "Installiert"
 
-#: app/src/preferences_dialog.rs:1333
+#: app/src/preferences_dialog.rs:1329
 msgid "Not installed. Get it from GNOME Software."
 msgstr "Nicht installiert. Erhältlich in GNOME Software."
 
-#: app/src/preferences_dialog.rs:1365 app/src/spotify/preferences.rs:110
+#: app/src/preferences_dialog.rs:1361 app/src/spotify/preferences.rs:110
 #: app/src/spotify/streaming_guide.rs:71
 msgid "Copy"
 msgstr "Kopieren"
 
-#: app/src/preferences_dialog.rs:1371
+#: app/src/preferences_dialog.rs:1367
 msgid "Copied"
 msgstr "Kopiert"
 
-#: app/src/preferences_dialog.rs:1405
+#: app/src/preferences_dialog.rs:1401
 msgid "The folder doesn't exist"
 msgstr "Der Ordner existiert nicht"
 
-#: app/src/preferences_dialog.rs:1406
+#: app/src/preferences_dialog.rs:1402
 msgid "That's not a folder"
 msgstr "Das ist kein Ordner"
 
-#: app/src/preferences_dialog.rs:1407
+#: app/src/preferences_dialog.rs:1403
 msgid "Folder names must be valid UTF-8"
 msgstr "Ordnernamen müssen gültiges UTF-8 sein"
 
-#: app/src/preferences_dialog.rs:1408
+#: app/src/preferences_dialog.rs:1404
 msgid "Symlinked folders can't be library folders"
 msgstr "Symbolisch verknüpfte Ordner können keine Bibliotheksordner sein"
 
-#: app/src/preferences_dialog.rs:1409
+#: app/src/preferences_dialog.rs:1405
 msgid "This folder is already in the library"
 msgstr "Dieser Ordner ist schon in der Bibliothek"
 
 #. Translators: {} is a folder path.
-#: app/src/preferences_dialog.rs:1412
+#: app/src/preferences_dialog.rs:1408
 msgid "This folder is already part of “{}”"
 msgstr "Dieser Ordner gehört schon zu „{}“"
 
 #. Translators: {} is a folder path.
-#: app/src/preferences_dialog.rs:1416
+#: app/src/preferences_dialog.rs:1412
 msgid "This folder contains the library folder “{}”"
 msgstr "Dieser Ordner enthält den Bibliotheksordner „{}“"
 
-#: app/src/preferences_dialog.rs:1418
+#: app/src/preferences_dialog.rs:1414
 msgid "The folder can't be read"
 msgstr "Der Ordner kann nicht gelesen werden"
 
 #. Translators: {version} and {path} of a found program.
-#: app/src/preferences_dialog.rs:1492
+#: app/src/preferences_dialog.rs:1488
 msgid "Version {version} · {path}"
 msgstr "Version {version} · {path}"
 
 #. Translators: {} is a version number.
-#: app/src/preferences_dialog.rs:1496
+#: app/src/preferences_dialog.rs:1492
 msgid "Version {}"
 msgstr "Version {}"
 
-#: app/src/preferences_dialog.rs:1498
+#: app/src/preferences_dialog.rs:1494
 msgid "Found"
 msgstr "Gefunden"
 
-#: app/src/preferences_dialog.rs:1512
+#: app/src/preferences_dialog.rs:1508
 msgid "Install pipx into your home folder (the system image has none)"
 msgstr ""
 "pipx im persönlichen Ordner installieren (das Systemabbild enthält keines)"
 
-#: app/src/preferences_dialog.rs:1516 app/src/preferences_dialog.rs:1529
+#: app/src/preferences_dialog.rs:1512 app/src/preferences_dialog.rs:1525
 msgid ""
 "Let the terminal find the programs pipx installs (once, then open a new "
 "terminal)"
@@ -753,180 +739,171 @@ msgstr ""
 "Das Terminal die von pipx installierten Programme finden lassen (einmalig, "
 "danach ein neues Terminal öffnen)"
 
-#: app/src/preferences_dialog.rs:1525
+#: app/src/preferences_dialog.rs:1521
 msgid "Install pipx (on Fedora; other distributions have a pipx package too)"
 msgstr ""
 "pipx installieren (unter Fedora; auch andere Distributionen haben ein Paket "
 "pipx)"
 
 #. Translators: {} is "Version 1.0.0 · <path>" or "Version 1.0.0".
-#: app/src/preferences_dialog.rs:1542
+#: app/src/preferences_dialog.rs:1538
 msgid "{} · through D-Bus"
 msgstr "{} · über D-Bus"
 
 #. Translators: {} is the error message.
-#: app/src/preferences_dialog.rs:1546
+#: app/src/preferences_dialog.rs:1542
 msgid "Its D-Bus service doesn't start: {}"
 msgstr "Der D-Bus-Dienst startet nicht: {}"
 
-#: app/src/preferences_dialog.rs:1552
+#: app/src/preferences_dialog.rs:1548
 msgid "Not found: not installed, or its D-Bus service isn't set up"
 msgstr ""
 "Nicht gefunden: nicht installiert, oder der D-Bus-Dienst ist nicht "
 "eingerichtet"
 
-#: app/src/preferences_dialog.rs:1554 app/src/spotify/preferences.rs:531
+#: app/src/preferences_dialog.rs:1550 app/src/spotify/preferences.rs:529
 msgid "Not installed"
 msgstr "Nicht installiert"
 
-#: app/src/preferences_dialog.rs:1574
+#: app/src/preferences_dialog.rs:1570
 msgid "If lyrembed was removed, install it again"
 msgstr "Falls lyrembed entfernt wurde: erneut installieren"
 
-#: app/src/preferences_dialog.rs:1580 app/src/preferences_dialog.rs:1656
+#: app/src/preferences_dialog.rs:1576 app/src/preferences_dialog.rs:1652
 msgid "Set up its D-Bus service again"
 msgstr "Den D-Bus-Dienst erneut einrichten"
 
-#: app/src/preferences_dialog.rs:1585
+#: app/src/preferences_dialog.rs:1581
 msgid "Repair lyrembed’s D-Bus Service"
 msgstr "D-Bus-Dienst von lyrembed reparieren"
 
-#: app/src/preferences_dialog.rs:1586
+#: app/src/preferences_dialog.rs:1582
 msgid ""
-"The service is set up, but lyrembed didn't start through it, e.g. because "
-"lyrembed was moved or removed since."
+"The service is set up, but lyrembed didn't start. It may have been moved or "
+"removed."
 msgstr ""
-"Der Dienst ist eingerichtet, aber lyrembed ist darüber nicht gestartet, "
-"z. B. weil lyrembed seitdem verschoben oder entfernt wurde."
+"Der Dienst ist eingerichtet, aber lyrembed ist nicht gestartet. Vielleicht "
+"wurde es verschoben oder entfernt."
 
-#: app/src/preferences_dialog.rs:1594
+#: app/src/preferences_dialog.rs:1590
 msgid "Set Up lyrembed’s D-Bus Service"
 msgstr "D-Bus-Dienst von lyrembed einrichten"
 
-#: app/src/preferences_dialog.rs:1595
+#: app/src/preferences_dialog.rs:1591
 msgid ""
-"Recommended. Jewelcase starts lyrembed directly now. Through D-Bus, its "
-"pages and lyrics searches keep running when Jewelcase closes, and the "
-"Flatpak version of Jewelcase can use lyrembed too."
+"Recommended: lyrembed then keeps running when you close Jewelcase, and the "
+"Flatpak version of Jewelcase can use it too."
 msgstr ""
-"Empfohlen. Zurzeit startet Jewelcase lyrembed direkt. Über D-Bus laufen "
-"dessen Seiten und Liedtextsuchen weiter, wenn Jewelcase geschlossen wird, "
-"und auch die Flatpak-Version von Jewelcase kann lyrembed nutzen."
+"Empfohlen: lyrembed läuft dann weiter, wenn du Jewelcase schließt, und auch "
+"die Flatpak-Version von Jewelcase kann es nutzen."
 
-#: app/src/preferences_dialog.rs:1600 app/src/preferences_dialog.rs:1676
+#: app/src/preferences_dialog.rs:1596 app/src/preferences_dialog.rs:1672
 msgid "Set up the D-Bus service"
 msgstr "Den D-Bus-Dienst einrichten"
 
+#: app/src/preferences_dialog.rs:1603
+msgid ""
+"Run these commands in a terminal on your computer. The last one lets "
+"Jewelcase find lyrembed."
+msgstr ""
+"Führe diese Befehle in einem Terminal auf deinem Rechner aus. Mit dem "
+"letzten findet Jewelcase lyrembed."
+
 #: app/src/preferences_dialog.rs:1607
 msgid ""
-"In a terminal on your computer (not inside Jewelcase). Jewelcase, as a "
-"Flatpak, reaches lyrembed through its D-Bus service, the last step."
+"Run these commands in a terminal. If Jewelcase doesn’t find lyrembed "
+"afterwards, press Look Again above."
 msgstr ""
-"In einem Terminal auf Ihrem Rechner (nicht innerhalb von Jewelcase). Als "
-"Flatpak erreicht Jewelcase lyrembed über dessen D-Bus-Dienst, den letzten "
-"Schritt."
+"Führe diese Befehle in einem Terminal aus. Findet Jewelcase lyrembed danach "
+"nicht, drücke oben auf „Erneut suchen“."
 
-#: app/src/preferences_dialog.rs:1611
-msgid ""
-"In a terminal. Jewelcase finds lyrembed by itself afterwards, or press Look "
-"Again above."
-msgstr ""
-"In einem Terminal. Danach findet Jewelcase lyrembed von selbst, oder drücken "
-"Sie oben auf „Erneut suchen“."
-
-#: app/src/preferences_dialog.rs:1616
+#: app/src/preferences_dialog.rs:1612
 msgid "Install lyrembed"
 msgstr "lyrembed installieren"
 
-#: app/src/preferences_dialog.rs:1622
+#: app/src/preferences_dialog.rs:1618
 msgid "Install lyrembed, with romanization"
 msgstr "lyrembed mit Romanisierung installieren"
 
-#: app/src/preferences_dialog.rs:1626
+#: app/src/preferences_dialog.rs:1622
 msgid "Let Jewelcase reach lyrembed through D-Bus"
 msgstr "Jewelcase lyrembed über D-Bus erreichen lassen"
 
-#: app/src/preferences_dialog.rs:1639
+#: app/src/preferences_dialog.rs:1635
 msgid "Let Jewelcase reach cdport through D-Bus"
 msgstr "Jewelcase cdport über D-Bus erreichen lassen"
 
-#: app/src/preferences_dialog.rs:1650
+#: app/src/preferences_dialog.rs:1646
 msgid "If cdport was removed, install it again"
 msgstr "Falls cdport entfernt wurde: erneut installieren"
 
-#: app/src/preferences_dialog.rs:1661
+#: app/src/preferences_dialog.rs:1657
 msgid "Repair cdport’s D-Bus Service"
 msgstr "D-Bus-Dienst von cdport reparieren"
 
-#: app/src/preferences_dialog.rs:1662
+#: app/src/preferences_dialog.rs:1658
 msgid ""
-"The service is set up, but cdport didn't start through it, e.g. because "
-"cdport was moved or removed since."
+"The service is set up, but cdport didn't start. It may have been moved or "
+"removed."
 msgstr ""
-"Der Dienst ist eingerichtet, aber cdport ist darüber nicht gestartet, z. B. "
-"weil cdport seitdem verschoben oder entfernt wurde."
+"Der Dienst ist eingerichtet, aber cdport ist nicht gestartet. Vielleicht "
+"wurde es verschoben oder entfernt."
 
-#: app/src/preferences_dialog.rs:1670
+#: app/src/preferences_dialog.rs:1666
 msgid "Set Up cdport’s D-Bus Service"
 msgstr "D-Bus-Dienst von cdport einrichten"
 
-#: app/src/preferences_dialog.rs:1671
+#: app/src/preferences_dialog.rs:1667
 msgid ""
-"Recommended. Jewelcase starts cdport directly now. Through D-Bus, imports "
-"keep running when Jewelcase closes, and the Flatpak version of Jewelcase can "
-"use cdport too."
+"Recommended: imports then keep running when you close Jewelcase, and the "
+"Flatpak version of Jewelcase can use cdport too."
 msgstr ""
-"Empfohlen. Zurzeit startet Jewelcase cdport direkt. Über D-Bus laufen "
-"Importe weiter, wenn Jewelcase geschlossen wird, und auch die Flatpak-"
-"Version von Jewelcase kann cdport nutzen."
+"Empfohlen: Importe laufen dann weiter, wenn du Jewelcase schließt, und auch "
+"die Flatpak-Version von Jewelcase kann cdport nutzen."
 
-#: app/src/preferences_dialog.rs:1685 app/src/preferences_dialog.rs:1695
-#: app/src/preferences_dialog.rs:1710 app/src/preferences_dialog.rs:1715
+#: app/src/preferences_dialog.rs:1681 app/src/preferences_dialog.rs:1691
+#: app/src/preferences_dialog.rs:1706 app/src/preferences_dialog.rs:1711
 msgid "Install cdport"
 msgstr "cdport installieren"
 
-#: app/src/preferences_dialog.rs:1686
+#: app/src/preferences_dialog.rs:1682
 msgid ""
-"In a terminal. cdport rips with cyanrip, which has to be built, and the "
-"system image can't do that: cdport goes into a toolbox, where it builds "
-"cyanrip when it first needs it. Its D-Bus service, set up inside the "
-"toolbox, starts it there for Jewelcase."
+"Run these commands in a terminal. They install cdport in a toolbox, because "
+"your system can’t build cyanrip, which cdport copies CDs with."
 msgstr ""
-"In einem Terminal. cdport liest CDs mit cyanrip ein, das erst gebaut werden "
-"muss, und das Systemabbild kann das nicht: cdport kommt in eine Toolbox, in "
-"der es cyanrip baut, sobald es das erste Mal benötigt wird. Sein D-Bus-"
-"Dienst, der in der Toolbox eingerichtet wird, startet es dort für Jewelcase."
+"Führe diese Befehle in einem Terminal aus. Sie installieren cdport in einer "
+"Toolbox, weil dein System cyanrip nicht bauen kann, mit dem cdport CDs "
+"einliest."
 
-#: app/src/preferences_dialog.rs:1691
+#: app/src/preferences_dialog.rs:1687
 msgid "Make a toolbox for cdport and enter it"
 msgstr "Eine Toolbox für cdport anlegen und betreten"
 
-#: app/src/preferences_dialog.rs:1694
+#: app/src/preferences_dialog.rs:1690
 msgid "Install pipx in it"
 msgstr "pipx darin installieren"
 
+#: app/src/preferences_dialog.rs:1697
+msgid ""
+"Run these commands in a terminal on your computer. The last one lets "
+"Jewelcase find cdport. cdport later offers to install cyanrip, which it "
+"copies CDs with."
+msgstr ""
+"Führe diese Befehle in einem Terminal auf deinem Rechner aus. Mit dem "
+"letzten findet Jewelcase cdport. cdport bietet später an, cyanrip zu "
+"installieren, mit dem es CDs einliest."
+
 #: app/src/preferences_dialog.rs:1701
 msgid ""
-"In a terminal on your computer (not inside Jewelcase). Jewelcase, as a "
-"Flatpak, reaches cdport through its D-Bus service, the last step. cdport "
-"offers to install cyanrip, which it rips with, when it first needs it."
+"Run these commands in a terminal. If Jewelcase doesn’t find cdport "
+"afterwards, press Look Again above. cdport later offers to install cyanrip, "
+"which it copies CDs with."
 msgstr ""
-"In einem Terminal auf Ihrem Rechner (nicht innerhalb von Jewelcase). Als "
-"Flatpak erreicht Jewelcase cdport über dessen D-Bus-Dienst, den letzten "
-"Schritt. cdport bietet an, cyanrip zum Einlesen von CDs zu installieren, "
-"sobald es das erste Mal benötigt wird."
+"Führe diese Befehle in einem Terminal aus. Findet Jewelcase cdport danach "
+"nicht, drücke oben auf „Erneut suchen“. cdport bietet später an, cyanrip zu "
+"installieren, mit dem es CDs einliest."
 
-#: app/src/preferences_dialog.rs:1705
-msgid ""
-"In a terminal. cdport offers to install cyanrip, which it rips with, when it "
-"first needs it. Jewelcase finds cdport by itself afterwards, or press Look "
-"Again above."
-msgstr ""
-"In einem Terminal. cdport bietet an, cyanrip zum Einlesen von CDs zu "
-"installieren, sobald es das erste Mal benötigt wird. Danach findet Jewelcase "
-"cdport von selbst, oder drücken Sie oben auf „Erneut suchen“."
-
-#: app/src/preferences_dialog.rs:1729
+#: app/src/preferences_dialog.rs:1725
 msgid "_Set Up"
 msgstr "_Einrichten"
 
@@ -937,63 +914,63 @@ msgstr "„{}“ auf Spotify gespeichert"
 
 #: app/src/spotify/library.rs:158
 msgid "Removed “{}” from your Spotify albums"
-msgstr "„{}“ aus Ihren Spotify-Alben entfernt"
+msgstr "„{}“ aus deinen Spotify-Alben entfernt"
 
 #. Translators: {} is an artist name.
 #: app/src/spotify/library.rs:162
 msgid "Following {} on Spotify"
-msgstr "Sie folgen {} jetzt auf Spotify"
+msgstr "Du folgst {} jetzt auf Spotify"
 
 #: app/src/spotify/library.rs:165
 msgid "Unfollowed {} on Spotify"
-msgstr "Sie folgen {} auf Spotify nicht mehr"
+msgstr "Du folgst {} auf Spotify nicht mehr"
 
 #: app/src/spotify/library.rs:357 app/src/spotify/sync.rs:2002
 msgid "Not connected to Spotify; connect in Preferences."
-msgstr "Nicht mit Spotify verbunden; verbinden Sie sich in den Einstellungen."
+msgstr "Nicht mit Spotify verbunden; verbinde dich in den Einstellungen."
 
-#: app/src/spotify/library.rs:844
+#: app/src/spotify/library.rs:851
 msgid "Spotify needs you to connect again to allow this"
-msgstr "Um das zu erlauben, müssen Sie sich erneut mit Spotify verbinden"
+msgstr "Um das zu erlauben, musst du dich erneut mit Spotify verbinden"
 
-#: app/src/spotify/library.rs:845 app/src/widgets/sectioned_grid.rs:1529
+#: app/src/spotify/library.rs:852 app/src/widgets/sectioned_grid.rs:1529
 msgid "_Connect Again"
 msgstr "_Erneut verbinden"
 
-#: app/src/spotify/mod.rs:241
+#: app/src/spotify/mod.rs:243
 msgid "Enter your Spotify client ID first"
-msgstr "Geben Sie zuerst Ihre Client-ID von Spotify ein"
+msgstr "Gib zuerst deine Client-ID von Spotify ein"
 
 #. Translators: {} is a port number.
-#: app/src/spotify/mod.rs:253 app/src/spotify/stream.rs:244
+#: app/src/spotify/mod.rs:255 app/src/spotify/stream.rs:308
 msgid "Port {} is in use; close what uses it and try again"
 msgstr ""
-"Port {} ist belegt; schließen Sie das Programm, das ihn nutzt, und versuchen "
-"Sie es erneut"
+"Port {} ist belegt; schließe das Programm, das ihn nutzt, und versuche es "
+"erneut"
 
-#: app/src/spotify/mod.rs:310 app/src/spotify/mod.rs:387
-#: app/src/spotify/mod.rs:403
+#: app/src/spotify/mod.rs:312 app/src/spotify/mod.rs:389
+#: app/src/spotify/mod.rs:405
 msgid "Couldn't connect to Spotify"
 msgstr "Verbindung zu Spotify fehlgeschlagen"
 
 #. Translators: {} is a Spotify account name.
-#: app/src/spotify/mod.rs:426
+#: app/src/spotify/mod.rs:428
 msgid "Connected to Spotify as {}"
 msgstr "Mit Spotify verbunden als {}"
 
-#: app/src/spotify/mod.rs:437
+#: app/src/spotify/mod.rs:439
 msgid ""
 "The Spotify login couldn't be saved in the keyring; connect again after a "
 "restart"
 msgstr ""
 "Die Anmeldung bei Spotify konnte nicht im Schlüsselbund gespeichert werden; "
-"verbinden Sie sich nach einem Neustart erneut"
+"verbinde dich nach einem Neustart erneut"
 
-#: app/src/spotify/mod.rs:533
+#: app/src/spotify/mod.rs:535
 msgid "The Spotify login expired; connect again in Preferences"
 msgstr ""
-"Die Anmeldung bei Spotify ist abgelaufen; verbinden Sie sich in den "
-"Einstellungen erneut"
+"Die Anmeldung bei Spotify ist abgelaufen; verbinde dich in den Einstellungen "
+"erneut"
 
 #: app/src/spotify/preferences.rs:22 app/src/storage.rs:153
 #: app/src/widgets/artist_page.rs:481 app/src/widgets/artist_page.rs:722
@@ -1007,14 +984,12 @@ msgstr "Spotify-Konto"
 
 #: app/src/spotify/preferences.rs:29
 msgid ""
-"Control your Spotify devices from Jewelcase and use your Spotify playlists "
-"here; songs you have play from your library. Needs Spotify Premium and a "
-"free developer app of your own."
+"Use your Spotify playlists and devices in Jewelcase. Songs you have play "
+"from your own files. Needs Spotify Premium and a free client ID."
 msgstr ""
-"Steuern Sie Ihre Spotify-Geräte von Jewelcase aus und nutzen Sie hier Ihre "
-"Spotify-Playlists; Titel, die Sie besitzen, werden aus Ihrer Bibliothek "
-"wiedergegeben. Benötigt Spotify Premium und eine eigene, kostenlose "
-"Entwickler-App."
+"Nutze deine Spotify-Playlists und -Geräte in Jewelcase. Titel, die du selbst "
+"hast, laufen aus deinen eigenen Dateien. Benötigt Spotify Premium und eine "
+"kostenlose Client-ID."
 
 #: app/src/spotify/preferences.rs:35
 msgid "No Keyring on This System"
@@ -1023,24 +998,20 @@ msgstr "Kein Schlüsselbund auf diesem System"
 #: app/src/spotify/preferences.rs:36
 msgid ""
 "Your Spotify logins are kept in a file only your user account can read. With "
-"a keyring service running (such as GNOME Keyring or KWallet), Jewelcase "
-"keeps them there instead."
+"GNOME Keyring or KWallet running, they’re kept there instead."
 msgstr ""
-"Ihre Spotify-Anmeldungen liegen in einer Datei, die nur Ihr Benutzerkonto "
-"lesen kann. Läuft ein Schlüsselbunddienst (etwa GNOME Keyring oder KWallet), "
-"bewahrt Jewelcase sie stattdessen dort auf."
+"Deine Spotify-Anmeldungen liegen in einer Datei, die nur dein Benutzerkonto "
+"lesen kann. Läuft GNOME Keyring oder KWallet, werden sie stattdessen dort "
+"aufbewahrt."
 
 #: app/src/spotify/preferences.rs:54
 msgid "Connect Again"
 msgstr "Erneut verbinden"
 
 #: app/src/spotify/preferences.rs:55
-msgid ""
-"Log in to Spotify again, for permissions Jewelcase has started to use; your "
-"playlists stay"
+msgid "Jewelcase needs new permissions. Your playlists stay"
 msgstr ""
-"Melden Sie sich noch einmal bei Spotify an, für Berechtigungen, die "
-"Jewelcase inzwischen nutzt; Ihre Playlists bleiben erhalten"
+"Jewelcase benötigt neue Berechtigungen. Deine Playlists bleiben erhalten"
 
 #: app/src/spotify/preferences.rs:75
 msgid "Client ID"
@@ -1048,7 +1019,7 @@ msgstr "Client-ID"
 
 #: app/src/spotify/preferences.rs:83
 msgid "How to Get a Client ID"
-msgstr "So erhalten Sie eine Client-ID"
+msgstr "So bekommst du eine Client-ID"
 
 #: app/src/spotify/preferences.rs:84
 msgid "Takes about two minutes"
@@ -1060,25 +1031,23 @@ msgstr "Im Browser öffnen"
 
 #: app/src/spotify/preferences.rs:95
 msgid "Open the Spotify developer dashboard and log in"
-msgstr "Öffnen Sie das Entwickler-Dashboard von Spotify und melden Sie sich an"
+msgstr "Öffne das Entwickler-Dashboard von Spotify und melde dich an"
 
 #: app/src/spotify/preferences.rs:102
 msgid "Create an app; any name and description will do"
-msgstr "Legen Sie eine App an; Name und Beschreibung sind beliebig"
+msgstr "Lege eine App an; Name und Beschreibung sind beliebig"
 
 #: app/src/spotify/preferences.rs:117
 msgid "Add this redirect URI exactly"
-msgstr "Fügen Sie genau diese Weiterleitungs-URI („Redirect URI“) hinzu"
+msgstr "Füge genau diese Weiterleitungs-URI („Redirect URI“) hinzu"
 
 #: app/src/spotify/preferences.rs:124
 msgid "Choose “Web API”, save, and copy the client ID into the field above"
-msgstr ""
-"Wählen Sie „Web API“, speichern Sie und kopieren Sie die Client-ID in das "
-"Feld oben"
+msgstr "Wähle „Web API“, speichere und kopiere die Client-ID in das Feld oben"
 
 #: app/src/spotify/preferences.rs:129
 msgid "Connect here and allow access in the browser"
-msgstr "Verbinden Sie sich hier und erlauben Sie den Zugriff im Browser"
+msgstr "Verbinde dich hier und erlaube den Zugriff im Browser"
 
 #: app/src/spotify/preferences.rs:137 app/src/widgets/search_view.rs:283
 #: app/src/widgets/search_view.rs:584 app/src/widgets/track_info.rs:129
@@ -1090,208 +1059,192 @@ msgid "Show _Spotify Playlists"
 msgstr "_Spotify-Playlists anzeigen"
 
 #: app/src/spotify/preferences.rs:141
-msgid ""
-"Your Spotify playlists next to the local ones. Playlists created on Spotify "
-"from Jewelcase stay linked either way."
-msgstr ""
-"Ihre Spotify-Playlists neben den lokalen. Playlists, die Sie aus Jewelcase "
-"auf Spotify angelegt haben, bleiben so oder so verknüpft."
+msgid "Show them next to your Jewelcase playlists"
+msgstr "Neben deinen Jewelcase-Playlists anzeigen"
 
-#: app/src/spotify/preferences.rs:154
+#: app/src/spotify/preferences.rs:152
 msgid "Sync _Now"
 msgstr "Jetzt a_bgleichen"
 
 #. Translators: {} is a Spotify account name.
-#: app/src/spotify/preferences.rs:211
+#: app/src/spotify/preferences.rs:209
 msgid "Connected as {}"
 msgstr "Verbunden als {}"
 
-#: app/src/spotify/preferences.rs:213
+#: app/src/spotify/preferences.rs:211
 msgid "Waiting for the Browser…"
 msgstr "Warten auf den Browser …"
 
-#: app/src/spotify/preferences.rs:214
+#: app/src/spotify/preferences.rs:212
 msgid "Not Connected"
 msgstr "Nicht verbunden"
 
-#: app/src/spotify/preferences.rs:217
+#: app/src/spotify/preferences.rs:215
 msgid "Allow Jewelcase access on the Spotify page that opened"
-msgstr ""
-"Erlauben Sie Jewelcase den Zugriff auf der geöffneten Seite von Spotify"
+msgstr "Erlaube Jewelcase den Zugriff auf der geöffneten Seite von Spotify"
 
-#: app/src/spotify/preferences.rs:223
+#: app/src/spotify/preferences.rs:221
 msgid "Disconnect"
 msgstr "Trennen"
 
-#: app/src/spotify/preferences.rs:225 app/src/widgets/song_selection.rs:137
+#: app/src/spotify/preferences.rs:223 app/src/widgets/song_selection.rs:137
 msgid "Cancel"
 msgstr "Abbrechen"
 
-#: app/src/spotify/preferences.rs:227
+#: app/src/spotify/preferences.rs:225
 msgid "Connect"
 msgstr "Verbinden"
 
-#: app/src/spotify/preferences.rs:281
+#: app/src/spotify/preferences.rs:279
 msgid "Streaming"
 msgstr "Streaming"
 
-#: app/src/spotify/preferences.rs:282
-msgid ""
-"Plays Spotify songs that aren’t in your library. Your own files always play "
-"from your library."
-msgstr ""
-"Gibt Spotify-Titel wieder, die nicht in Ihrer Bibliothek sind. Ihre eigenen "
-"Dateien werden immer aus Ihrer Bibliothek wiedergegeben."
+#: app/src/spotify/preferences.rs:280
+msgid "Plays Spotify songs that aren’t in your library."
+msgstr "Spielt Spotify-Titel, die nicht in deiner Bibliothek sind."
 
-#: app/src/spotify/preferences.rs:289
+#: app/src/spotify/preferences.rs:285
 msgid "Streams _With"
 msgstr "Streamt _mit"
 
-#: app/src/spotify/preferences.rs:292
+#: app/src/spotify/preferences.rs:288
 msgid "Spotify Soloist (official)"
 msgstr "Spotify Soloist (offiziell)"
 
-#: app/src/spotify/preferences.rs:293
+#: app/src/spotify/preferences.rs:289
 msgid "librespot (unofficial)"
 msgstr "librespot (inoffiziell)"
 
-#: app/src/spotify/preferences.rs:327
+#: app/src/spotify/preferences.rs:323
 msgid "Stream _From Spotify"
 msgstr "Von _Spotify streamen"
 
-#: app/src/spotify/preferences.rs:356
+#: app/src/spotify/preferences.rs:352
 msgid "Soloist"
 msgstr "Soloist"
 
-#: app/src/spotify/preferences.rs:360
+#: app/src/spotify/preferences.rs:356
 msgid "Download Page"
 msgstr "Seite zum Herunterladen"
 
-#: app/src/spotify/preferences.rs:368
+#: app/src/spotify/preferences.rs:364
 msgid "Soloist API Key"
 msgstr "Soloist-API-Schlüssel"
 
-#: app/src/spotify/preferences.rs:373
+#: app/src/spotify/preferences.rs:369
 msgid "Get an API Key"
 msgstr "API-Schlüssel anfordern"
 
-#: app/src/spotify/preferences.rs:398
+#: app/src/spotify/preferences.rs:394
 msgid "Soloist API key saved"
 msgstr "Soloist-API-Schlüssel gespeichert"
 
-#: app/src/spotify/preferences.rs:405
+#: app/src/spotify/preferences.rs:401
 msgid "The API key couldn't be saved in the keyring"
 msgstr "Der API-Schlüssel konnte nicht im Schlüsselbund gespeichert werden"
 
-#: app/src/spotify/preferences.rs:414
+#: app/src/spotify/preferences.rs:410
 msgid "Volume of Spotify Songs"
 msgstr "Lautstärke der Spotify-Titel"
 
-#: app/src/spotify/preferences.rs:415
-msgid "In dB; 0 matches your files with ReplayGain"
-msgstr "In dB; 0 entspricht Ihren Dateien mit ReplayGain"
+#: app/src/spotify/preferences.rs:411
+msgid "In dB. 0 is as loud as your own files with ReplayGain"
+msgstr "In dB. 0 ist so laut wie deine eigenen Dateien mit ReplayGain"
 
-#: app/src/spotify/preferences.rs:430
+#: app/src/spotify/preferences.rs:428
 msgid "Status"
 msgstr "Status"
 
-#: app/src/spotify/preferences.rs:462
+#: app/src/spotify/preferences.rs:460
 msgid ""
-"Spotify Soloist is Spotify’s own player without a screen: it plays through "
-"your speakers, and Jewelcase tells it what to play. It needs Spotify Premium "
-"and a free Soloist API key. Spotify’s terms don’t clearly cover using it "
-"from another app."
+"Spotify’s own player, controlled by Jewelcase. Needs Spotify Premium and a "
+"free API key. Spotify’s terms don’t clearly say whether other apps may use "
+"it."
 msgstr ""
-"Spotify Soloist ist Spotifys eigener Player ohne Oberfläche: Er gibt über "
-"Ihre Lautsprecher wieder, und Jewelcase sagt ihm, was. Benötigt werden "
-"Spotify Premium und ein kostenloser Soloist-API-Schlüssel. Ob die Nutzung "
-"aus einer anderen App erlaubt ist, geht aus Spotifys Bedingungen nicht klar "
-"hervor."
+"Spotifys eigener Player, von Jewelcase gesteuert. Benötigt Spotify Premium "
+"und einen kostenlosen API-Schlüssel. Spotifys Bedingungen sagen nicht klar, "
+"ob andere Apps ihn nutzen dürfen."
 
-#: app/src/spotify/preferences.rs:466
+#: app/src/spotify/preferences.rs:464
 msgid ""
-"librespot is an unofficial Spotify client; songs play through Jewelcase’s "
-"own output. Needs Spotify Premium. Using it goes against Spotify’s terms of "
-"use, and Spotify can stop it from working at any time (on some accounts it "
-"already doesn’t)."
+"An unofficial Spotify player. Needs Spotify Premium. Using it goes against "
+"Spotify’s terms of use, and it may stop working at any time. It already "
+"doesn’t work with some accounts."
 msgstr ""
-"librespot ist ein inoffizieller Spotify-Client; die Titel werden über die "
-"Ausgabe von Jewelcase wiedergegeben. Benötigt Spotify Premium. Die Nutzung "
-"verstößt gegen Spotifys Nutzungsbedingungen, und Spotify kann sie jederzeit "
-"unterbinden (bei manchen Konten ist das schon so)."
+"Ein inoffizieller Spotify-Player. Benötigt Spotify Premium. Die Nutzung "
+"verstößt gegen Spotifys Nutzungsbedingungen und kann jederzeit nicht mehr "
+"funktionieren. Bei manchen Konten ist das schon so."
 
-#: app/src/spotify/preferences.rs:473
-msgid "Turning it on opens a second Spotify login in the browser, as librespot"
-msgstr ""
-"Beim Einschalten öffnet sich im Browser eine zweite Anmeldung bei Spotify, "
-"als librespot"
+#: app/src/spotify/preferences.rs:471
+msgid "You log in to Spotify once more in the browser"
+msgstr "Du meldest dich im Browser noch einmal bei Spotify an"
 
 #. Translators: {} is "soloistd" or "soloist".
-#: app/src/spotify/preferences.rs:520
+#: app/src/spotify/preferences.rs:518
 msgid "Running ({}); Jewelcase uses it, no API key needed here"
 msgstr "Läuft ({}); Jewelcase nutzt es, hier ist kein API-Schlüssel nötig"
 
-#: app/src/spotify/preferences.rs:526
+#: app/src/spotify/preferences.rs:524
 msgid ""
 "soloistd is set up but its WebSocket API is off: add \"websocket\": "
 "\"127.0.0.1:9090\" to its config.json and restart it"
 msgstr ""
-"soloistd ist eingerichtet, aber seine WebSocket-API ist aus: Fügen Sie "
-"\"websocket\": \"127.0.0.1:9090\" zu seiner config.json hinzu und starten "
-"Sie es neu"
+"soloistd ist eingerichtet, aber seine WebSocket-API ist aus: Füge "
+"\"websocket\": \"127.0.0.1:9090\" zu seiner config.json hinzu und starte es "
+"neu"
 
-#: app/src/spotify/preferences.rs:541
+#: app/src/spotify/preferences.rs:539
 msgid "Ready: songs that aren’t in your library play from Spotify"
 msgstr ""
-"Bereit: Titel, die nicht in Ihrer Bibliothek sind, werden von Spotify "
+"Bereit: Titel, die nicht in deiner Bibliothek sind, werden von Spotify "
 "wiedergegeben"
 
-#: app/src/spotify/preferences.rs:542
+#: app/src/spotify/preferences.rs:540
 msgid "Connecting…"
 msgstr "Verbindung wird hergestellt …"
 
-#: app/src/spotify/preferences.rs:543
+#: app/src/spotify/preferences.rs:541
 msgid ""
 "Link Soloist once: in the Spotify app on your phone or computer, open the "
 "device list and choose it"
 msgstr ""
-"Verknüpfen Sie Soloist einmalig: Öffnen Sie in der Spotify-App auf Ihrem "
-"Telefon oder Rechner die Geräteliste und wählen Sie es aus"
+"Verknüpfe Soloist einmalig: Öffne in der Spotify-App auf deinem Telefon oder "
+"Rechner die Geräteliste und wähle es aus"
 
-#: app/src/spotify/preferences.rs:546
+#: app/src/spotify/preferences.rs:544
 msgid "Soloist isn’t installed yet: see the steps above"
 msgstr "Soloist ist noch nicht installiert: siehe die Schritte oben"
 
-#: app/src/spotify/preferences.rs:547
+#: app/src/spotify/preferences.rs:545
 msgid "Enter your Soloist API key above"
-msgstr "Geben Sie oben Ihren Soloist-API-Schlüssel ein"
+msgstr "Gib oben deinen Soloist-API-Schlüssel ein"
 
-#: app/src/spotify/preferences.rs:548
+#: app/src/spotify/preferences.rs:546
 msgid ""
 "This Soloist build has expired: download the new one (soloistd updates it by "
 "itself)"
 msgstr ""
-"Diese Soloist-Version ist abgelaufen: Laden Sie die neue herunter (soloistd "
+"Diese Soloist-Version ist abgelaufen: Lade die neue herunter (soloistd "
 "aktualisiert sie von selbst)"
 
-#: app/src/spotify/preferences.rs:551
+#: app/src/spotify/preferences.rs:549
 msgid "Not working right now"
 msgstr "Funktioniert gerade nicht"
 
-#: app/src/spotify/preferences.rs:597
+#: app/src/spotify/preferences.rs:595
 msgid "Disconnect from Spotify?"
 msgstr "Verbindung zu Spotify trennen?"
 
-#: app/src/spotify/preferences.rs:598
+#: app/src/spotify/preferences.rs:596
 msgid ""
 "Spotify playlists are removed from Jewelcase; they stay on Spotify. "
 "Playlists created on Spotify from Jewelcase stay here as local playlists."
 msgstr ""
 "Spotify-Playlists werden aus Jewelcase entfernt; auf Spotify bleiben sie "
-"erhalten. Playlists, die Sie aus Jewelcase auf Spotify angelegt haben, "
-"bleiben hier als lokale Playlists."
+"erhalten. Playlists, die du aus Jewelcase auf Spotify angelegt hast, bleiben "
+"hier als lokale Playlists."
 
-#: app/src/spotify/preferences.rs:606
+#: app/src/spotify/preferences.rs:604
 msgid "_Disconnect"
 msgstr "_Trennen"
 
@@ -1342,15 +1295,15 @@ msgstr "Spotify ist nicht erreichbar"
 #: app/src/spotify/soloist.rs:495
 msgid "To link Soloist, choose “{}” in the Spotify app’s device list"
 msgstr ""
-"Um Soloist zu verknüpfen, wählen Sie „{}“ in der Geräteliste der Spotify-App"
+"Um Soloist zu verknüpfen, wähle „{}“ in der Geräteliste der Spotify-App"
 
 #: app/src/spotify/soloist.rs:624
 msgid ""
 "This Soloist build has expired; download the new one from Spotify (soloistd "
 "updates it by itself)"
 msgstr ""
-"Diese Soloist-Version ist abgelaufen; laden Sie die neue von Spotify "
-"herunter (soloistd aktualisiert sie von selbst)"
+"Diese Soloist-Version ist abgelaufen; lade die neue von Spotify herunter "
+"(soloistd aktualisiert sie von selbst)"
 
 #: app/src/spotify/soloist.rs:628
 msgid "Soloist stopped"
@@ -1364,7 +1317,7 @@ msgstr "Soloist ist nicht erreichbar"
 msgid "Soloist kept skipping songs, so Jewelcase stopped. Play again to go on."
 msgstr ""
 "Soloist hat immer wieder Titel übersprungen, deshalb hat Jewelcase "
-"angehalten. Drücken Sie auf „Wiedergeben“, um weiterzuhören."
+"angehalten. Drücke auf „Wiedergeben“, um weiterzuhören."
 
 #: app/src/spotify/soloist.rs:1570
 msgid "Added {} song to the queue"
@@ -1462,8 +1415,7 @@ msgstr "Fehlgeschlagen; siehe das Protokoll"
 
 #: app/src/spotify/soloistd_prefs.rs:196
 msgid "Not set up as a service: run “soloistd service install”"
-msgstr ""
-"Nicht als Dienst eingerichtet: Führen Sie „soloistd service install“ aus"
+msgstr "Nicht als Dienst eingerichtet: Führe „soloistd service install“ aus"
 
 #: app/src/spotify/soloistd_prefs.rs:198
 msgid "Unknown (no systemd user session)"
@@ -1532,9 +1484,9 @@ msgid ""
 "In the Spotify app on your phone or computer, open the device list and "
 "choose “{}”. This closes by itself once it’s linked."
 msgstr ""
-"Öffnen Sie in der Spotify-App auf Ihrem Telefon oder Rechner die Geräteliste "
-"und wählen Sie „{}“. Dieses Fenster schließt sich von selbst, sobald die "
-"Verknüpfung steht."
+"Öffne in der Spotify-App auf deinem Telefon oder Rechner die Geräteliste und "
+"wähle „{}“. Dieses Fenster schließt sich von selbst, sobald die Verknüpfung "
+"steht."
 
 #: app/src/spotify/soloistd_prefs.rs:532
 msgid "Soloist is linked"
@@ -1552,17 +1504,17 @@ msgstr "Protokoll von soloistd"
 msgid "_Close"
 msgstr "S_chließen"
 
-#: app/src/spotify/stream.rs:299
+#: app/src/spotify/stream.rs:363
 msgid "Couldn't log in for streaming"
 msgstr "Anmeldung für das Streaming fehlgeschlagen"
 
-#: app/src/spotify/stream.rs:359
+#: app/src/spotify/stream.rs:423
 msgid "Songs that aren't in your library now play from Spotify"
 msgstr ""
-"Titel, die nicht in Ihrer Bibliothek sind, werden jetzt von Spotify "
+"Titel, die nicht in deiner Bibliothek sind, werden jetzt von Spotify "
 "wiedergegeben"
 
-#: app/src/spotify/stream.rs:372
+#: app/src/spotify/stream.rs:436
 msgid "Streaming from Spotify isn't working right now"
 msgstr "Das Streaming von Spotify funktioniert gerade nicht"
 
@@ -1573,7 +1525,7 @@ msgstr "Mit soloistd einrichten"
 #: app/src/spotify/streaming_guide.rs:120
 #: app/src/spotify/streaming_guide.rs:153
 msgid "Get your Soloist API key"
-msgstr "Besorgen Sie sich Ihren Soloist-API-Schlüssel"
+msgstr "Besorge dir deinen Soloist-API-Schlüssel"
 
 #: app/src/spotify/streaming_guide.rs:121
 #: app/src/spotify/streaming_guide.rs:154
@@ -1582,46 +1534,45 @@ msgid ""
 "have one, use it"
 msgstr ""
 "Im Entwickler-Dashboard von Spotify. Es gibt einen pro Spotify-Konto: Wenn "
-"Sie schon einen haben, nehmen Sie diesen"
+"du schon einen hast, nimm diesen"
 
 #: app/src/spotify/streaming_guide.rs:128
 msgid "On your computer, install soloistd and run this in a terminal"
 msgstr ""
-"Installieren Sie soloistd auf Ihrem Rechner und führen Sie dies in einem "
-"Terminal aus"
+"Installiere soloistd auf deinem Rechner und führe dies in einem Terminal aus"
 
 #: app/src/spotify/streaming_guide.rs:135
 msgid "Let Jewelcase control it"
-msgstr "Lassen Sie Jewelcase die Steuerung übernehmen"
+msgstr "Lass Jewelcase die Steuerung übernehmen"
 
 #: app/src/spotify/streaming_guide.rs:136
 msgid ""
 "Turn on “Control by Jewelcase” in the installed Jewelcase’s Preferences, or "
 "add \"websocket\": \"127.0.0.1:9090\" to ~/.config/soloistd/config.json"
 msgstr ""
-"Schalten Sie in den Einstellungen des installierten Jewelcase „Steuerung "
-"durch Jewelcase“ ein oder fügen Sie \"websocket\": \"127.0.0.1:9090\" zu "
-"~/.config/soloistd/config.json hinzu"
+"Schalte in den Einstellungen des installierten Jewelcase „Steuerung durch "
+"Jewelcase“ ein oder füge \"websocket\": \"127.0.0.1:9090\" zu ~/.config/"
+"soloistd/config.json hinzu"
 
 #: app/src/spotify/streaming_guide.rs:142
 msgid "Then run it in the background, also after you log in"
-msgstr "Lassen Sie es dann im Hintergrund laufen, auch nach dem Anmelden"
+msgstr "Lass es dann im Hintergrund laufen, auch nach dem Anmelden"
 
 #: app/src/spotify/streaming_guide.rs:146
 #: app/src/spotify/streaming_guide.rs:182
 #: app/src/spotify/streaming_guide.rs:230
 msgid "Turn on “Stream From Spotify” below"
-msgstr "Schalten Sie unten „Von Spotify streamen“ ein"
+msgstr "Schalte unten „Von Spotify streamen“ ein"
 
 #: app/src/spotify/streaming_guide.rs:147
 #: app/src/spotify/streaming_guide.rs:183
 #: app/src/spotify/streaming_guide.rs:233
 msgid "Link Soloist once"
-msgstr "Verknüpfen Sie Soloist einmalig"
+msgstr "Verknüpfe Soloist einmalig"
 
 #: app/src/spotify/streaming_guide.rs:161
 msgid "Install soloistd"
-msgstr "Installieren Sie soloistd"
+msgstr "Installiere soloistd"
 
 #: app/src/spotify/streaming_guide.rs:162
 msgid "From its releases page: the RPM for Fedora"
@@ -1630,8 +1581,8 @@ msgstr "Von seiner Seite mit den Veröffentlichungen: das RPM für Fedora"
 #: app/src/spotify/streaming_guide.rs:167
 msgid "In a terminal, run this; it asks for the API key and downloads Soloist"
 msgstr ""
-"Führen Sie dies in einem Terminal aus; es fragt nach dem API-Schlüssel und "
-"lädt Soloist herunter"
+"Führe dies in einem Terminal aus; es fragt nach dem API-Schlüssel und lädt "
+"Soloist herunter"
 
 #: app/src/spotify/streaming_guide.rs:173
 msgid "Then this, so it runs in the background, also after you log in"
@@ -1639,7 +1590,7 @@ msgstr "Danach dies, damit es im Hintergrund läuft, auch nach dem Anmelden"
 
 #: app/src/spotify/streaming_guide.rs:179
 msgid "Turn on “Control by Jewelcase” under soloistd below"
-msgstr "Schalten Sie unten bei soloistd „Steuerung durch Jewelcase“ ein"
+msgstr "Schalte unten bei soloistd „Steuerung durch Jewelcase“ ein"
 
 #: app/src/spotify/streaming_guide.rs:194
 msgid "Set Up Without soloistd’s Service"
@@ -1651,8 +1602,7 @@ msgstr "Ohne soloistd einrichten"
 
 #: app/src/spotify/streaming_guide.rs:202
 msgid "Enter your Soloist API key under “Soloist API Key” below"
-msgstr ""
-"Geben Sie Ihren Soloist-API-Schlüssel unten bei „Soloist-API-Schlüssel“ ein"
+msgstr "Gib deinen Soloist-API-Schlüssel unten bei „Soloist-API-Schlüssel“ ein"
 
 #: app/src/spotify/streaming_guide.rs:203
 msgid ""
@@ -1660,13 +1610,12 @@ msgid ""
 "you use elsewhere (with soloistd, say) works here too"
 msgstr ""
 "Aus dem Entwickler-Dashboard von Spotify. Es gibt einen pro Spotify-Konto: "
-"Der, den Sie anderswo nutzen (etwa mit soloistd), funktioniert auch hier"
+"Der, den du anderswo nutzt (etwa mit soloistd), funktioniert auch hier"
 
 #: app/src/spotify/streaming_guide.rs:212
 msgid "Install soloistd on your computer and run “soloistd setup” once"
 msgstr ""
-"Installieren Sie soloistd auf Ihrem Rechner und führen Sie einmal „soloistd "
-"setup“ aus"
+"Installiere soloistd auf deinem Rechner und führe einmal „soloistd setup“ aus"
 
 #: app/src/spotify/streaming_guide.rs:213
 msgid "Jewelcase runs the Soloist it downloads and keeps up to date"
@@ -1675,15 +1624,15 @@ msgstr ""
 
 #: app/src/spotify/streaming_guide.rs:221
 msgid "Download Soloist for Linux from Spotify"
-msgstr "Laden Sie Soloist für Linux von Spotify herunter"
+msgstr "Lade Soloist für Linux von Spotify herunter"
 
 #: app/src/spotify/streaming_guide.rs:222
 msgid ""
 "Unpack it and put the “soloist” program into ~/.local/bin. Builds expire "
 "after 90 days; then download the new one."
 msgstr ""
-"Entpacken Sie es und legen Sie das Programm „soloist“ in ~/.local/bin ab. "
-"Jede Version läuft nach 90 Tagen ab; laden Sie dann die neue herunter."
+"Entpacke es und lege das Programm „soloist“ in ~/.local/bin ab. Jede Version "
+"läuft nach 90 Tagen ab; lade dann die neue herunter."
 
 #: app/src/spotify/streaming_guide.rs:231
 #: app/src/spotify/streaming_guide.rs:363
@@ -1695,8 +1644,7 @@ msgstr "Jewelcase startet Soloist, solange es selbst läuft"
 #: app/src/spotify/streaming_guide.rs:332
 msgid "Choose “{}” in the Spotify app’s device list on your phone or computer"
 msgstr ""
-"Wählen Sie „{}“ in der Geräteliste der Spotify-App auf Ihrem Telefon oder "
-"Rechner"
+"Wähle „{}“ in der Geräteliste der Spotify-App auf deinem Telefon oder Rechner"
 
 #: app/src/spotify/streaming_guide.rs:351
 msgid "Set up"
@@ -1710,7 +1658,7 @@ msgstr "Empfohlen: hält Soloist aktuell und lässt es im Hintergrund laufen"
 msgid ""
 "Jewelcase starts Soloist while it runs; you download new builds yourself"
 msgstr ""
-"Jewelcase startet Soloist, solange es selbst läuft; neue Versionen laden Sie "
+"Jewelcase startet Soloist, solange es selbst läuft; neue Versionen lädst du "
 "selbst herunter"
 
 #: app/src/spotify/sync.rs:907
@@ -1782,9 +1730,9 @@ msgid ""
 "Spotify didn't allow it; connect again in Preferences → Spotify (Jewelcase "
 "needs one more permission), then try again"
 msgstr ""
-"Spotify hat es nicht erlaubt; verbinden Sie sich unter Einstellungen → "
-"Spotify erneut (Jewelcase benötigt eine weitere Berechtigung) und versuchen "
-"Sie es dann noch einmal"
+"Spotify hat es nicht erlaubt; verbinde dich unter Einstellungen → Spotify "
+"erneut (Jewelcase benötigt eine weitere Berechtigung) und versuche es dann "
+"noch einmal"
 
 #: app/src/spotify/sync.rs:1876
 msgid "The playlist couldn't be created on Spotify"
@@ -1879,152 +1827,138 @@ msgid "Biographies of Spotify Artists"
 msgstr "Biografien von Spotify-Künstlern"
 
 #: app/src/storage.rs:164
-msgid "Covers and artist pictures"
-msgstr "Cover und Künstlerbilder"
+msgid "Downloaded covers and artist pictures"
+msgstr "Heruntergeladene Cover und Künstlerbilder"
+
+#: app/src/storage.rs:165
+msgid "Details about artists, albums and songs"
+msgstr "Angaben zu Künstlern, Alben und Titeln"
 
 #: app/src/storage.rs:166
-msgid ""
-"Artists’ releases, albums’ songs, songs’ links and artists found by name"
-msgstr ""
-"Veröffentlichungen von Künstlern, Titel von Alben, Links zu Titeln und nach "
-"Namen gefundene Künstler"
+msgid "The artists’ most popular songs"
+msgstr "Die beliebtesten Titel der Künstler"
+
+#: app/src/storage.rs:167
+msgid "Lyrics for Spotify songs"
+msgstr "Liedtexte zu Spotify-Titeln"
 
 #: app/src/storage.rs:169
-msgid "Artists’ top songs and the Spotify songs they were found as"
-msgstr "Die Top-Titel der Künstler und die dazu gefundenen Spotify-Titel"
+msgid "Lyrics in Latin letters, made by lyrembed"
+msgstr "Liedtexte in lateinischer Schrift, von lyrembed erstellt"
 
-#: app/src/storage.rs:172
-msgid "For Spotify songs, also the songs LRCLIB doesn’t have"
-msgstr "Für Spotify-Titel, auch welche LRCLIB nicht hat"
+#: app/src/storage.rs:171
+msgid "Texts from Wikipedia"
+msgstr "Texte aus der Wikipedia"
 
-#: app/src/storage.rs:174
-msgid "Made by lyrembed for display"
-msgstr "Von lyrembed für die Anzeige erstellt"
-
-#: app/src/storage.rs:176
-msgid "From Wikipedia, and whether they sing in Cantonese"
-msgstr "Aus der Wikipedia, und ob sie auf Kantonesisch singen"
-
-#: app/src/storage.rs:184
+#: app/src/storage.rs:178
 msgid ""
-"They’re downloaded again when they’re shown. Your album covers and the "
-"pictures you chose stay."
+"They’re downloaded again when needed. Your album covers and the pictures you "
+"chose stay."
 msgstr ""
-"Sie werden wieder heruntergeladen, wenn sie angezeigt werden. Ihre "
-"Albumcover und die von Ihnen gewählten Bilder bleiben."
+"Sie werden bei Bedarf neu heruntergeladen. Deine Albumcover und die Bilder, "
+"die du gewählt hast, bleiben."
+
+#: app/src/storage.rs:181
+msgid ""
+"They’re loaded again when needed. Spotify limits how many artists can be "
+"looked up each day, so clear this only if you have to. Your saved albums and "
+"followed artists stay."
+msgstr ""
+"Sie werden bei Bedarf neu geladen. Spotify begrenzt, wie viele Künstler pro "
+"Tag abgefragt werden können; leere dies also nur, wenn es nötig ist. Deine "
+"gespeicherten Alben und die Künstler, denen du folgst, bleiben."
+
+#: app/src/storage.rs:185
+msgid "They’re loaded again when you open an artist page."
+msgstr "Sie werden neu geladen, wenn du eine Künstlerseite öffnest."
 
 #: app/src/storage.rs:187
-msgid ""
-"Spotify is asked again when they’re needed. Artists’ releases count against "
-"the allowance Spotify gives your account for artist requests each day. Your "
-"saved albums and followed artists stay."
+msgid "They’re looked up again when needed."
+msgstr "Sie werden bei Bedarf neu gesucht."
+
+#: app/src/storage.rs:188
+msgid "They’re made again when needed."
+msgstr "Sie werden bei Bedarf neu erstellt."
+
+#: app/src/storage.rs:190
+msgid "They’re loaded again when you open a Spotify artist’s page."
 msgstr ""
-"Spotify wird wieder gefragt, wenn sie benötigt werden. Die "
-"Veröffentlichungen von Künstlern zählen zu dem Kontingent, das Spotify Ihrem "
-"Konto täglich für Anfragen zu Künstlern gibt. Ihre gespeicherten Alben und "
-"die Künstler, denen Sie folgen, bleiben."
+"Sie werden neu geladen, wenn du die Seite eines Spotify-Künstlers öffnest."
 
-#: app/src/storage.rs:191
-msgid "Deezer and Spotify are asked again when an artist page shows them."
-msgstr ""
-"Deezer und Spotify werden wieder gefragt, wenn eine Künstlerseite sie "
-"anzeigt."
-
-#: app/src/storage.rs:194
-msgid "LRCLIB is asked again when a Spotify song’s lyrics are shown."
-msgstr ""
-"LRCLIB wird wieder gefragt, wenn der Liedtext eines Spotify-Titels angezeigt "
-"wird."
-
-#: app/src/storage.rs:197
-msgid "lyrembed romanizes the lyrics again when they’re shown."
-msgstr "lyrembed romanisiert die Liedtexte erneut, wenn sie angezeigt werden."
-
-#: app/src/storage.rs:200
-msgid "Wikipedia is asked again when a Spotify artist’s page opens."
-msgstr ""
-"Die Wikipedia wird wieder gefragt, wenn die Seite eines Spotify-Künstlers "
-"geöffnet wird."
-
-#: app/src/storage.rs:209 app/src/storage.rs:223 app/src/storage.rs:538
+#: app/src/storage.rs:199 app/src/storage.rs:213 app/src/storage.rs:526
 msgid "Nothing kept"
 msgstr "Nichts gespeichert"
 
-#: app/src/storage.rs:213
+#: app/src/storage.rs:203
 msgid "{} picture"
 msgid_plural "{} pictures"
 msgstr[0] "{} Bild"
 msgstr[1] "{} Bilder"
 
-#: app/src/storage.rs:214
+#: app/src/storage.rs:204
 msgid "{} kept"
 msgid_plural "{} kept"
 msgstr[0] "{} gespeichert"
 msgstr[1] "{} gespeichert"
 
 #. Translators: {} is a size, e.g. "3.4 MB".
-#: app/src/storage.rs:226
+#: app/src/storage.rs:216
 msgid "{} in all"
 msgstr "Insgesamt {}"
 
-#: app/src/storage.rs:353
+#: app/src/storage.rs:343
 msgid "_Keep Spotify’s Data"
 msgstr "_Spotifys Daten behalten"
 
-#: app/src/storage.rs:354
-msgid ""
-"Its answers and pictures; Spotify’s developer terms allow keeping them only "
-"for a while. What’s older is asked for again when it’s needed."
-msgstr ""
-"Antworten und Bilder; Spotifys Entwicklerbedingungen erlauben nur, sie eine "
-"Zeit lang aufzubewahren. Älteres wird neu angefragt, wenn es benötigt wird."
+#: app/src/storage.rs:344
+msgid "Older data is loaded again when needed"
+msgstr "Ältere Daten werden bei Bedarf neu geladen"
 
-#: app/src/storage.rs:371
+#: app/src/storage.rs:359
 msgid "Kept on This Computer"
 msgstr "Auf diesem Rechner gespeichert"
 
-#: app/src/storage.rs:381 app/src/storage.rs:433 app/src/storage.rs:493
+#: app/src/storage.rs:369 app/src/storage.rs:421 app/src/storage.rs:481
 #: app/src/widgets/queue_view.rs:120 app/src/widgets/search_view.rs:487
 msgid "_Clear"
 msgstr "_Leeren"
 
 #. Translators: {} is what is cleared, e.g. "Lyrics From LRCLIB".
-#: app/src/storage.rs:389
+#: app/src/storage.rs:377
 msgid "Clear {}"
 msgstr "„{}“ leeren"
 
-#: app/src/storage.rs:396
+#: app/src/storage.rs:384
 msgid "Clear _Older Data…"
 msgstr "_Älteres löschen …"
 
 #. Translators: {} is what is cleared, e.g. "Lyrics From LRCLIB".
-#: app/src/storage.rs:428
+#: app/src/storage.rs:416
 msgid "Clear {}?"
 msgstr "„{}“ leeren?"
 
 #. Translators: {} is what was cleared.
-#: app/src/storage.rs:445
+#: app/src/storage.rs:433
 msgid "{} cleared"
 msgstr "„{}“ geleert"
 
-#: app/src/storage.rs:447 app/src/storage.rs:560
+#: app/src/storage.rs:435 app/src/storage.rs:548
 msgid "It couldn’t be cleared"
 msgstr "Das Leeren ist fehlgeschlagen"
 
-#: app/src/storage.rs:459
+#: app/src/storage.rs:447
 msgid "Clear Older Data"
 msgstr "Älteres löschen"
 
-#: app/src/storage.rs:460
+#: app/src/storage.rs:448
 msgid ""
-"It’s asked for or made again when it’s needed. Your saved albums, followed "
-"artists and the pictures you chose stay."
+"It’s loaded again when needed. Your saved albums, followed artists and "
+"chosen pictures stay."
 msgstr ""
-"Es wird neu angefragt oder erstellt, wenn es benötigt wird. Ihre "
-"gespeicherten Alben, die Künstler, denen Sie folgen, und die von Ihnen "
-"gewählten Bilder bleiben."
+"Es wird bei Bedarf neu geladen. Deine gespeicherten Alben, die Künstler, "
+"denen du folgst, und die Bilder, die du gewählt hast, bleiben."
 
-#: app/src/storage.rs:558
+#: app/src/storage.rs:546
 msgid "Older data cleared"
 msgstr "Älteres gelöscht"
 
@@ -2061,7 +1995,7 @@ msgstr "Der Abgleich mit {} ist fehlgeschlagen: {}"
 
 #: app/src/tools.rs:200
 msgid "lyrembed is open in your browser"
-msgstr "lyrembed ist in Ihrem Browser geöffnet"
+msgstr "lyrembed ist in deinem Browser geöffnet"
 
 #: app/src/tools.rs:201
 msgid "Importing a CD with cdport"
@@ -2086,8 +2020,8 @@ msgid ""
 "Only one tool page can be open at a time. Changes you haven't saved there "
 "are lost."
 msgstr ""
-"Es kann immer nur eine Werkzeugseite geöffnet sein. Was Sie dort noch nicht "
-"gespeichert haben, geht verloren."
+"Es kann immer nur eine Werkzeugseite geöffnet sein. Was du dort noch nicht "
+"gespeichert hast, geht verloren."
 
 #: app/src/tools.rs:668
 msgid "_Close and Open New"
@@ -2095,7 +2029,7 @@ msgstr "S_chließen und neue öffnen"
 
 #: app/src/tools.rs:698 app/src/tools.rs:1417
 msgid "lyrembed couldn't open your browser"
-msgstr "lyrembed konnte Ihren Browser nicht öffnen"
+msgstr "lyrembed konnte deinen Browser nicht öffnen"
 
 #: app/src/tools.rs:750
 msgid "The tool is still finishing; it stops by itself"
@@ -2155,7 +2089,7 @@ msgstr "Tags werden mit cdport bearbeitet"
 
 #: app/src/tools.rs:1873
 msgid "Enter Jewelcase’s key for it"
-msgstr "Geben Sie den Schlüssel von Jewelcase dafür ein"
+msgstr "Gib den Schlüssel von Jewelcase dafür ein"
 
 #. Translators: {} is the reason, e.g. "the server doesn't answer: …".
 #: app/src/tools.rs:1886
@@ -2208,13 +2142,13 @@ msgid ""
 "Download {} from the release page and open it to install it over this "
 "version."
 msgstr ""
-"Laden Sie {} von der Seite der Veröffentlichung herunter und öffnen Sie die "
-"Datei, um sie über diese Version zu installieren."
+"Lade {} von der Seite der Veröffentlichung herunter und öffne die Datei, um "
+"sie über diese Version zu installieren."
 
 #: app/src/updates.rs:269
 msgid "It can't be installed from here; the release page has it."
 msgstr ""
-"Von hier aus lässt es sich nicht installieren; Sie finden es auf der Seite "
+"Von hier aus lässt es sich nicht installieren; du findest es auf der Seite "
 "der Veröffentlichung."
 
 #: app/src/updates.rs:275
@@ -2299,7 +2233,7 @@ msgid ""
 "release page has it."
 msgstr ""
 "GitHub führt für dieses Paket keine Prüfsumme auf, deshalb wurde es nicht "
-"installiert. Sie finden es auf der Seite der Veröffentlichung."
+"installiert. Du findest es auf der Seite der Veröffentlichung."
 
 #: app/src/updates.rs:808
 msgid "dnf failed"
@@ -2311,7 +2245,7 @@ msgstr "Anklicken, um den Titel zu kopieren"
 
 #: app/src/widgets/album_panel.rs:272
 msgid "Remove from Your Spotify Albums"
-msgstr "Aus Ihren Spotify-Alben entfernen"
+msgstr "Aus deinen Spotify-Alben entfernen"
 
 #: app/src/widgets/album_panel.rs:274
 msgid "Save on Spotify"
@@ -2381,7 +2315,7 @@ msgid "Less"
 msgstr "Weniger"
 
 #: app/src/widgets/artist_page.rs:285 app/src/widgets/playlist_panel.rs:2666
-#: app/src/widgets/popular_songs.rs:318 app/src/widgets/queue_view.rs:471
+#: app/src/widgets/popular_songs.rs:334 app/src/widgets/queue_view.rs:471
 msgid "More"
 msgstr "Mehr"
 
@@ -2461,12 +2395,12 @@ msgstr "In Spotify öffnen"
 #: app/src/widgets/artist_page.rs:853
 msgid "The releases Spotify lists first are all in your library"
 msgstr ""
-"Die Veröffentlichungen, die Spotify zuerst aufführt, sind alle in Ihrer "
+"Die Veröffentlichungen, die Spotify zuerst aufführt, sind alle in deiner "
 "Bibliothek"
 
 #: app/src/widgets/artist_page.rs:855
 msgid "Everything they released on Spotify is in your library"
-msgstr "Alle Veröffentlichungen auf Spotify sind in Ihrer Bibliothek"
+msgstr "Alle Veröffentlichungen auf Spotify sind in deiner Bibliothek"
 
 #: app/src/widgets/artist_page.rs:913
 msgid "Spotify can’t be asked right now."
@@ -2567,8 +2501,8 @@ msgid ""
 "No Spotify devices. Open Spotify on your phone, speaker or computer to see "
 "it here."
 msgstr ""
-"Keine Spotify-Geräte. Öffnen Sie Spotify auf Ihrem Telefon, Lautsprecher "
-"oder Rechner, damit es hier erscheint."
+"Keine Spotify-Geräte. Öffne Spotify auf deinem Telefon, Lautsprecher oder "
+"Rechner, damit es hier erscheint."
 
 #: app/src/widgets/identify_dialog.rs:58
 msgid "Identify Artist"
@@ -2581,8 +2515,8 @@ msgstr "Online-Suchen sind ausgeschaltet"
 #: app/src/widgets/identify_dialog.rs:67
 msgid "Turn on “Look Up Artists Online” in Preferences to identify artists."
 msgstr ""
-"Schalten Sie in den Einstellungen „Künstler online nachschlagen“ ein, um "
-"Künstler zuzuordnen."
+"Schalte in den Einstellungen „Künstler online nachschlagen“ ein, um Künstler "
+"zuzuordnen."
 
 #: app/src/widgets/identify_dialog.rs:137
 msgid "No Artists Found"
@@ -2595,7 +2529,7 @@ msgstr "Suche fehlgeschlagen"
 #: app/src/widgets/identify_dialog.rs:145
 #: app/src/widgets/portrait_dialog.rs:125
 msgid "Check the network connection"
-msgstr "Überprüfen Sie die Netzwerkverbindung"
+msgstr "Überprüfe die Netzwerkverbindung"
 
 #: app/src/widgets/lyrics_view.rs:109
 msgid "How Chinese is romanized: Mandarin (Pīnyīn) or Cantonese (Jyutping)"
@@ -2650,7 +2584,7 @@ msgstr "Kein Liedtext für diesen Titel"
 
 #: app/src/widgets/lyrics_view.rs:510
 msgid "Lyrics show for songs that are in your library"
-msgstr "Liedtexte werden für Titel in Ihrer Bibliothek angezeigt"
+msgstr "Liedtexte werden für Titel in deiner Bibliothek angezeigt"
 
 #: app/src/widgets/lyrics_view.rs:592
 msgid "LRCLIB doesn't have lyrics for it"
@@ -2760,7 +2694,7 @@ msgstr "Neuerscheinungen"
 #: app/src/widgets/new_releases.rs:57
 msgid "Nothing new from the artists you follow in the last 30 days"
 msgstr ""
-"Nichts Neues in den letzten 30 Tagen von den Künstlern, denen Sie folgen"
+"Nichts Neues in den letzten 30 Tagen von den Künstlern, denen du folgst"
 
 #. Translators: an artist, and when they released it ("today",
 #. "3 days ago").
@@ -2768,7 +2702,7 @@ msgstr ""
 msgid "{artist} · {when}"
 msgstr "{artist} · {when}"
 
-#: app/src/widgets/new_releases.rs:121 app/src/widgets/statistics.rs:658
+#: app/src/widgets/new_releases.rs:121 app/src/widgets/statistics.rs:857
 msgid "New"
 msgstr "Neu"
 
@@ -2806,11 +2740,11 @@ msgstr "Zum Album"
 
 #: app/src/widgets/player_view.rs:825
 msgid "Pick an album to start"
-msgstr "Wählen Sie ein Album, um zu beginnen"
+msgstr "Wähle ein Album, um zu beginnen"
 
 #: app/src/widgets/player_view.rs:835
 msgid "No lyrics for songs that aren't in your library"
-msgstr "Keine Liedtexte für Titel, die nicht in Ihrer Bibliothek sind"
+msgstr "Keine Liedtexte für Titel, die nicht in deiner Bibliothek sind"
 
 #: app/src/widgets/player_view.rs:837
 msgid "Lyrics (Ctrl+L)"
@@ -2823,7 +2757,7 @@ msgstr "Alben in dieser Playlist"
 #: app/src/widgets/playlist_cover_dialog.rs:83
 msgid "Songs from your library or from Spotify bring their album’s cover."
 msgstr ""
-"Titel aus Ihrer Bibliothek oder von Spotify bringen das Cover ihres Albums "
+"Titel aus deiner Bibliothek oder von Spotify bringen das Cover ihres Albums "
 "mit."
 
 #: app/src/widgets/playlist_cover_dialog.rs:121
@@ -2855,11 +2789,11 @@ msgstr[1] "{found} von {total} Titeln"
 
 #: app/src/widgets/playlist_panel.rs:1034
 msgid "No songs in your library match"
-msgstr "Keine passenden Titel in Ihrer Bibliothek"
+msgstr "Keine passenden Titel in deiner Bibliothek"
 
 #: app/src/widgets/playlist_panel.rs:1067 app/src/widgets/search_view.rs:633
 msgid "On Spotify, not in your library"
-msgstr "Auf Spotify, nicht in Ihrer Bibliothek"
+msgstr "Auf Spotify, nicht in deiner Bibliothek"
 
 #: app/src/widgets/playlist_panel.rs:1076
 #: app/src/widgets/playlist_picker.rs:325
@@ -2877,14 +2811,14 @@ msgstr "Spotify kann gerade nicht durchsucht werden."
 
 #: app/src/widgets/playlist_panel.rs:1211
 msgid "No songs in your library or on Spotify match"
-msgstr "Keine passenden Titel in Ihrer Bibliothek oder auf Spotify"
+msgstr "Keine passenden Titel in deiner Bibliothek oder auf Spotify"
 
 #: app/src/widgets/playlist_panel.rs:1246
 msgid "{local} of {total} song plays from your library"
 msgid_plural "{local} of {total} songs play from your library"
-msgstr[0] "{local} von {total} Titel wird aus Ihrer Bibliothek wiedergegeben"
+msgstr[0] "{local} von {total} Titel wird aus deiner Bibliothek wiedergegeben"
 msgstr[1] ""
-"{local} von {total} Titeln werden aus Ihrer Bibliothek wiedergegeben"
+"{local} von {total} Titeln werden aus deiner Bibliothek wiedergegeben"
 
 #: app/src/widgets/playlist_panel.rs:1273
 msgid "Rename"
@@ -2907,19 +2841,19 @@ msgid ""
 "Add songs with the + button above, or use “Add to Playlist…” on an album or "
 "song."
 msgstr ""
-"Fügen Sie Titel mit dem Plus-Knopf oben hinzu oder über „Zu Playlist "
+"Füge Titel mit dem Plus-Knopf oben hinzu oder über „Zu Playlist "
 "hinzufügen …“ bei einem Album oder Titel."
 
 #: app/src/widgets/playlist_panel.rs:1353
 msgid "None in Your Library"
-msgstr "Keine in Ihrer Bibliothek"
+msgstr "Keine in deiner Bibliothek"
 
 #: app/src/widgets/playlist_panel.rs:1354
 msgid ""
 "None of this playlist’s songs play from your library. “Only Songs in My "
 "Library” in the sort menu shows them all again."
 msgstr ""
-"Kein Titel dieser Playlist wird aus Ihrer Bibliothek wiedergegeben. „Nur "
+"Kein Titel dieser Playlist wird aus deiner Bibliothek wiedergegeben. „Nur "
 "Titel in meiner Bibliothek“ im Sortiermenü zeigt wieder alle an."
 
 #: app/src/widgets/playlist_panel.rs:1423
@@ -2929,7 +2863,8 @@ msgstr "Unbekannter Titel"
 #: app/src/widgets/playlist_panel.rs:1480
 msgid "A file added in Spotify’s app that isn’t in your library"
 msgstr ""
-"Eine in der Spotify-App hinzugefügte Datei, die nicht in Ihrer Bibliothek ist"
+"Eine in der Spotify-App hinzugefügte Datei, die nicht in deiner Bibliothek "
+"ist"
 
 #: app/src/widgets/playlist_panel.rs:1489
 msgid "Only on Spotify"
@@ -2945,7 +2880,7 @@ msgstr "Aus Playlist entfernen"
 
 #: app/src/widgets/playlist_panel.rs:1577
 msgid "This song isn't in your library"
-msgstr "Dieser Titel ist nicht in Ihrer Bibliothek"
+msgstr "Dieser Titel ist nicht in deiner Bibliothek"
 
 #: app/src/widgets/playlist_panel.rs:1650
 msgid ""
@@ -3001,11 +2936,11 @@ msgstr "„{}“ löschen?"
 #: app/src/widgets/playlist_panel.rs:2052
 msgid "The songs stay in your library, and the playlist stays on Spotify."
 msgstr ""
-"Die Titel bleiben in Ihrer Bibliothek, und die Playlist bleibt auf Spotify."
+"Die Titel bleiben in deiner Bibliothek, und die Playlist bleibt auf Spotify."
 
 #: app/src/widgets/playlist_panel.rs:2054
 msgid "The songs stay in your library."
-msgstr "Die Titel bleiben in Ihrer Bibliothek."
+msgstr "Die Titel bleiben in deiner Bibliothek."
 
 #. Translators: {} is a playlist name.
 #: app/src/widgets/playlist_panel.rs:2088
@@ -3028,7 +2963,7 @@ msgid ""
 "spotify.com/account/recover-playlists. People who follow it keep it."
 msgstr ""
 "Spotify bewahrt gelöschte Playlists 90 Tage lang auf; unter spotify.com/"
-"account/recover-playlists können Sie sie wiederherstellen. Wer ihr folgt, "
+"account/recover-playlists kannst du sie wiederherstellen. Wer ihr folgt, "
 "behält sie."
 
 #: app/src/widgets/playlist_panel.rs:2118
@@ -3043,7 +2978,7 @@ msgstr "„{}“ nicht mehr folgen?"
 #: app/src/widgets/playlist_panel.rs:2124
 msgid "It leaves your Spotify library; you can follow it again in Spotify."
 msgstr ""
-"Sie verschwindet aus Ihrer Spotify-Bibliothek; in Spotify können Sie ihr "
+"Sie verschwindet aus deiner Spotify-Bibliothek; in Spotify kannst du ihr "
 "wieder folgen."
 
 #: app/src/widgets/playlist_panel.rs:2125
@@ -3061,8 +2996,7 @@ msgstr "In Jewelcase als lokale Playlist _behalten"
 #: app/src/widgets/playlist_panel.rs:2161
 msgid "Changes are being sent to Spotify; try again in a moment"
 msgstr ""
-"Änderungen werden gerade an Spotify gesendet; versuchen Sie es gleich noch "
-"einmal"
+"Änderungen werden gerade an Spotify gesendet; versuche es gleich noch einmal"
 
 #: app/src/widgets/playlist_panel.rs:2174
 msgid "Stop Syncing with Spotify?"
@@ -3088,10 +3022,10 @@ msgid_plural ""
 "{} songs are files added in Spotify’s app that aren’t in your library; "
 "they’re skipped"
 msgstr[0] ""
-"{} Titel ist eine in der Spotify-App hinzugefügte Datei, die nicht in Ihrer "
+"{} Titel ist eine in der Spotify-App hinzugefügte Datei, die nicht in deiner "
 "Bibliothek ist; er wird übersprungen"
 msgstr[1] ""
-"{} Titel sind in der Spotify-App hinzugefügte Dateien, die nicht in Ihrer "
+"{} Titel sind in der Spotify-App hinzugefügte Dateien, die nicht in deiner "
 "Bibliothek sind; sie werden übersprungen"
 
 #: app/src/widgets/playlist_panel.rs:2415
@@ -3113,19 +3047,19 @@ msgid ""
 "This song is only on Spotify; turn on streaming in Preferences, or choose a "
 "device under Play On…"
 msgstr ""
-"Diesen Titel gibt es nur auf Spotify; schalten Sie das Streaming in den "
-"Einstellungen ein oder wählen Sie ein Gerät unter „Wiedergeben auf …“"
+"Diesen Titel gibt es nur auf Spotify; schalte das Streaming in den "
+"Einstellungen ein oder wähle ein Gerät unter „Wiedergeben auf …“"
 
 #: app/src/widgets/playlist_panel.rs:2467
 msgid ""
 "This song is only on Spotify; choose a device under Play On… to play it there"
 msgstr ""
-"Diesen Titel gibt es nur auf Spotify; wählen Sie unter „Wiedergeben auf …“ "
-"ein Gerät, um ihn dort wiederzugeben"
+"Diesen Titel gibt es nur auf Spotify; wähle unter „Wiedergeben auf …“ ein "
+"Gerät, um ihn dort wiederzugeben"
 
 #: app/src/widgets/playlist_panel.rs:2509
 msgid "Your Liked Songs on Spotify, read-only"
-msgstr "Ihre Lieblingssongs auf Spotify, schreibgeschützt"
+msgstr "Deine Lieblingssongs auf Spotify, schreibgeschützt"
 
 #. Translators: {} is a Spotify user name.
 #: app/src/widgets/playlist_panel.rs:2511
@@ -3154,7 +3088,7 @@ msgstr[1] "{} Änderungen warten auf das Senden"
 #. Translators: {} is "Song — Artist — Album" from the library.
 #: app/src/widgets/playlist_panel.rs:2563
 msgid "Play “{}” from your library?"
-msgstr "„{}“ aus Ihrer Bibliothek wiedergeben?"
+msgstr "„{}“ aus deiner Bibliothek wiedergeben?"
 
 #. Translators: {} is "Song — Artist" on Spotify.
 #: app/src/widgets/playlist_panel.rs:2584
@@ -3169,12 +3103,12 @@ msgstr "Ja"
 msgid "No"
 msgstr "Nein"
 
-#: app/src/widgets/playlist_panel.rs:2694 app/src/widgets/popular_songs.rs:286
+#: app/src/widgets/playlist_panel.rs:2694 app/src/widgets/popular_songs.rs:302
 #: app/src/widgets/queue_view.rs:517
 msgid "Play _Next"
 msgstr "Als _Nächstes wiedergeben"
 
-#: app/src/widgets/playlist_panel.rs:2705 app/src/widgets/popular_songs.rs:288
+#: app/src/widgets/playlist_panel.rs:2705 app/src/widgets/popular_songs.rs:304
 #: app/src/widgets/queue_view.rs:530
 msgid "Add to _Playlist…"
 msgstr "Zu _Playlist hinzufügen …"
@@ -3221,7 +3155,7 @@ msgid ""
 "Add the songs to that playlist, or create another playlist with the same "
 "name?"
 msgstr ""
-"Möchten Sie die Titel dieser Playlist hinzufügen oder eine weitere Playlist "
+"Möchtest du die Titel dieser Playlist hinzufügen oder eine weitere Playlist "
 "mit demselben Namen anlegen?"
 
 #: app/src/widgets/playlist_picker.rs:101
@@ -3298,37 +3232,37 @@ msgid "Popular"
 msgstr "Beliebt"
 
 #. Translators: how often you played a song, on an artist page.
-#: app/src/widgets/popular_songs.rs:171 app/src/widgets/statistics.rs:648
-#: app/src/widgets/statistics.rs:834
+#: app/src/widgets/popular_songs.rs:172 app/src/widgets/statistics.rs:847
+#: app/src/widgets/statistics.rs:1039
 msgid "{} play"
 msgid_plural "{} plays"
 msgstr[0] "{} Wiedergabe"
 msgstr[1] "{} Wiedergaben"
 
-#: app/src/widgets/popular_songs.rs:197
+#: app/src/widgets/popular_songs.rs:213
 msgid "Your Most Played"
-msgstr "Ihre meistgehörten"
+msgstr "Deine meistgehörten"
 
 #. Translators: {} is a song title.
-#: app/src/widgets/popular_songs.rs:225
+#: app/src/widgets/popular_songs.rs:241
 msgid "“{}” wasn’t found on Spotify"
 msgstr "„{}“ wurde nicht auf Spotify gefunden"
 
-#: app/src/widgets/popular_songs.rs:287 app/src/widgets/queue_view.rs:518
+#: app/src/widgets/popular_songs.rs:303 app/src/widgets/queue_view.rs:518
 msgid "Add to _Queue"
 msgstr "Zur _Warteschlange hinzufügen"
 
-#: app/src/widgets/popular_songs.rs:368
+#: app/src/widgets/popular_songs.rs:384
 msgid "Not in your library; connect Spotify to play it"
-msgstr "Nicht in Ihrer Bibliothek; verbinden Sie Spotify, um ihn wiederzugeben"
+msgstr "Nicht in deiner Bibliothek; verbinde Spotify, um ihn wiederzugeben"
 
-#: app/src/widgets/popular_songs.rs:413
+#: app/src/widgets/popular_songs.rs:429
 msgid "Popular on Deezer"
 msgstr "Beliebt auf Deezer"
 
 #: app/src/widgets/portrait_dialog.rs:75
 msgid "Turn on “Look Up Artists Online” in Preferences."
-msgstr "Schalten Sie in den Einstellungen „Künstler online nachschlagen“ ein."
+msgstr "Schalte in den Einstellungen „Künstler online nachschlagen“ ein."
 
 #: app/src/widgets/portrait_dialog.rs:115
 msgid "No Images Found"
@@ -3478,11 +3412,11 @@ msgstr "Spotify ist nicht verbunden"
 
 #: app/src/widgets/search_view.rs:441
 msgid "Type at least two letters to search Spotify"
-msgstr "Geben Sie mindestens zwei Buchstaben ein, um Spotify zu durchsuchen"
+msgstr "Gib mindestens zwei Buchstaben ein, um Spotify zu durchsuchen"
 
 #: app/src/widgets/search_view.rs:442
 msgid "Nothing in your library matches"
-msgstr "Nichts Passendes in Ihrer Bibliothek"
+msgstr "Nichts Passendes in deiner Bibliothek"
 
 #: app/src/widgets/search_view.rs:480
 msgid "Recent Searches"
@@ -3490,7 +3424,7 @@ msgstr "Letzte Suchen"
 
 #: app/src/widgets/search_view.rs:629
 msgid "In your library"
-msgstr "In Ihrer Bibliothek"
+msgstr "In deiner Bibliothek"
 
 #: app/src/widgets/search_view.rs:955
 msgid "Nothing on Spotify matches"
@@ -3498,7 +3432,7 @@ msgstr "Nichts Passendes auf Spotify"
 
 #: app/src/widgets/search_view.rs:957
 msgid "Nothing in your library or on Spotify matches"
-msgstr "Nichts Passendes in Ihrer Bibliothek oder auf Spotify"
+msgstr "Nichts Passendes in deiner Bibliothek oder auf Spotify"
 
 #: app/src/widgets/search_view.rs:996
 msgid "More From Spotify"
@@ -3522,8 +3456,8 @@ msgid ""
 "Connect to Spotify again to allow Jewelcase to read your saved albums and "
 "followed artists."
 msgstr ""
-"Verbinden Sie sich erneut mit Spotify, damit Jewelcase Ihre gespeicherten "
-"Alben und die Künstler, denen Sie folgen, lesen darf."
+"Verbinde dich erneut mit Spotify, damit Jewelcase deine gespeicherten Alben "
+"und die Künstler, denen du folgst, lesen darf."
 
 #: app/src/widgets/shuffle_options.rs:50
 msgid "Shuffle"
@@ -3611,138 +3545,138 @@ msgid "since the year before"
 msgstr "gegenüber dem Vorjahr"
 
 #. Translators: a date like "Saturday, 12 December" (g_date_time_format).
-#: app/src/widgets/statistics.rs:83
+#: app/src/widgets/statistics.rs:259
 msgid "%A, %e %B"
 msgstr "%A, %-e. %B"
 
 #. Translators: a short date like "12 Dec" (g_date_time_format).
-#: app/src/widgets/statistics.rs:116
+#: app/src/widgets/statistics.rs:292
 msgid "%e %b"
 msgstr "%-e. %b"
 
-#: app/src/widgets/statistics.rs:166
+#: app/src/widgets/statistics.rs:342
 msgid "Listening Statistics"
 msgstr "Hörstatistik"
 
-#: app/src/widgets/statistics.rs:172
+#: app/src/widgets/statistics.rs:348
 msgid "Week"
 msgstr "Woche"
 
-#: app/src/widgets/statistics.rs:173
+#: app/src/widgets/statistics.rs:349
 msgid "Month"
 msgstr "Monat"
 
-#: app/src/widgets/statistics.rs:174
+#: app/src/widgets/statistics.rs:350
 msgid "Year"
 msgstr "Jahr"
 
-#: app/src/widgets/statistics.rs:175
+#: app/src/widgets/statistics.rs:351
 msgid "All Time"
 msgstr "Gesamt"
 
-#: app/src/widgets/statistics.rs:297
+#: app/src/widgets/statistics.rs:473
 msgid "No Listening Statistics Yet"
 msgstr "Noch keine Hörstatistik"
 
-#: app/src/widgets/statistics.rs:299
+#: app/src/widgets/statistics.rs:475
 msgid ""
 "Songs you listen to show up here once they’ve played for half their length "
 "or 30 seconds"
 msgstr ""
-"Titel, die Sie hören, erscheinen hier, sobald sie zur Hälfte oder 30 "
-"Sekunden lang gelaufen sind"
+"Titel, die du hörst, erscheinen hier, sobald sie zur Hälfte oder 30 Sekunden "
+"lang gelaufen sind"
 
-#: app/src/widgets/statistics.rs:301
+#: app/src/widgets/statistics.rs:477
 msgid "Turned off in Preferences → Playback"
 msgstr "Ausgeschaltet unter Einstellungen → Wiedergabe"
 
-#: app/src/widgets/statistics.rs:343
+#: app/src/widgets/statistics.rs:519
 msgid "Nothing Played in This Time"
 msgstr "In diesem Zeitraum nichts wiedergegeben"
 
-#: app/src/widgets/statistics.rs:344
+#: app/src/widgets/statistics.rs:520
 msgid "Choose a longer time above"
-msgstr "Wählen Sie oben einen längeren Zeitraum"
+msgstr "Wähle oben einen längeren Zeitraum"
 
-#: app/src/widgets/statistics.rs:371
+#: app/src/widgets/statistics.rs:548
 msgid "Top Artists"
 msgstr "Top-Künstler"
 
-#: app/src/widgets/statistics.rs:382
+#: app/src/widgets/statistics.rs:560
 msgid "Top Albums"
 msgstr "Top-Alben"
 
-#: app/src/widgets/statistics.rs:394
+#: app/src/widgets/statistics.rs:573
 msgid "Play These Songs"
 msgstr "Diese Titel wiedergeben"
 
-#: app/src/widgets/statistics.rs:400
+#: app/src/widgets/statistics.rs:579
 msgid "Top Songs of the Week"
 msgstr "Top-Titel der Woche"
 
-#: app/src/widgets/statistics.rs:401
+#: app/src/widgets/statistics.rs:580
 msgid "Top Songs of the Month"
 msgstr "Top-Titel des Monats"
 
-#: app/src/widgets/statistics.rs:402
+#: app/src/widgets/statistics.rs:581
 msgid "Top Songs of the Year"
 msgstr "Top-Titel des Jahres"
 
-#: app/src/widgets/statistics.rs:403 app/src/widgets/statistics.rs:421
+#: app/src/widgets/statistics.rs:582 app/src/widgets/statistics.rs:600
 msgid "Top Songs"
 msgstr "Top-Titel"
 
-#: app/src/widgets/statistics.rs:427
+#: app/src/widgets/statistics.rs:606
 msgid "Top Genres"
 msgstr "Top-Genres"
 
-#: app/src/widgets/statistics.rs:450
+#: app/src/widgets/statistics.rs:649
 msgid "Listened"
 msgstr "Gehört"
 
 #. Translators: how often songs were played, under the number.
-#: app/src/widgets/statistics.rs:454
+#: app/src/widgets/statistics.rs:653
 msgctxt "statistics"
 msgid "Play"
 msgid_plural "Plays"
 msgstr[0] "Wiedergabe"
 msgstr[1] "Wiedergaben"
 
-#: app/src/widgets/statistics.rs:458
+#: app/src/widgets/statistics.rs:657
 msgctxt "statistics"
 msgid "Song"
 msgid_plural "Songs"
 msgstr[0] "Titel"
 msgstr[1] "Titel"
 
-#: app/src/widgets/statistics.rs:462
+#: app/src/widgets/statistics.rs:661
 msgctxt "statistics"
 msgid "Artist"
 msgid_plural "Artists"
 msgstr[0] "Künstler"
 msgstr[1] "Künstler"
 
-#: app/src/widgets/statistics.rs:508
+#: app/src/widgets/statistics.rs:707
 msgid "Listening time over this period"
 msgstr "Hörzeit in diesem Zeitraum"
 
 #. Translators: a day or month, then that nothing played.
-#: app/src/widgets/statistics.rs:561
+#: app/src/widgets/statistics.rs:760
 msgid "{}: nothing played"
 msgstr "{}: nichts wiedergegeben"
 
 #. Translators: e.g. "Not played since the week before".
-#: app/src/widgets/statistics.rs:661
+#: app/src/widgets/statistics.rs:860
 msgid "Not played {}"
 msgstr "Neu {}"
 
-#: app/src/widgets/statistics.rs:667
+#: app/src/widgets/statistics.rs:866
 msgid "Up {n} place {since}"
 msgid_plural "Up {n} places {since}"
 msgstr[0] "{n} Platz nach oben {since}"
 msgstr[1] "{n} Plätze nach oben {since}"
 
-#: app/src/widgets/statistics.rs:674
+#: app/src/widgets/statistics.rs:873
 msgid "Down {n} place {since}"
 msgid_plural "Down {n} places {since}"
 msgstr[0] "{n} Platz nach unten {since}"
@@ -3861,7 +3795,7 @@ msgstr "Tags bearbeiten …"
 #. Translators: {} is a number of playlists.
 #: app/src/window.rs:795
 msgid "Followed Playlists ({})"
-msgstr "Playlists, denen Sie folgen ({})"
+msgstr "Playlists, denen du folgst ({})"
 
 #: app/src/window.rs:877
 msgid "Playlists (M3U, XSPF)"
@@ -3874,7 +3808,7 @@ msgstr "Playlist importieren"
 #. Translators: {matched} of {total} playlist entries.
 #: app/src/window.rs:899
 msgid "Imported: {matched} of {total} songs are in your library"
-msgstr "Importiert: {matched} von {total} Titeln sind in Ihrer Bibliothek"
+msgstr "Importiert: {matched} von {total} Titeln sind in deiner Bibliothek"
 
 #: app/src/window.rs:905
 msgid "The playlist couldn't be imported"
@@ -3882,11 +3816,11 @@ msgstr "Die Playlist konnte nicht importiert werden"
 
 #: app/src/window.rs:973
 msgid "Your albums are back in their jewel cases"
-msgstr "Ihre Alben sind wieder in ihren CD-Hüllen"
+msgstr "Deine Alben sind wieder in ihren CD-Hüllen"
 
 #: app/src/window.rs:975
 msgid "Your albums are out of their jewel cases"
-msgstr "Ihre Alben sind aus ihren CD-Hüllen heraus"
+msgstr "Deine Alben sind aus ihren CD-Hüllen heraus"
 
 #. Translators: {} is a number of albums.
 #: app/src/window.rs:1038
@@ -3916,8 +3850,9 @@ msgid ""
 "Analyze your songs for smart shuffle? It finds songs with a similar tempo "
 "and sound; in the background it takes about {} min."
 msgstr ""
-"Ihre Titel für die smarte Zufallswiedergabe analysieren? So werden Titel mit "
-"ähnlichem Tempo und Klang gefunden; im Hintergrund dauert das etwa {} Min."
+"Deine Titel für die smarte Zufallswiedergabe analysieren? So werden Titel "
+"mit ähnlichem Tempo und Klang gefunden; im Hintergrund dauert das etwa {} "
+"Min."
 
 #: app/src/window.rs:1715
 msgid "A Tool Is Still Running"
@@ -3928,8 +3863,8 @@ msgid ""
 "Closing Jewelcase stops it. A CD import stops cleanly and can be continued "
 "later."
 msgstr ""
-"Wenn Sie Jewelcase schließen, wird es angehalten. Ein CD-Import hält sauber "
-"an und kann später fortgesetzt werden."
+"Wenn du Jewelcase schließt, wird es angehalten. Ein CD-Import hält sauber an "
+"und kann später fortgesetzt werden."
 
 #: app/src/window.rs:1721
 msgid "_Keep Running"
@@ -4031,13 +3966,13 @@ msgid ""
 "Cover art is the main way around your library, and lyrics, the queue and "
 "details stay out of the way until you want them."
 msgstr ""
-"Jewelcase ist ein Musikplayer für Ihre lokale Sammlung, für alle, die Alben "
+"Jewelcase ist ein Musikplayer für deine lokale Sammlung, für alle, die Alben "
 "hören. Durch die Bibliothek führen vor allem die Cover; Liedtexte, "
-"Warteschlange und Details bleiben im Hintergrund, bis Sie sie brauchen."
+"Warteschlange und Details bleiben im Hintergrund, bis du sie brauchst."
 
 #: data/io.github.sobakah.Jewelcase.metainfo.xml.in.in:16
 msgid "Albums, artists and playlists from your local music files"
-msgstr "Alben, Künstler und Playlists aus Ihren lokalen Musikdateien"
+msgstr "Alben, Künstler und Playlists aus deinen lokalen Musikdateien"
 
 #: data/io.github.sobakah.Jewelcase.metainfo.xml.in.in:17
 msgid "A clean artist list with album artists only"
@@ -4176,13 +4111,13 @@ msgid ""
 "Spotify only shows the songs of playlists you own or collaborate on to apps "
 "like Jewelcase. With Soloist, Play starts it there."
 msgstr ""
-"Apps wie Jewelcase zeigt Spotify nur die Titel von Playlists, die Ihnen "
-"gehören oder an denen Sie mitarbeiten. Mit Soloist startet „Wiedergeben“ die "
+"Apps wie Jewelcase zeigt Spotify nur die Titel von Playlists, die dir "
+"gehören oder an denen du mitarbeitest. Mit Soloist startet „Wiedergeben“ die "
 "Playlist dort."
 
 #: data/resources/ui/playlist_panel.blp:336
 msgid "Drag songs to change the order, here and on Spotify"
-msgstr "Ziehen Sie Titel, um die Reihenfolge hier und auf Spotify zu ändern"
+msgstr "Ziehe Titel, um die Reihenfolge hier und auf Spotify zu ändern"
 
 #: data/resources/ui/playlist_panel.blp:346
 msgid "_Custom Order"
@@ -4269,12 +4204,8 @@ msgid "Music Folders"
 msgstr "Musikordner"
 
 #: data/resources/ui/preferences_dialog.blp:16
-msgid ""
-"Jewelcase reads music from these folders. Symlinked folders and folders "
-"inside another music folder can't be added."
-msgstr ""
-"Aus diesen Ordnern liest Jewelcase Musik. Symbolisch verknüpfte Ordner und "
-"Ordner innerhalb eines anderen Musikordners können nicht hinzugefügt werden."
+msgid "Folders Jewelcase plays music from. Subfolders are included."
+msgstr "Aus diesen Ordnern spielt Jewelcase Musik. Unterordner gehören dazu."
 
 #: data/resources/ui/preferences_dialog.blp:25
 msgid "_Add"
@@ -4286,7 +4217,7 @@ msgstr "Ö_ffnen mit"
 
 #: data/resources/ui/preferences_dialog.blp:40
 msgid "The view shown when Jewelcase starts"
-msgstr "Die Ansicht, mit der Jewelcase startet"
+msgstr "Diese Ansicht siehst du beim Start"
 
 #: data/resources/ui/preferences_dialog.blp:45
 msgid "Last Used View"
@@ -4301,8 +4232,8 @@ msgid "_Language"
 msgstr "_Sprache"
 
 #: data/resources/ui/preferences_dialog.blp:60
-msgid "Changes when Jewelcase starts again"
-msgstr "Ändert sich beim nächsten Start von Jewelcase"
+msgid "Takes effect after a restart"
+msgstr "Wird nach einem Neustart übernommen"
 
 #: data/resources/ui/preferences_dialog.blp:65
 msgid "_Style"
@@ -4310,7 +4241,7 @@ msgstr "_Stil"
 
 #: data/resources/ui/preferences_dialog.blp:66
 msgid "Light or dark; Follow System uses the desktop’s choice"
-msgstr "Hell oder dunkel; „Wie das System“ richtet sich nach dem Desktop"
+msgstr "Hell oder dunkel. „Wie das System“ übernimmt die Wahl des Desktops"
 
 #: data/resources/ui/preferences_dialog.blp:71
 msgid "Follow System"
@@ -4329,21 +4260,16 @@ msgid "_Cover Size"
 msgstr "_Covergröße"
 
 #: data/resources/ui/preferences_dialog.blp:81
-msgid "In the album, artist and playlist grids"
-msgstr "In den Rastern der Alben, Künstler und Playlists"
+msgid "For albums, artists and playlists"
+msgstr "Für Alben, Künstler und Playlists"
 
 #: data/resources/ui/preferences_dialog.blp:110
 msgid "App Icon"
 msgstr "App-Symbol"
 
 #: data/resources/ui/preferences_dialog.blp:144
-msgid ""
-"How songs are listed in playlists whose sort you haven’t changed. A sort "
-"chosen in a playlist stays until you choose “Use Default Sort” there."
-msgstr ""
-"So werden die Titel in Playlists aufgeführt, deren Sortierung Sie nicht "
-"geändert haben. Eine in der Playlist gewählte Sortierung bleibt, bis Sie "
-"dort „Standardsortierung verwenden“ wählen."
+msgid "How playlists are sorted when you haven’t chosen a sort in them."
+msgstr "So sind Playlists sortiert, in denen du selbst nichts gewählt hast."
 
 #: data/resources/ui/preferences_dialog.blp:147
 msgid "_Jewelcase Playlists"
@@ -4379,8 +4305,8 @@ msgid "S_potify Playlists"
 msgstr "S_potify-Playlists"
 
 #: data/resources/ui/preferences_dialog.blp:165
-msgid "Custom order: as on Spotify"
-msgstr "Eigene Reihenfolge: wie auf Spotify"
+msgid "Custom Order is the order on Spotify"
+msgstr "„Eigene Reihenfolge“ ist die Reihenfolge auf Spotify"
 
 #: data/resources/ui/preferences_dialog.blp:184
 msgid "Artist Pages"
@@ -4391,13 +4317,12 @@ msgid "P_opular Songs"
 msgstr "Be_liebte Titel"
 
 #: data/resources/ui/preferences_dialog.blp:188
-msgid "Deezer’s needs Look Up Artists Online"
-msgstr ""
-"Für die von Deezer muss „Künstler online nachschlagen“ eingeschaltet sein"
+msgid "Deezer’s songs need “Look Up Artists Online”"
+msgstr "Die von Deezer benötigen „Künstler online nachschlagen“"
 
 #: data/resources/ui/preferences_dialog.blp:195
 msgid "Yours and Deezer’s"
-msgstr "Ihre und die von Deezer"
+msgstr "Deine und die von Deezer"
 
 #: data/resources/ui/preferences_dialog.blp:204
 msgid "Song Analysis"
@@ -4405,16 +4330,12 @@ msgstr "Titelanalyse"
 
 #: data/resources/ui/preferences_dialog.blp:206
 msgid ""
-"Tempo and sound of each song, for “Mix In Similar Songs” and “Keep Playing”. "
-"In the background it runs at low priority and waits while on battery; as "
-"fast as possible uses several cores, then continues in the background for "
-"new songs."
+"Lets Jewelcase find songs that sound alike, for “Mix In Similar Songs” and "
+"“Keep Playing”. In the background it pauses while on battery."
 msgstr ""
-"Tempo und Klang jedes Titels, für „Ähnliche Titel einstreuen“ und das "
-"Weiterspielen ähnlicher Musik. Im Hintergrund läuft sie mit niedriger "
-"Priorität und wartet, solange der Akku genutzt wird; so schnell wie möglich "
-"nutzt sie mehrere Kerne und läuft danach für neue Titel im Hintergrund "
-"weiter."
+"Damit findet Jewelcase ähnlich klingende Titel, für „Ähnliche Titel "
+"einstreuen“ und das Weiterspielen ähnlicher Musik. Im Hintergrund pausiert "
+"die Analyse im Akkubetrieb."
 
 #: data/resources/ui/preferences_dialog.blp:210
 msgid "_Analyze Songs"
@@ -4438,16 +4359,12 @@ msgstr "Jewelcase Mobile"
 
 #: data/resources/ui/preferences_dialog.blp:250
 msgid ""
-"Your choices of which file plays a Spotify song, MusicBrainz’s ISRCs, "
-"LRCLIB’s lyrics, the listening statistics and your playlists, the same on "
-"the phone: each writes a sync file into a folder both reach, such as a cloud "
-"folder kept in step or one you copy over USB, and reads the other’s."
+"Keeps playlists, listening statistics and lyrics the same here and on your "
+"phone. Choose a folder both can open, such as a cloud folder."
 msgstr ""
-"Ihre Auswahl, welche Datei einen Spotify-Titel wiedergibt, die ISRCs von "
-"MusicBrainz, die Liedtexte von LRCLIB, die Hörstatistik und Ihre Playlists, "
-"gleich wie auf dem Telefon: Jedes Gerät schreibt eine Abgleichdatei in einen "
-"Ordner, den beide erreichen, etwa einen synchronisierten Cloud-Ordner oder "
-"einen, den Sie über USB kopieren, und liest die des anderen."
+"Hält Playlists, Hörstatistik und Liedtexte hier und auf deinem Telefon "
+"gleich. Wähle einen Ordner, den beide öffnen können, z. B. einen Cloud-"
+"Ordner."
 
 #: data/resources/ui/preferences_dialog.blp:254
 msgid "Sync Folder"
@@ -4467,12 +4384,8 @@ msgid "Sync With a Connected Phone"
 msgstr "Mit verbundenem Telefon abgleichen"
 
 #: data/resources/ui/preferences_dialog.blp:280
-msgid ""
-"Without asking first, when a phone connected over USB has Jewelcase Mobile’s "
-"sync file"
-msgstr ""
-"Ohne vorher zu fragen, wenn auf einem über USB verbundenen Telefon die "
-"Abgleichdatei von Jewelcase Mobile liegt"
+msgid "Sync without asking when you connect your phone over USB"
+msgstr "Ohne Nachfrage abgleichen, wenn du dein Telefon über USB verbindest"
 
 #: data/resources/ui/preferences_dialog.blp:287
 #: data/resources/ui/shortcuts_dialog.blp:54
@@ -4484,12 +4397,9 @@ msgid "_ReplayGain"
 msgstr "_ReplayGain"
 
 #: data/resources/ui/preferences_dialog.blp:295
-msgid ""
-"Evens out loudness using the volume tags in your files; Off plays them as "
-"they are"
+msgid "Plays songs at a similar volume, using the volume tags in your files"
 msgstr ""
-"Gleicht die Lautstärke anhand der Lautstärke-Tags in Ihren Dateien an; „Aus“ "
-"gibt sie unverändert wieder"
+"Spielt Titel ähnlich laut, anhand der Lautstärke-Tags in deinen Dateien"
 
 #: data/resources/ui/preferences_dialog.blp:301
 msgid "Automatic"
@@ -4504,20 +4414,17 @@ msgid "Crossfade"
 msgstr "Überblenden"
 
 #: data/resources/ui/preferences_dialog.blp:311
-msgid ""
-"Songs fade into each other instead of following gaplessly. Only between your "
-"files, not Spotify songs."
+msgid "Songs fade into each other. Works only for your own files."
 msgstr ""
-"Titel gehen ineinander über, statt lückenlos aufeinander zu folgen. Nur "
-"zwischen Ihren Dateien, nicht bei Spotify-Titeln."
+"Titel gehen ineinander über. Funktioniert nur bei deinen eigenen Dateien."
 
 #: data/resources/ui/preferences_dialog.blp:314
 msgid "_Crossfade"
 msgstr "Ü_berblenden"
 
 #: data/resources/ui/preferences_dialog.blp:315
-msgid "The longest fade, in seconds; 0 is off"
-msgstr "Die längste Überblendung in Sekunden; 0 schaltet sie aus"
+msgid "In seconds. 0 turns it off"
+msgstr "In Sekunden. 0 schaltet es aus"
 
 #: data/resources/ui/preferences_dialog.blp:327
 msgid "_Smart Crossfade"
@@ -4525,19 +4432,19 @@ msgstr "_Smartes Überblenden"
 
 #: data/resources/ui/preferences_dialog.blp:328
 msgid ""
-"Fades where a song gets quiet and skips silence at the next song’s start; "
-"uses the song analysis (Library page)"
+"Picks the best moment to fade and skips silence. Needs the song analysis "
+"(Library page)"
 msgstr ""
-"Blendet dort über, wo ein Titel leise wird, und überspringt Stille am Anfang "
-"des nächsten; nutzt die Titelanalyse (Seite „Bibliothek“)"
+"Wählt den besten Moment zum Überblenden und überspringt Stille. Benötigt die "
+"Titelanalyse (Seite „Bibliothek“)"
 
 #: data/resources/ui/preferences_dialog.blp:333
 msgid "Also Within _Albums"
 msgstr "Auch innerhalb von _Alben"
 
 #: data/resources/ui/preferences_dialog.blp:334
-msgid "Off: an album playing in order stays gapless"
-msgstr "Aus: Ein in seiner Reihenfolge laufendes Album bleibt lückenlos"
+msgid "Also fade between the songs of an album"
+msgstr "Auch zwischen den Titeln eines Albums überblenden"
 
 #: data/resources/ui/preferences_dialog.blp:341
 msgid "Player"
@@ -4549,8 +4456,8 @@ msgstr "Bereich für _Liedtexte"
 
 #: data/resources/ui/preferences_dialog.blp:345
 #: data/resources/ui/preferences_dialog.blp:359
-msgid "Shown when the player opens"
-msgstr "Wird beim Öffnen des Players angezeigt"
+msgid "When the player opens"
+msgstr "Wenn der Player geöffnet wird"
 
 #: data/resources/ui/preferences_dialog.blp:350
 #: data/resources/ui/preferences_dialog.blp:364
@@ -4577,19 +4484,19 @@ msgstr "_Visualisierung"
 
 #: data/resources/ui/preferences_dialog.blp:373
 msgid ""
-"Bars that move with the music, in the player and the mini player; for songs "
-"from your library, while GNOME’s animations are on"
+"Bars that move with the music, for songs from your library. Needs GNOME’s "
+"animations"
 msgstr ""
-"Balken, die sich zur Musik bewegen, im Player und im Mini-Player; für Titel "
-"aus Ihrer Bibliothek, solange die Animationen von GNOME eingeschaltet sind"
+"Balken, die sich zur Musik bewegen, bei Titeln aus deiner Bibliothek. "
+"Benötigt die Animationen von GNOME"
 
 #: data/resources/ui/preferences_dialog.blp:382
 msgid "_Romanized Lyrics"
 msgstr "_Romanisierte Liedtexte"
 
 #: data/resources/ui/preferences_dialog.blp:383
-msgid "For lyrics with an original and a romanized line"
-msgstr "Für Liedtexte mit einer originalen und einer romanisierten Zeile"
+msgid "For lyrics that have both versions"
+msgstr "Für Liedtexte, die beide Fassungen haben"
 
 #: data/resources/ui/preferences_dialog.blp:388
 msgid "Original on Top"
@@ -4608,23 +4515,20 @@ msgid "Restore _Queue on Start"
 msgstr "Warteschlange beim Start wieder_herstellen"
 
 #: data/resources/ui/preferences_dialog.blp:401
-msgid "Reopen the last queue, paused where it stopped"
-msgstr ""
-"Öffnet die letzte Warteschlange wieder, pausiert an der Stelle, an der sie "
-"anhielt"
+msgid "Continue where you left off"
+msgstr "Dort weitermachen, wo du aufgehört hast"
 
 #: data/resources/ui/preferences_dialog.blp:408
-msgid "Kept on this computer only; nothing is sent anywhere"
-msgstr "Bleibt auf diesem Rechner; es wird nichts gesendet"
+msgid "Shared only with devices you sync with"
+msgstr "Wird nur mit Geräten geteilt, mit denen du abgleichst"
 
 #: data/resources/ui/preferences_dialog.blp:411
 msgid "_Keep Listening Statistics"
 msgstr "_Hörstatistik führen"
 
 #: data/resources/ui/preferences_dialog.blp:412
-msgid "Logs every song that really played: half of it, or 30 seconds"
-msgstr ""
-"Zeichnet jeden Titel auf, der wirklich lief: zur Hälfte oder 30 Sekunden lang"
+msgid "A song counts after half of it, or 30 seconds"
+msgstr "Ein Titel zählt, wenn er zur Hälfte oder 30 Sekunden lang lief"
 
 #: data/resources/ui/preferences_dialog.blp:417
 msgid "_Delete Statistics…"
@@ -4640,77 +4544,65 @@ msgstr "Künstlerinformationen"
 
 #: data/resources/ui/preferences_dialog.blp:435
 msgid ""
-"Photos, links and short biographies of album artists. Only artist names, "
-"album titles and the artists' IDs are sent."
+"Photos, links and short biographies of your artists. Only artist names, "
+"album titles and IDs are sent."
 msgstr ""
-"Fotos, Links und kurze Biografien von Albumkünstlern. Gesendet werden nur "
-"Künstlernamen, Albumtitel und die IDs der Künstler."
+"Fotos, Links und kurze Biografien deiner Künstler. Gesendet werden nur "
+"Künstlernamen, Albumtitel und IDs."
 
 #: data/resources/ui/preferences_dialog.blp:439
 msgid "_Look Up Artists Online"
 msgstr "_Künstler online nachschlagen"
 
 #: data/resources/ui/preferences_dialog.blp:440
-msgid "MusicBrainz identifies artists and finds their links"
-msgstr "MusicBrainz ordnet Künstler zu und findet ihre Links"
+msgid "Finds artists and their links on MusicBrainz"
+msgstr "Findet Künstler und ihre Links auf MusicBrainz"
 
 #: data/resources/ui/preferences_dialog.blp:445
 msgid "_Wikidata and Wikipedia"
 msgstr "_Wikidata und Wikipedia"
 
 #: data/resources/ui/preferences_dialog.blp:446
-msgid ""
-"Spotify and Wikipedia links, a short biography and a photo from Wikimedia "
-"Commons"
-msgstr ""
-"Links zu Spotify und Wikipedia, eine kurze Biografie und ein Foto von "
-"Wikimedia Commons"
+msgid "Adds a short biography, a photo and more links"
+msgstr "Ergänzt eine kurze Biografie, ein Foto und weitere Links"
 
 #: data/resources/ui/preferences_dialog.blp:452
 msgid "Photos from _Spotify"
 msgstr "Fotos von _Spotify"
 
 #: data/resources/ui/preferences_dialog.blp:453
-msgid "The artist’s Spotify picture, while Spotify is connected"
-msgstr "Das Bild des Künstlers auf Spotify, solange Spotify verbunden ist"
+msgid "Needs a connected Spotify account"
+msgstr "Benötigt ein verbundenes Spotify-Konto"
 
 #: data/resources/ui/preferences_dialog.blp:459
 msgid "Photos from _Deezer"
 msgstr "Fotos von _Deezer"
 
 #: data/resources/ui/preferences_dialog.blp:460
-msgid ""
-"The artist’s Deezer picture, found by name and checked against your albums"
-msgstr ""
-"Das Bild des Künstlers auf Deezer, nach Namen gefunden und mit Ihren Alben "
-"abgeglichen"
+msgid "Found by name and checked against your albums"
+msgstr "Nach Namen gesucht und mit deinen Alben abgeglichen"
 
 #: data/resources/ui/preferences_dialog.blp:470
 msgid "New Releases of _Followed Artists"
-msgstr "Neues von Künstlern, denen Sie _folgen"
+msgstr "Neues von Künstlern, denen du _folgst"
 
 #: data/resources/ui/preferences_dialog.blp:471
 msgid ""
-"Once a day from Deezer, under the bell in the header bar; sends the names of "
-"the artists you follow on Spotify and barcodes of their albums; needs “Look "
-"Up Artists Online”"
+"Shown under the bell in the header bar. Sends the names of the artists you "
+"follow and barcodes of their albums to Deezer once a day. Needs “Look Up "
+"Artists Online”"
 msgstr ""
-"Einmal täglich von Deezer, unter der Glocke in der Kopfleiste; sendet die "
-"Namen der Künstler, denen Sie auf Spotify folgen, und Strichcodes ihrer "
-"Alben; „Künstler online nachschlagen“ muss eingeschaltet sein"
+"Unter der Glocke in der Kopfleiste. Sendet einmal täglich die Namen der "
+"Künstler, denen du folgst, und Strichcodes ihrer Alben an Deezer. Benötigt "
+"„Künstler online nachschlagen“"
 
 #: data/resources/ui/preferences_dialog.blp:481
 msgid "Lyrics for _Spotify Songs"
 msgstr "Liedtexte für S_potify-Titel"
 
 #: data/resources/ui/preferences_dialog.blp:482
-msgid ""
-"From LRCLIB, for songs that aren’t in your library, while the lyrics are "
-"shown; needs “Look Up Artists Online”"
-msgstr ""
-"Von LRCLIB, für Titel, die nicht in Ihrer Bibliothek sind, solange der "
-"Liedtext angezeigt wird; „Künstler online nachschlagen“ muss eingeschaltet "
-"sein"
+msgid "Looks up lyrics on LRCLIB. Needs “Look Up Artists Online”"
+msgstr "Sucht Liedtexte bei LRCLIB. Benötigt „Künstler online nachschlagen“"
 
 #: data/resources/ui/preferences_dialog.blp:489
 msgid "Updates"
@@ -4722,11 +4614,11 @@ msgstr "Nach _Aktualisierungen suchen"
 
 #: data/resources/ui/preferences_dialog.blp:493
 msgid ""
-"New versions of Jewelcase, Soloist and soloistd, when Jewelcase starts and "
-"twice a day; installed only when you choose to"
+"Look for new versions of Jewelcase, Soloist and soloistd. You decide when to "
+"install"
 msgstr ""
-"Neue Versionen von Jewelcase, Soloist und soloistd, beim Start von Jewelcase "
-"und zweimal täglich; installiert wird nur, wenn Sie es möchten"
+"Nach neuen Versionen von Jewelcase, Soloist und soloistd suchen. Du "
+"entscheidest, wann installiert wird"
 
 #: data/resources/ui/preferences_dialog.blp:499
 msgid "Links"
@@ -4738,11 +4630,11 @@ msgstr "Spotify-Links in der A_pp öffnen"
 
 #: data/resources/ui/preferences_dialog.blp:504
 msgid ""
-"Otherwise they open in the browser. Careful: the Spotify app starts playing "
-"the artist right away, alongside Jewelcase."
+"Instead of the browser. Careful: the Spotify app starts playing right away, "
+"alongside Jewelcase."
 msgstr ""
-"Sonst öffnen sie sich im Browser. Vorsicht: Die Spotify-App beginnt sofort, "
-"den Künstler wiederzugeben, zusätzlich zu Jewelcase."
+"Statt im Browser. Vorsicht: Die Spotify-App beginnt sofort mit der "
+"Wiedergabe, zusätzlich zu Jewelcase."
 
 #: data/resources/ui/preferences_dialog.blp:516
 msgid "Integrations"
@@ -4753,10 +4645,8 @@ msgid "lyrembed"
 msgstr "lyrembed"
 
 #: data/resources/ui/preferences_dialog.blp:521
-msgid "Finds, checks and romanizes lyrics. Its page opens in your browser."
-msgstr ""
-"Findet, prüft und romanisiert Liedtexte. Die Seite öffnet sich in Ihrem "
-"Browser."
+msgid "Finds lyrics and adds romanization. Opens in your browser."
+msgstr "Findet Liedtexte und romanisiert sie. Öffnet sich in deinem Browser."
 
 #: data/resources/ui/preferences_dialog.blp:525
 #: data/resources/ui/preferences_dialog.blp:718
@@ -4773,12 +4663,11 @@ msgstr "Anordnung der Romanisierung"
 
 #: data/resources/ui/preferences_dialog.blp:547
 msgid ""
-"lyrembed replaces the original lyrics with the romanization. Set "
-"“romanization_layout” to “below” in its config to see both."
+"lyrembed keeps only the romanization. To see both, set “romanization_layout” "
+"to “below” in its config."
 msgstr ""
-"lyrembed ersetzt den originalen Liedtext durch die Romanisierung. Setzen Sie "
-"„romanization_layout“ in seiner Konfiguration auf „below“, um beides zu "
-"sehen."
+"lyrembed behält nur die Romanisierung. Um beides zu sehen, setze "
+"„romanization_layout“ in seiner Konfiguration auf „below“."
 
 #: data/resources/ui/preferences_dialog.blp:553
 #: data/resources/ui/preferences_dialog.blp:738
@@ -4791,13 +4680,11 @@ msgstr "lyrembed auf einem Server"
 
 #: data/resources/ui/preferences_dialog.blp:572
 msgid ""
-"With your music on a NAS: a lyrembed running there in server mode finds the "
-"lyrics of albums in its music folder, where the files are. Its page opens in "
-"your browser."
+"If your music is on a NAS, lyrembed can run there and find the lyrics. Opens "
+"in your browser."
 msgstr ""
-"Wenn Ihre Musik auf einem NAS liegt: Ein lyrembed, das dort im Servermodus "
-"läuft, sucht die Liedtexte der Alben in seinem Musikordner dort, wo die "
-"Dateien sind. Die Seite öffnet sich in Ihrem Browser."
+"Wenn deine Musik auf einem NAS liegt, kann lyrembed dort laufen und die "
+"Liedtexte suchen. Öffnet sich in deinem Browser."
 
 #: data/resources/ui/preferences_dialog.blp:580
 msgid "_Test"
@@ -4821,14 +4708,12 @@ msgstr "NAS"
 
 #: data/resources/ui/preferences_dialog.blp:604
 msgid ""
-"Copies the library from your NAS into your music folder here, to have it "
-"where the NAS is out of reach. Only whole files are copied; copies of files "
-"gone from the NAS go to the trash when you agree."
+"Copies your music from the NAS to this computer, so you can play it without "
+"the NAS. If it replaces one of your own files, yours goes to the trash."
 msgstr ""
-"Kopiert die Bibliothek von Ihrem NAS in Ihren Musikordner hier, um sie auch "
-"dort zu haben, wo das NAS nicht erreichbar ist. Es werden nur ganze Dateien "
-"kopiert; Kopien von Dateien, die es auf dem NAS nicht mehr gibt, kommen mit "
-"Ihrer Zustimmung in den Papierkorb."
+"Kopiert deine Musik vom NAS auf diesen Rechner, damit du sie auch ohne das "
+"NAS hören kannst. Wird dabei eine deiner eigenen Dateien ersetzt, kommt sie "
+"in den Papierkorb."
 
 #: data/resources/ui/preferences_dialog.blp:607
 msgid "Pull From the NAS"
@@ -4879,8 +4764,8 @@ msgid "Server Certificate"
 msgstr "Serverzertifikat"
 
 #: data/resources/ui/preferences_dialog.blp:686
-msgid "For lyrembed on a server and the NAS’s WebDAV."
-msgstr "Für lyrembed auf einem Server und das WebDAV des NAS."
+msgid "For lyrembed on a server and for the NAS."
+msgstr "Für lyrembed auf einem Server und für das NAS."
 
 #: data/resources/ui/preferences_dialog.blp:689
 msgid "Certificate"
@@ -4895,12 +4780,8 @@ msgid "cdport"
 msgstr "cdport"
 
 #: data/resources/ui/preferences_dialog.blp:714
-msgid ""
-"Rips CDs to tagged FLAC and moves them into your library. Its page opens in "
-"your browser."
-msgstr ""
-"Liest CDs als FLAC mit Tags ein und verschiebt sie in Ihre Bibliothek. Die "
-"Seite öffnet sich in Ihrem Browser."
+msgid "Copies CDs into your library. Opens in your browser."
+msgstr "Liest CDs in deine Bibliothek ein. Öffnet sich in deinem Browser."
 
 #: data/resources/ui/preferences_dialog.blp:733
 msgid "Imports Go To"
@@ -4912,12 +4793,11 @@ msgstr "Tag-Editor"
 
 #: data/resources/ui/preferences_dialog.blp:757
 msgid ""
-"Jewelcase never changes your files. Editing opens them in a tag editor: "
-"cdport’s opens in your browser, one album at a time."
+"Jewelcase never edits tags itself, but opens your files in the editor you "
+"choose here."
 msgstr ""
-"Jewelcase ändert Ihre Dateien nie. Zum Bearbeiten werden sie in einem Tag-"
-"Editor geöffnet: Der von cdport öffnet sich in Ihrem Browser, ein Album nach "
-"dem anderen."
+"Jewelcase bearbeitet Tags nie selbst, sondern öffnet deine Dateien in dem "
+"Editor, den du hier wählst."
 
 #: data/resources/ui/preferences_dialog.blp:760
 msgid "_Editor"
@@ -5050,7 +4930,7 @@ msgstr "Noch keine Alben"
 
 #: data/resources/ui/window.blp:292
 msgid "Jewelcase shows the albums in your music folders."
-msgstr "Jewelcase zeigt die Alben in Ihren Musikordnern an."
+msgstr "Jewelcase zeigt die Alben in deinen Musikordnern an."
 
 #: data/resources/ui/window.blp:296
 msgid "_Choose Music Folders…"
@@ -5080,7 +4960,7 @@ msgstr ""
 "Wikidata, Wikipedia und Wikimedia Commons steuern Links, eine kurze "
 "Biografie und ein Foto bei; Deezer und, falls verbunden, Spotify steuern "
 "Fotos bei. Gesendet werden nur Künstlernamen, Albumtitel und die IDs der "
-"Künstler. Sie können das jederzeit in den Einstellungen ändern."
+"Künstler. Du kannst das jederzeit in den Einstellungen ändern."
 
 #: data/resources/ui/window.blp:384
 msgid "_Look Up Artists"
@@ -5092,7 +4972,7 @@ msgstr "Noch keine Künstler"
 
 #: data/resources/ui/window.blp:404
 msgid "Album artists from your library will show up here."
-msgstr "Hier erscheinen die Albumkünstler aus Ihrer Bibliothek."
+msgstr "Hier erscheinen die Albumkünstler aus deiner Bibliothek."
 
 #: data/resources/ui/window.blp:431
 msgid "No Playlists Yet"
@@ -5100,8 +4980,7 @@ msgstr "Noch keine Playlists"
 
 #: data/resources/ui/window.blp:432
 msgid "Create a playlist, or import an M3U or XSPF file."
-msgstr ""
-"Legen Sie eine Playlist an oder importieren Sie eine M3U- oder XSPF-Datei."
+msgstr "Lege eine Playlist an oder importiere eine M3U- oder XSPF-Datei."
 
 #: data/resources/ui/window.blp:439
 msgid "_Import…"
