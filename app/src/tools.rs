@@ -1865,14 +1865,14 @@ fn detect_server(settings: ServerSettings) -> Option<ServerFound> {
             let unusable = Server::new("https://invalid", "", "").ok()?;
             return Some(ServerFound {
                 server: unusable,
-                info: Err(err.to_string()),
+                info: Err(server_error_text(&err)),
             });
         }
     };
     let info = if key.trim().is_empty() {
         Err(gettext("Enter Jewelcase’s key for it"))
     } else {
-        server.info().map_err(|err| err.to_string())
+        server.info().map_err(|err| server_error_text(&err))
     };
     if let Err(why) = &info {
         tracing::info!("lyrembed on {}: {why}", server.address());
@@ -1883,7 +1883,37 @@ fn detect_server(settings: ServerSettings) -> Option<ServerFound> {
 /// A server's refusal or silence, for a toast.
 fn server_message(err: &ServerError) -> String {
     // Translators: {} is the reason, e.g. "the server doesn't answer: …".
-    gettext("lyrembed on the server: {}").replace("{}", &err.to_string())
+    gettext("lyrembed on the server: {}").replace("{}", &server_error_text(err))
+}
+
+/// Why lyrembed on a server can't be used, in the UI's language. What the
+/// server itself says stays as it is.
+fn server_error_text(err: &ServerError) -> String {
+    match err {
+        ServerError::Address(address) => {
+            gettext("“{}” isn’t an http:// or https:// address").replace("{}", address)
+        }
+        // Translators: {} is the technical reason, in English.
+        ServerError::Unreachable(why) => {
+            gettext("the server doesn’t answer: {}").replace("{}", why)
+        }
+        // Translators: {} is the technical reason, in English.
+        ServerError::Certificate(why) => {
+            gettext("its certificate isn’t trusted here: {}").replace("{}", why)
+        }
+        ServerError::Key => gettext("the server doesn’t accept Jewelcase’s key"),
+        // Translators: {} is an HTTP status, e.g. 403.
+        ServerError::Refused(status, message) if message.is_empty() => {
+            gettext("the server refused ({})").replace("{}", &status.to_string())
+        }
+        ServerError::Busy(message)
+        | ServerError::NotFound(message)
+        | ServerError::Refused(_, message) => message.clone(),
+        // Translators: {} is the technical reason, in English.
+        ServerError::Answer(why) => {
+            gettext("an answer that isn’t lyrembed’s: {}").replace("{}", why)
+        }
+    }
 }
 
 /// cdport over D-Bus (its `GetInfo`) and as a program; the settings from

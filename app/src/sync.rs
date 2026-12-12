@@ -203,7 +203,7 @@ fn merge(
     let folders = crate::library_folders::load(settings);
     let library = JewelcaseApplication::get().library();
     let Some(mut db) = library.db() else {
-        return Err("the library isn't open".into());
+        return Err(gettext("The library isn’t open"));
     };
     let synced = synced_devices(settings);
     db.sync(
@@ -484,12 +484,12 @@ async fn sync_with_phone(folder: gio::File, name: String, root: String) {
         let from = folder.clone();
         let files = gio::spawn_blocking(move || read_files(&from))
             .await
-            .map_err(|_| "reading the phone's files failed".to_owned())??;
+            .map_err(|_| gettext("Reading the phone’s files failed"))??;
         let (text, result) = merge(&settings, &device, &files)?;
         let to = folder.clone();
         gio::spawn_blocking(move || write_own(&to, &device, &text))
             .await
-            .map_err(|_| "writing to the phone failed".to_owned())??;
+            .map_err(|_| gettext("Writing to the phone failed"))??;
         Ok(result)
     }
     .await;

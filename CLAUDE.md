@@ -121,7 +121,7 @@ nas/        the pull of the library from a NAS (WebDAV or a mounted share): plan
 tools/      lyrembed, cdport and tag editors: commands, configs, D-Bus names; lyrembed's network
             API client (lyrembed_server.rs, for a lyrembed on a NAS)
 data/       desktop file, metainfo, settings schema, icons, UI (data/resources: Blueprint, CSS)
-po/         translations
+po/         translations (German), kept in step by build-aux/translations.py
 build-aux/  headless.sh (test session), flatpak/ (test and release Flatpak manifests), cargo-build.sh
 ```
 
@@ -154,6 +154,7 @@ make build      # meson setup + compile into _build (profile development, -Dspot
 make run        # runs _build/app/jewelcase with GSETTINGS_SCHEMA_DIR=_build/data
 make test       # cargo tests + desktop file, metainfo and icon validation (meson test);
                 # about 40 s after a small change, much longer after a full rebuild
+make po         # new and changed texts into po/*.po, to be translated there
 make lint       # fmt --check + clippy (without the spotify-stream feature)
 make rpm        # local rpmbuild into rpmbuild/ (several minutes)
 make mock       # clean Fedora 45 chroot (needs the mock group)
@@ -231,6 +232,17 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
   accessible label (`widgets::set_accessible_label`); less common icons keep one, with the key
   combination if there is one. Shuffle and repeat have one that names the current mode (the
   owner's choice). Tooltips use GTK's own timing (the owner had a one-second wait removed).
+- **Translations** (`po/`, German complete): a commit that adds or changes a text also has its
+  German. `make po` brings the texts into `po/de.po`, `make test` fails while one is missing or
+  lost a placeholder or mnemonic. Never Meson's `jewelcase-update-po`: xgettext doesn't see texts
+  inside Rust macros (`glib::clone!`) and would drop about 90. German as GNOME's: *Sie*, „…“,
+  a no-break space before "…", *Titel* (song), *Liedtext*, *Warteschlange*, *Playlist*. Dates and
+  decimal separators are translatable formats; words with two meanings get a context
+  (`npgettext`).
+- **The language** (`app/src/i18n.rs`, setting `language`): put into `LANGUAGE` before GTK starts,
+  so a change needs a restart (`app/src/restart.rs`, which `exec`s the program in its own process:
+  a Flatpak's sandbox ends with it). A new language: `po/LINGUAS`, `LANGUAGES` in `i18n.rs` and the
+  schema's choices (a test compares them).
 - Settings are GSettings keys in `data/io.github.sobakah.Jewelcase.gschema.xml.in`.
 - **Keep what's learnt online, and cache what's slow** (the owner, 2026-12-06): anything that
   saves requests to Spotify's API or to free services (MusicBrainz, Wikidata, LRCLIB, Deezer),
@@ -254,7 +266,8 @@ the real GPU; `JEWELCASE_HEADLESS_MONITOR=WxH@RATE` matches the owner's screen
 
 ## Testing
 
-- **Headless session**: `build-aux/headless.sh COMMAND` gives a headless mutter, its own D-Bus
+- **Headless session**: `build-aux/headless.sh COMMAND` gives a headless mutter (its language is `LANG`'s:
+  set `LANG=en_GB.UTF-8` for English screenshots), its own D-Bus
   session, in-memory GSettings, silent audio (`JEWELCASE_SILENT=1`), no browser, no keyring, and
   its own data in `_build/headless/` (or `$JEWELCASE_HEADLESS_STATE`). Always set
   `GSETTINGS_SCHEMA_DIR=$PWD/_build/data`.

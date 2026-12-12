@@ -101,7 +101,7 @@ Playing from a NAS's share works as it is: add the mounted music folder in Prefe
 
 ## Limits
 
-- An RPM for Fedora 45, and a Flatpak for image-based systems; English only so far.
+- An RPM for Fedora 45, and a Flatpak for image-based systems; in English and German.
 - No gapless playback or crossfade between a song from your files and one from Spotify.
 - The songs of Spotify playlists you follow but don't own can't be listed (Spotify doesn't allow it); they can be played through Soloist.
 - Spotify limits how often artists' releases can be read, per account (all apps on it share the allowance); an artist page reads their first 10 releases (*Show All* reads the rest), Jewelcase keeps them for a week and says when Spotify asks it to wait.

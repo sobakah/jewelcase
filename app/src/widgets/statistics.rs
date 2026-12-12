@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gettextrs::{gettext, ngettext};
+use gettextrs::{gettext, ngettext, npgettext};
 use gtk::{gio, glib};
 use jewelcase_core::db::{PlayEntry, Ranked, Summary, Trend};
 use jewelcase_core::library::covers::CoverSize;
@@ -79,7 +79,8 @@ fn buckets(period: Period, now: &glib::DateTime, first_play: Option<i64>) -> Vec
                     end: end.to_unix(),
                     label: label(&start, i),
                     name: start
-                        .format("%A, %e %B")
+                        // Translators: a date like "Saturday, 12 December" (g_date_time_format).
+                        .format(&gettext("%A, %e %B"))
                         .map(Into::into)
                         .unwrap_or_default(),
                 }
@@ -111,7 +112,8 @@ fn buckets(period: Period, now: &glib::DateTime, first_play: Option<i64>) -> Vec
         // Every seventh day named.
         Period::Month => days(30, &|day, i| {
             if i % 7 == 0 {
-                day.format("%e %b")
+                // Translators: a short date like "12 Dec" (g_date_time_format).
+                day.format(&gettext("%e %b"))
                     .map(|s| s.trim().to_owned())
                     .unwrap_or_default()
             } else {
@@ -448,10 +450,17 @@ fn totals(summary: &Summary) -> gtk::Widget {
         (format::length(summary.ms_played), gettext("Listened")),
         (
             summary.plays.to_string(),
-            ngettext("Play", "Plays", summary.plays),
+            // Translators: how often songs were played, under the number.
+            npgettext("statistics", "Play", "Plays", summary.plays),
         ),
-        (songs.to_string(), ngettext("Song", "Songs", songs)),
-        (artists.to_string(), ngettext("Artist", "Artists", artists)),
+        (
+            songs.to_string(),
+            npgettext("statistics", "Song", "Songs", songs),
+        ),
+        (
+            artists.to_string(),
+            npgettext("statistics", "Artist", "Artists", artists),
+        ),
     ] {
         let card = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)

@@ -99,10 +99,13 @@ pub fn grid(track: &TrackObject, full: bool) -> gtk::Grid {
             add(gettext("Channels"), value);
         }
         if let Some(gain) = tags.replaygain_track {
-            let mut value = format!("{gain:+.2} dB");
+            let mut value = format!("{} dB", format::decimal(&format!("{gain:+.2}")));
             if let Some(album) = tags.replaygain_album {
                 // Translators: ReplayGain, e.g. "-6.20 dB (album -7.10 dB)".
-                value.push_str(&gettext(" (album {} dB)").replace("{}", &format!("{album:+.2}")));
+                value.push_str(
+                    &gettext(" (album {} dB)")
+                        .replace("{}", &format::decimal(&format!("{album:+.2}"))),
+                );
             }
             add(gettext("ReplayGain"), value);
         }

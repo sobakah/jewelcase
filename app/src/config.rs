@@ -14,7 +14,7 @@ pub const APP_ID: &str = from_env!("JEWELCASE_APP_ID", "io.github.sobakah.Jewelc
 pub const VERSION: &str = from_env!("JEWELCASE_VERSION", env!("CARGO_PKG_VERSION"));
 /// `default` or `development` (Meson option `profile`).
 pub const PROFILE: &str = from_env!("JEWELCASE_PROFILE", "development");
-pub const LOCALEDIR: &str = from_env!("JEWELCASE_LOCALEDIR", "/usr/share/locale");
+const LOCALEDIR: &str = from_env!("JEWELCASE_LOCALEDIR", "/usr/share/locale");
 pub const GETTEXT_PACKAGE: &str = from_env!("JEWELCASE_GETTEXT_PACKAGE", "jewelcase");
 
 /// Fixed for both profiles, so the Devel build loads the same resources.
@@ -22,6 +22,16 @@ pub const RESOURCE_BASE_PATH: &str = "/io/github/sobakah/Jewelcase/";
 
 pub fn is_development() -> bool {
     PROFILE == "development"
+}
+
+/// Where the translations are. A development build that isn't installed
+/// finds them in the build folder through `JEWELCASE_LOCALEDIR` (`make run`,
+/// `build-aux/headless.sh`).
+pub fn locale_dir() -> std::path::PathBuf {
+    std::env::var_os("JEWELCASE_LOCALEDIR")
+        .map(std::path::PathBuf::from)
+        .filter(|dir| is_development() && dir.is_dir())
+        .unwrap_or_else(|| LOCALEDIR.into())
 }
 
 /// Running as a Flatpak: host programs and their configs are out of reach.

@@ -54,6 +54,13 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
     Adw.PreferencesGroup {
       title: _("Appearance");
 
+      // The languages are filled in by preferences_dialog.rs.
+      Adw.ComboRow language_row {
+        title: _("_Language");
+        subtitle: _("Changes when Jewelcase starts again");
+        use-underline: true;
+      }
+
       Adw.ComboRow style_row {
         title: _("_Style");
         subtitle: _("Light or dark; Follow System uses the desktop’s choice");

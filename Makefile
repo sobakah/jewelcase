@@ -6,7 +6,7 @@ MOCK_CHROOT ?= fedora-45-x86_64
 VERSION  := $(shell sed -n "s/^  version: '\(.*\)',$$/\1/p" meson.build)
 NAME     := jewelcase
 
-.PHONY: all build run test lint fmt tarballs srpm rpm mock flatpak flatpak-bundle flatpak-release clean
+.PHONY: all build run test lint fmt po tarballs srpm rpm mock flatpak flatpak-bundle flatpak-release clean
 
 all: build
 
@@ -16,9 +16,11 @@ $(BUILDDIR)/build.ninja:
 build: $(BUILDDIR)/build.ninja
 	meson compile -C $(BUILDDIR)
 
-# Runs the development build uninstalled, with its schema from the build dir.
+# Runs the development build uninstalled, with its schema and translations
+# from the build dir.
 run: build
-	GSETTINGS_SCHEMA_DIR=$(BUILDDIR)/data $(BUILDDIR)/app/$(NAME)
+	GSETTINGS_SCHEMA_DIR=$(BUILDDIR)/data JEWELCASE_LOCALEDIR=$(BUILDDIR)/po \
+	    $(BUILDDIR)/app/$(NAME)
 
 test: build
 	meson test -C $(BUILDDIR) --print-errorlogs
@@ -29,6 +31,10 @@ lint:
 
 fmt:
 	cargo fmt --all
+
+# Brings po/*.po up to date with the texts in the source.
+po:
+	build-aux/translations.py
 
 Cargo.lock:
 	cargo generate-lockfile

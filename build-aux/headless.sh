@@ -46,6 +46,8 @@ export XDG_RUNTIME_DIR="$runtime"
 export XDG_DATA_HOME="$state/data" XDG_CACHE_HOME="$state/cache"
 # Never the user's own soloistd (it would control their real Soloist).
 export JEWELCASE_SOLOISTD_CONFIG="$state/soloistd/config.json"
+# The build's translations, for a build that isn't installed.
+export JEWELCASE_LOCALEDIR="${JEWELCASE_LOCALEDIR:-$PWD/_build/po}"
 export GSETTINGS_BACKEND=memory JEWELCASE_SILENT=1 JEWELCASE_NO_BROWSER=1 JEWELCASE_NO_KEYRING=1
 # Keep GTK away from portals, gvfs and the accessibility bus.
 export GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_A11Y=none

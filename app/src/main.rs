@@ -8,6 +8,7 @@ mod format;
 mod frame_stats;
 #[cfg(test)]
 mod gtk_test;
+mod i18n;
 mod icons;
 mod library;
 mod library_folders;
@@ -19,6 +20,7 @@ mod objects;
 mod player;
 mod preferences_dialog;
 mod rename;
+mod restart;
 mod romanizer;
 mod sorting;
 mod spotify;
@@ -32,37 +34,26 @@ mod widgets;
 mod window;
 
 use adw::prelude::*;
-use gettextrs::{LocaleCategory, bind_textdomain_codeset, bindtextdomain, gettext, textdomain};
+use gettextrs::gettext;
 use gtk::{gio, glib};
 use tracing_subscriber::EnvFilter;
 
 use crate::application::JewelcaseApplication;
-use crate::config::{GETTEXT_PACKAGE, LOCALEDIR};
 
 static GRESOURCE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/jewelcase.gresource"));
 
 fn main() -> glib::ExitCode {
-    init_i18n();
+    i18n::init();
     init_logging();
     // Gatefold's library, settings and folders, before anything opens them.
     rename::migrate();
+    i18n::apply_choice();
     register_resources();
 
     glib::set_application_name(&gettext("Jewelcase"));
-    JewelcaseApplication::new().run()
-}
-
-fn init_i18n() {
-    // SAFETY: called first thing in main, before any other thread exists.
-    unsafe {
-        gettextrs::setlocale(LocaleCategory::LcAll, "");
-    }
-    let result = bindtextdomain(GETTEXT_PACKAGE, LOCALEDIR)
-        .and_then(|_| bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8"))
-        .and_then(|_| textdomain(GETTEXT_PACKAGE));
-    if let Err(err) = result {
-        eprintln!("Translations unavailable: {err}");
-    }
+    let code = JewelcaseApplication::new().run();
+    restart::start_again_if_asked();
+    code
 }
 
 /// Log level comes from `JEWELCASE_LOG` (e.g. `JEWELCASE_LOG=debug`).

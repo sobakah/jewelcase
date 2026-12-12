@@ -19,7 +19,7 @@ use gettextrs::{gettext, ngettext};
 use glib::subclass::Signal;
 use gtk::{gio, glib};
 use jewelcase_nas::{
-    DavLibrary, FolderTarget, MountedLibrary, Progress, PullError, PullPlan, PullResult,
+    DavError, DavLibrary, FolderTarget, MountedLibrary, Progress, PullError, PullPlan, PullResult,
     PulledFiles, Puller, WebDav,
 };
 
@@ -290,7 +290,7 @@ impl NasPull {
                     .unwrap_or_default();
                 let certificates = self.settings().string("lyrembed-server-certificate");
                 let dav = WebDav::new(address, user, &password, &certificates)
-                    .map_err(|err| err.to_string())?;
+                    .map_err(|err| nas_error_text(&err))?;
                 Box::new(DavLibrary::new(dav, folder))
             }
         };
@@ -458,6 +458,7 @@ impl NasPull {
                             .gone
                             .replace(failed.into_iter().map(|(path, _)| path).collect());
                     }
+                    Err(PullError::Nas(err)) => self.message(&nas_error_text(&err)),
                     Err(err) => self.message(&err.to_string()),
                 }
                 self.emit_by_name::<()>("changed", &[]);
@@ -470,6 +471,10 @@ impl NasPull {
         match err {
             PullError::NoRoom { needed, free } => State::NoRoom { needed, free },
             PullError::Stopped => State::Stopped,
+            PullError::Nas(err) => {
+                tracing::warn!("NAS pull: {err}");
+                State::Failed(nas_error_text(&err))
+            }
             PullError::Failed(why) => {
                 tracing::warn!("NAS pull: {why}");
                 State::Failed(why)
@@ -488,6 +493,30 @@ impl NasPull {
             State::Pulling(progress) => Some(progress_text(progress)),
             _ => None,
         }
+    }
+}
+
+/// Why the NAS can't be read, in the UI's language.
+fn nas_error_text(err: &DavError) -> String {
+    match err {
+        DavError::Address(address) => {
+            gettext("“{}” isn’t an https:// address").replace("{}", address)
+        }
+        // Translators: {} is the technical reason, in English.
+        DavError::Unreachable(why) => gettext("The NAS doesn’t answer: {}").replace("{}", why),
+        // Translators: {} is the technical reason, in English.
+        DavError::Certificate(why) => {
+            gettext("The NAS’s certificate isn’t trusted here: {}").replace("{}", why)
+        }
+        DavError::Login => gettext("The NAS doesn’t accept the user and password"),
+        // Translators: {} is a path.
+        DavError::NotFound(path) => gettext("Not found on the NAS: {}").replace("{}", path),
+        // Translators: {} is an HTTP status, e.g. 403.
+        DavError::Refused(status) => {
+            gettext("The NAS refused ({})").replace("{}", &status.to_string())
+        }
+        // Translators: {} is the technical reason, in English.
+        DavError::Answer(why) => gettext("The NAS’s answer isn’t WebDAV: {}").replace("{}", why),
     }
 }
 

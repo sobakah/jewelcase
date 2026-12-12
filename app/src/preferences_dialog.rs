@@ -60,6 +60,8 @@ mod imp {
         #[template_child]
         pub start_view_row: TemplateChild<adw::ComboRow>,
         #[template_child]
+        pub language_row: TemplateChild<adw::ComboRow>,
+        #[template_child]
         pub style_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub app_icon_group: TemplateChild<adw::PreferencesGroup>,
@@ -238,6 +240,7 @@ mod imp {
             ));
             bind_choice(&settings, "start-view", &self.start_view_row, &START_VIEWS);
             bind_choice(&settings, "style", &self.style_row, &crate::style::STYLES);
+            self.setup_language(&settings);
             self.setup_app_icon(&settings);
             let sorts = &crate::widgets::DEFAULT_PLAYLIST_SORTS;
             bind_choice(&settings, "playlist-sort", &self.playlist_sort_row, sorts);
@@ -345,6 +348,51 @@ mod imp {
     }
 
     impl PreferencesDialog {
+        /// The system's language or one of the translations; a change offers
+        /// the restart it needs.
+        fn setup_language(&self, settings: &gio::Settings) {
+            use crate::i18n::{LANGUAGES, SYSTEM};
+
+            let system = gettext("System Language");
+            let names: Vec<&str> = std::iter::once(system.as_str())
+                .chain(LANGUAGES.iter().map(|l| l.name))
+                .collect();
+            self.language_row
+                .set_model(Some(&gtk::StringList::new(&names)));
+            static CODES: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {
+                std::iter::once(SYSTEM)
+                    .chain(LANGUAGES.iter().map(|l| l.code))
+                    .collect()
+            });
+            bind_choice(settings, "language", &self.language_row, &CODES);
+            let shown: RefCell<Option<adw::Toast>> = RefCell::default();
+            let obj = self.obj();
+            settings.connect_changed(
+                Some("language"),
+                glib::clone!(
+                    #[weak]
+                    obj,
+                    move |settings, _| {
+                        if let Some(toast) = shown.take() {
+                            toast.dismiss();
+                        }
+                        // Back to the language it runs in: nothing to do.
+                        if !crate::i18n::needs_restart(settings) {
+                            return;
+                        }
+                        let toast = adw::Toast::builder()
+                            .title(gettext("Jewelcase needs to restart for this language"))
+                            .button_label(gettext("_Restart Now"))
+                            .timeout(0)
+                            .build();
+                        toast.connect_button_clicked(|_| crate::restart::restart());
+                        obj.add_toast(toast.clone());
+                        shown.replace(Some(toast));
+                    }
+                ),
+            );
+        }
+
         /// The app icon's disc: one preview per choice, the chosen one
         /// selected.
         fn setup_app_icon(&self, settings: &gio::Settings) {

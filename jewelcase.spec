@@ -86,15 +86,14 @@ library; lyrics, the queue and details open when you want them.
 # Gatefold's updater restarts it as `gatefold` after installing an update;
 # that start opens Jewelcase.
 ln -s %{name} %{buildroot}%{_bindir}/gatefold
-# Once po/LINGUAS lists a language: add `%%find_lang %%{name}` here and
-# `-f %%{name}.lang` to %%files (find_lang fails while there are none).
+%find_lang %{name}
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
 %meson_test
 
-%files
+%files -f %{name}.lang
 %license LICENSE LICENSE.dependencies cargo-vendor.txt
 %doc README.md
 %{_bindir}/%{name}

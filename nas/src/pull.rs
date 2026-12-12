@@ -15,6 +15,7 @@ use std::time::Instant;
 use serde_json::{Map, Value, json};
 
 use crate::plan::{LocalFile, PullPlan, Pulled, RemoteFile};
+use crate::webdav::DavError;
 
 /// Where the pull's files come from: WebDAV, a mounted share, or a fake.
 pub trait RemoteLibrary: Send + Sync {
@@ -164,6 +165,8 @@ pub enum PullError {
     NoRoom { needed: u64, free: u64 },
     /// Stop was asked for; what's done stays.
     Stopped,
+    /// The NAS refused or doesn't answer.
+    Nas(DavError),
     /// Listing or writing failed.
     Failed(String),
 }
@@ -173,6 +176,7 @@ impl fmt::Display for PullError {
         match self {
             Self::NoRoom { needed, free } => write!(f, "needs {needed} bytes, {free} free"),
             Self::Stopped => write!(f, "stopped"),
+            Self::Nas(err) => write!(f, "{err}"),
             Self::Failed(why) => write!(f, "{why}"),
         }
     }
@@ -182,7 +186,10 @@ impl std::error::Error for PullError {}
 
 impl From<io::Error> for PullError {
     fn from(err: io::Error) -> Self {
-        Self::Failed(err.to_string())
+        match err.get_ref().and_then(|e| e.downcast_ref::<DavError>()) {
+            Some(err) => Self::Nas(err.clone()),
+            None => Self::Failed(err.to_string()),
+        }
     }
 }
 
@@ -455,5 +462,22 @@ impl Puller {
         record.parts.remove(&file.path);
         self.record.save(record)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Preferences words the NAS's refusals in the UI's language, so they
+    /// must come through as what they are, not as a text.
+    #[test]
+    fn a_refusal_of_the_nas_stays_one_through_io_errors() {
+        let through = |err: DavError| PullError::from(io::Error::from(err));
+        assert_eq!(through(DavError::Login), PullError::Nas(DavError::Login));
+        assert_eq!(
+            PullError::from(io::Error::other("disk full")),
+            PullError::Failed("disk full".into())
+        );
     }
 }

@@ -16,6 +16,11 @@ sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
 command: jewelcase-devel
 
+# The translations stay in the app: as the extension flatpak-builder makes
+# of them otherwise, they'd be missing from a bundle, and only the system's
+# languages would be installed (Preferences offers them all).
+separate-locales: false
+
 finish-args:
   - --share=ipc
   - --socket=wayland

@@ -6,6 +6,12 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Jewelcase in German**: it follows the system's language, or the one chosen in
+  Preferences → Library → *Language* (System Language, English or Deutsch), which is used
+  after a restart that Preferences offers.
+
 ### Fixed
 
 - **Spotify playlists' pictures came back no more** once a month had passed and Spotify's

@@ -32,7 +32,6 @@ use gtk::{gio, glib};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::application::JewelcaseApplication;
 use crate::config;
 use crate::window::JewelcaseWindow;
 
@@ -407,7 +406,7 @@ fn install(window: &JewelcaseWindow, update: Update) {
                 }
             })
             .await
-            .unwrap_or_else(|_| Err("the update stopped unexpectedly".to_owned()));
+            .unwrap_or_else(|_| Err(gettext("The update stopped unexpectedly")));
             INSTALLING.with_borrow_mut(|installing| installing.retain(|k| *k != key));
             // A failed or cancelled one is offered again.
             refresh_banner(&window);
@@ -464,7 +463,9 @@ fn ask_restart(window: &JewelcaseWindow, release: &Release) {
 /// while it still runs would only bring its window up).
 fn restart() {
     let pid = std::process::id();
-    let started = Command::new("sh")
+    let mut command = Command::new("sh");
+    crate::i18n::restore_system_language(&mut command);
+    let started = command
         .args([
             "-c",
             "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec jewelcase",
@@ -482,19 +483,9 @@ fn restart() {
             return;
         }
     };
-    let app = JewelcaseApplication::get();
-    app.activate_action("quit", None);
-    // Closing may keep the app (background playback) or be cancelled
-    // (a running tool asks first): quit for good once the windows are
-    // gone, else the restart is off.
-    glib::timeout_add_seconds_local_once(2, move || {
-        let app = JewelcaseApplication::get();
-        if app.windows().is_empty() {
-            app.quit();
-        } else {
-            let _ = helper.kill();
-            let _ = helper.wait();
-        }
+    crate::restart::quit(move || {
+        let _ = helper.kill();
+        let _ = helper.wait();
     });
 }
 
@@ -704,7 +695,8 @@ fn soloist_build() -> Option<Update> {
         .and_then(|d| d.to_str().ok())
         .and_then(|d| glib::DateTime::from_iso8601(&http_date_to_iso(d)?, None).ok())
         .and_then(|d| d.to_local().ok())
-        .and_then(|d| d.format("%e %B %Y").ok())
+        // Translators: a date like "6 November 2026" (g_date_time_format).
+        .and_then(|d| d.format(&gettext("%e %B %Y")).ok())
         .map(|d| d.trim().to_owned())
         .unwrap_or_default();
     Some(Update::Soloist { etag, date })
@@ -813,9 +805,7 @@ fn install_rpm(path: &Path) -> Result<(), String> {
                 .lines()
                 .rev()
                 .find(|l| !l.trim().is_empty())
-                .unwrap_or("dnf failed")
-                .trim()
-                .to_owned())
+                .map_or_else(|| gettext("dnf failed"), |l| l.trim().to_owned()))
         }
     }
 }

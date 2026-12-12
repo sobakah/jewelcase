@@ -1,6 +1,6 @@
 //! Formatting of durations and audio details for display.
 
-use gettextrs::{gettext, ngettext};
+use gettextrs::{gettext, ngettext, pgettext};
 use jewelcase_core::library::tags::TrackTags;
 
 /// 3:12, or 1:02:03 for long tracks.
@@ -51,6 +51,12 @@ pub fn song_count(count: u32) -> String {
     ngettext("{} song", "{} songs", count).replace("{}", &count.to_string())
 }
 
+/// A formatted number ("44.1") with the UI language's decimal separator.
+pub fn decimal(number: &str) -> String {
+    // Translators: the decimal separator, "." as in "44.1 kHz".
+    number.replace('.', &pgettext("decimal separator", "."))
+}
+
 /// "FLAC · 16 bit · 44.1 kHz · 900 kbps"
 pub fn audio_format(tags: &TrackTags) -> String {
     let mut parts = vec![tags.format.clone()];
@@ -63,7 +69,7 @@ pub fn audio_format(tags: &TrackTags) -> String {
         let khz = if rate % 1000 == 0 {
             format!("{khz:.0}")
         } else {
-            format!("{khz:.1}")
+            decimal(&format!("{khz:.1}"))
         };
         parts.push(format!("{khz} kHz"));
     }

@@ -819,7 +819,7 @@ For now the app is built as an **RPM for Fedora 45**, attached to GitHub release
 | **Recommends** | `gstreamer1-plugins-ugly-free` (WMA via `asfdemux`), `flatpak` (for Ear Tag) |
 | **Not RPM dependencies** | lyrembed, cdport (pipx), Ear Tag (Flatpak): detected at runtime (§10) |
 
-- **Installed files**: `/usr/bin/jewelcase`, the desktop file and AppStream metainfo (validated in `%check`), the GSettings schema, icons (scalable + symbolic), the GResource bundle, and translations.
+- **Installed files**: `/usr/bin/jewelcase`, the desktop file and AppStream metainfo (validated in `%check`), the GSettings schema, icons (scalable + symbolic), the GResource bundle, and translations (`/usr/share/locale/*/LC_MESSAGES/jewelcase.mo`). The Flatpaks keep them in the app (`separate-locales: false`): a bundle leaves the locale extension out.
 - **bliss decoding** (verify in an early spike): bliss-audio decodes through FFmpeg by default. On Fedora that means `ffmpeg-free`, which has to decode the library's FLAC, AAC/ALAC (M4A) and MP3 files. The alternative is feeding bliss samples decoded by GStreamer, so there's one decoding stack, and `bpmdetect` can run in the same pipeline pass. That's preferred if the bliss version supports external samples.
 - **Name and IDs**: the app is called **Jewelcase**.
 

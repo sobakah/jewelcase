@@ -33,6 +33,16 @@
       <summary>View at start</summary>
       <description>The library view Jewelcase opens with; “last” is the one used last.</description>
     </key>
+    <key name="language" type="s">
+      <choices>
+        <choice value="system"/>
+        <choice value="en"/>
+        <choice value="de"/>
+      </choices>
+      <default>"system"</default>
+      <summary>Language</summary>
+      <description>The language of Jewelcase’s texts; “system” is the desktop’s, where there’s a translation, else English. Used from the next start.</description>
+    </key>
     <key name="style" type="s">
       <choices>
         <choice value="follow"/>
