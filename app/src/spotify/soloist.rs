@@ -742,6 +742,34 @@ impl Spotify {
         Some((position, duration.saturating_sub(position)))
     }
 
+    /// Jewelcase's song known without a length (one the phone played):
+    /// Soloist's, kept for next time.
+    fn learn_length(&self, uri: &str) {
+        let player = JewelcaseApplication::get().player();
+        if player.duration() != 0 {
+            return;
+        }
+        let Some(ms) = self
+            .imp()
+            .stream
+            .borrow()
+            .soloist
+            .current
+            .as_ref()
+            .filter(|c| c.uri == uri)
+            .and_then(|c| c.duration_ms)
+            .filter(|&ms| ms > 0)
+        else {
+            return;
+        };
+        let library = JewelcaseApplication::get().library();
+        match library.db().map(|mut db| db.set_stream_duration(uri, ms)) {
+            Some(Ok(Some(id))) => player.learn_stream_duration(id, ms),
+            Some(Err(err)) => tracing::warn!("Cannot keep a Spotify song's length: {err}"),
+            _ => {}
+        }
+    }
+
     /// Soloist plays `uri`. `progress`: where Jewelcase's song was just
     /// before, and how much of it was left; `position_reported`: the
     /// report said where in `uri` it is (else the position held may be
@@ -753,6 +781,7 @@ impl Spotify {
             (state.wanted.clone(), state.started)
         };
         if wanted.as_deref() == Some(uri) {
+            self.learn_length(uri);
             if !started {
                 // Muted while skipping past a queued song: heard now.
                 self.restore_volume();

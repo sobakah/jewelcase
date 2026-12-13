@@ -6,6 +6,19 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Restart Now brings Jewelcase back** when a running tool asks before closing, however
+  long you take to answer (it came back only within two seconds), and after another
+  language was chosen once an update had been installed.
+- **A song that came back to the library** gets back the plays it had while it was gone,
+  instead of keeping them on its Spotify version.
+- Plays of a removed song no longer move to another album's song of the same name (an
+  "Intro" on another album, a live version), with its cover.
+- Spotify songs played on the phone have their length when they play here, and keep it.
+- Pictures in the statistics are found also when a name's accented capitals differ
+  ("BJÖRK", "Björk").
+
 ## [1.4.0] — 2026-12-13
 
 The library database doesn't change; 1.3.0 still opens it.

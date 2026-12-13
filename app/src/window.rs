@@ -1724,6 +1724,7 @@ impl JewelcaseWindow {
         dialog.set_response_appearance("stop", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("keep"));
         dialog.set_close_response("keep");
+        dialog.connect_response(Some("keep"), |_, _| crate::restart::quit_refused());
         dialog.connect_response(
             Some("stop"),
             glib::clone!(

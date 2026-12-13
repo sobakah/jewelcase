@@ -337,6 +337,19 @@ impl Database {
     fn setup(mut conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        // SQLite's lower() changes only ASCII letters ("BJÖRK" to "bjÖrk").
+        // Not as lower() itself: an index (016) is built on that one.
+        conn.create_scalar_function(
+            "ulower",
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8
+                | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+            |ctx| {
+                Ok(ctx
+                    .get::<Option<String>>(0)?
+                    .map(|text| text.to_lowercase()))
+            },
+        )?;
         // Foreign keys only after migrating: rebuilding a table drops the
         // old one, which would otherwise empty the tables referring to it.
         conn.pragma_update(None, "foreign_keys", false)?;

@@ -118,14 +118,8 @@ impl Pictures {
 
     /// Shows the pictures that are there where none is shown yet.
     fn show(&self) {
+        self.show_artists();
         let library = JewelcaseApplication::get().library();
-        for (name, avatar) in &*self.artists.borrow() {
-            if let Some(avatar) = avatar.upgrade()
-                && avatar.custom_image().is_none()
-            {
-                avatar.set_custom_image(artist_picture(name).as_ref());
-            }
-        }
         for (source, cover) in &*self.covers.borrow() {
             if let Some(cover) = cover.upgrade()
                 && cover.key().is_none()
@@ -136,6 +130,18 @@ impl Pictures {
                     .flatten()
                     .find(|key| covers::has(key, CoverSize::Grid));
                 cover.set_cover(key.as_deref());
+            }
+        }
+    }
+
+    /// The artists' pictures only: covers don't come with an artist's
+    /// lookup, and finding theirs asks the database several times each.
+    fn show_artists(&self) {
+        for (name, avatar) in &*self.artists.borrow() {
+            if let Some(avatar) = avatar.upgrade()
+                && avatar.custom_image().is_none()
+            {
+                avatar.set_custom_image(artist_picture(name).as_ref());
             }
         }
     }
@@ -616,7 +622,7 @@ fn build(
             #[strong]
             pictures,
             move |_| {
-                pictures.show();
+                pictures.show_artists();
                 None
             }
         ),

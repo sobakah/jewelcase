@@ -805,6 +805,17 @@ impl Database {
         Ok(-id)
     }
 
+    /// The length of a streamed song known without one (the phone's plays
+    /// name only the song), as the player reports it. Returns the song's
+    /// ID, if it's kept.
+    pub fn set_stream_duration(&mut self, uri: &str, duration_ms: u64) -> Result<Option<i64>> {
+        self.conn.execute(
+            "UPDATE stream_track SET duration_ms = ?2 WHERE uri = ?1 AND duration_ms <= 0",
+            params![uri, duration_ms as i64],
+        )?;
+        self.stream_track_for_uri(uri)
+    }
+
     /// A streamed song as a track: no file, format "Spotify".
     pub(super) fn stream_track(&self, id: i64) -> Result<Option<Track>> {
         Ok(self
@@ -1710,5 +1721,36 @@ mod tests {
             db.playlist_items(other).unwrap()[0].match_state,
             "user_matched"
         );
+    }
+
+    /// The phone's Spotify plays come without a length: played here, the
+    /// song had 0:00 and no progress bar, every time.
+    #[test]
+    fn a_streamed_song_learns_its_length_once() {
+        let mut db = Database::open_in_memory().unwrap();
+        let info = StreamInfo {
+            uri: "spotify:track:j".into(),
+            title: "Jóga".into(),
+            ..StreamInfo::default()
+        };
+        let id = db.stream_track_id(&info).unwrap();
+        let length = |db: &Database| {
+            db.stream_track(id)
+                .unwrap()
+                .unwrap()
+                .record
+                .tags
+                .duration_ms
+        };
+        assert_eq!(length(&db), 0);
+        assert_eq!(
+            db.set_stream_duration("spotify:track:j", 305_000).unwrap(),
+            Some(id)
+        );
+        assert_eq!(length(&db), 305_000);
+        // Spotify's own length isn't overwritten.
+        db.set_stream_duration("spotify:track:j", 1).unwrap();
+        assert_eq!(length(&db), 305_000);
+        assert_eq!(db.set_stream_duration("spotify:track:x", 1).unwrap(), None);
     }
 }

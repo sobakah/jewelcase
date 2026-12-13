@@ -44,7 +44,8 @@ percent-encoding = "2"
 # Spotify tokens in the keyring (CONCEPT.md §9.3); async-io, not tokio.
 oo7 = { version = "0.7", default-features = false, features = ["async-std", "native_crypto"] }
 rand = "0.9"
-rusqlite = "0.37"
+# functions: ulower, lower() beyond ASCII (core/src/db.rs).
+rusqlite = { version = "0.37", features = ["functions"] }
 rusqlite_migration = "2"
 sha2 = "0.11"
 serde = { version = "1", features = ["derive"] }

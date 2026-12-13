@@ -942,6 +942,22 @@ impl Player {
         }
     }
 
+    /// The length Spotify reports for the song streaming now, if the
+    /// library knew none (`set_stream_duration`): the progress bar and
+    /// seeking need it.
+    pub fn learn_stream_duration(&self, track_id: i64, ms: u64) {
+        let imp = self.imp();
+        if ms == 0
+            || imp.duration.get() != 0
+            || !self.current_track().is_some_and(|t| t.id() == track_id)
+        {
+            return;
+        }
+        imp.duration.set(ms);
+        imp.duration_learned.set(true);
+        self.notify_duration();
+    }
+
     /// The song plays from Spotify: streamed, or on a Spotify device.
     pub fn plays_from_spotify(&self) -> bool {
         self.is_remote() || self.current_track().is_some_and(|t| t.is_stand_in())
