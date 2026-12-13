@@ -47,6 +47,8 @@ Silverblue, Bluefin and other image-based systems* under its installation.
   release is fixed with a new version.
 - **Commit messages**: English; a subject of at most 72 characters saying what changed; a body
   wrapped at 72 saying why and what was verified. Written directly, no draft files.
+  How commits are cut, and how long a body is: [docs/COMMITS.md](docs/COMMITS.md); read it before
+  committing.
 - **Before pushing**, check the diff for personal data: the owner's name, home paths, file and
   folder names or contents from the owner's libraries, details of the owner's machine. Those
   belong in `CLAUDE.local.md`.
@@ -125,6 +127,7 @@ tools/      lyrembed, cdport and tag editors: commands, configs, D-Bus names; ly
 data/       desktop file, metainfo, settings schema, icons, UI (data/resources: Blueprint, CSS)
 po/         translations (German), kept in step by build-aux/translations.py
 docs/       DOCUMENTATION.md: how to write and rework documentation
+            COMMITS.md: how to write commits
 build-aux/  headless.sh (test session), flatpak/ (test and release Flatpak manifests), cargo-build.sh
 ```
 
