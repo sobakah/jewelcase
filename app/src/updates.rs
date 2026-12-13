@@ -509,40 +509,68 @@ fn gh() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// Releases asked for at a time (GitHub's most).
+const PER_PAGE: usize = 100;
+/// Pages read at most, so a broken answer can't loop.
+const MAX_PAGES: u32 = 10;
+
 /// The releases of `repo` (GitHub's JSON), through `gh` when it works.
-fn releases(repo: &str) -> Result<(Value, bool), String> {
-    let path = format!("repos/{repo}/releases?per_page=10");
+fn releases(repo: &str) -> Result<(Vec<Value>, bool), String> {
+    let path = |page: u32| format!("repos/{repo}/releases?per_page={PER_PAGE}&page={page}");
     if let Some(gh) = gh() {
-        let output = Command::new(gh)
-            .args(["api", &path])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output();
-        if let Ok(output) = output
-            && output.status.success()
-            && let Ok(value) = serde_json::from_slice(&output.stdout)
-        {
-            return Ok((value, true));
+        let via_gh = |page: u32| {
+            let output = Command::new(&gh)
+                .args(["api", &path(page)])
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !output.status.success() {
+                return Err("gh failed".to_owned());
+            }
+            serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
+        };
+        if let Ok(list) = read_pages(via_gh) {
+            return Ok((list, true));
         }
     }
-    let body = agent()
-        .get(format!("https://api.github.com/{path}"))
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| e.to_string())?
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| e.to_string())?;
-    let value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
-    Ok((value, false))
+    let direct = |page: u32| {
+        let body = agent()
+            .get(format!("https://api.github.com/{}", path(page)))
+            .header("Accept", "application/vnd.github+json")
+            .call()
+            .map_err(|e| e.to_string())?
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| e.to_string())?;
+        serde_json::from_str(&body).map_err(|e| e.to_string())
+    };
+    Ok((read_pages(direct)?, false))
+}
+
+/// The releases from `fetch` (page number → GitHub's JSON), page after
+/// page until one holds a release that isn't a draft. Drafts, which an
+/// owner logged in with `gh` sees, come first: a page of them alone says
+/// nothing about the published ones behind it.
+fn read_pages(mut fetch: impl FnMut(u32) -> Result<Value, String>) -> Result<Vec<Value>, String> {
+    let mut all = Vec::new();
+    for page in 1..=MAX_PAGES {
+        let value = fetch(page)?;
+        let list = value.as_array().ok_or("unexpected answer")?;
+        let published = list.iter().any(|r| !r["draft"].as_bool().unwrap_or(false));
+        all.extend(list.iter().cloned());
+        if published || list.len() < PER_PAGE {
+            break;
+        }
+    }
+    Ok(all)
 }
 
 /// The newest release of `repo` above `current` (drafts aside;
 /// pre-releases count too).
 fn newest_release(repo: &'static str, current: &str) -> Result<Option<Release>, String> {
     let current = parse_version(current).ok_or("unknown version")?;
-    let (value, via_gh) = releases(repo)?;
-    let list = value.as_array().ok_or("unexpected answer")?;
+    let (list, via_gh) = releases(repo)?;
     let newest = list
         .iter()
         .filter(|r| !r["draft"].as_bool().unwrap_or(false))
@@ -825,6 +853,34 @@ mod tests {
         assert_eq!(parse_version("nightly"), None);
         assert!(parse_version("v0.10.0") > parse_version("v0.9.9"));
         assert!(parse_version("0.10.0") > parse_version("v0.9.9"));
+    }
+
+    #[test]
+    fn published_releases_behind_a_page_of_drafts() {
+        // Drafts come first, more than a page of them; then the published.
+        let mut all: Vec<Value> = (0..250)
+            .map(|i| serde_json::json!({"tag_name": format!("0.{i}.0"), "draft": true}))
+            .collect();
+        all.push(serde_json::json!({"tag_name": "1.4.1", "draft": false}));
+        all.push(serde_json::json!({"tag_name": "1.4.0", "draft": false}));
+        let mut asked = Vec::new();
+        let list = read_pages(|page| {
+            asked.push(page);
+            let start = ((page - 1) as usize * PER_PAGE).min(all.len());
+            let end = (start + PER_PAGE).min(all.len());
+            Ok(Value::Array(all[start..end].to_vec()))
+        })
+        .unwrap();
+        assert_eq!(asked, [1, 2, 3]);
+        assert!(list.iter().any(|r| r["tag_name"] == "1.4.1"));
+        // A page with a published release is enough.
+        let mut asked = 0;
+        read_pages(|_| {
+            asked += 1;
+            Ok(Value::Array(all[150..].to_vec()))
+        })
+        .unwrap();
+        assert_eq!(asked, 1);
     }
 
     #[test]

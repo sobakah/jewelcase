@@ -6,6 +6,12 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Updates are offered again** where the `gh` command is logged in with an account that can
+  write to Jewelcase's repository: there the check saw only unpublished drafts. Nobody else
+  was affected.
+
 ## [1.4.1] — 2026-12-13
 
 The library database doesn't change; 1.4.0 still opens it.
