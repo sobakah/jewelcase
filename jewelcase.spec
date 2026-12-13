@@ -6,7 +6,7 @@
 %global app_id io.github.sobakah.Jewelcase
 
 Name:           jewelcase
-Version:        1.4.0
+Version:        1.4.1
 Release:        1%{?dist}
 Summary:        Album-focused local music player
 
@@ -105,6 +105,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Sun Dec 13 2026 sobakah - 1.4.1-1
+- Restart Now, plays of songs that came back, lengths of the phone's Spotify songs
+
 * Sun Dec 13 2026 sobakah - 1.4.0-1
 - German translation, pictures in the listening statistics, shorter Preferences texts
 

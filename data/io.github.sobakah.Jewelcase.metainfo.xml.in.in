@@ -49,6 +49,11 @@
 
   <!-- The releases stay in English, like the changelog. -->
   <releases>
+    <release version="1.4.1" date="2026-12-13" type="stable">
+      <description translate="no">
+        <p>Restart Now brings Jewelcase back also after an update and when a running tool asks first; songs that came back to the library get their plays back, and plays no longer move to another album's song of the same name; Spotify songs played on the phone have their length.</p>
+      </description>
+    </release>
     <release version="1.4.0" date="2026-12-13" type="stable">
       <description translate="no">
         <p>Jewelcase in German, with a language setting; covers and artist pictures in the listening statistics also for songs played from Spotify or on the phone; shorter descriptions in Preferences.</p>

@@ -6,6 +6,10 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-13
+
+The library database doesn't change; 1.4.0 still opens it.
+
 ### Fixed
 
 - **Restart Now brings Jewelcase back** when a running tool asks before closing, however
@@ -188,7 +192,8 @@ more.
   choose to.
 - **Install** on Fedora 45 with the RPM, or anywhere with the Flatpak bundle.
 
-[Unreleased]: https://github.com/sobakah/jewelcase/compare/1.4.0...HEAD
+[Unreleased]: https://github.com/sobakah/jewelcase/compare/1.4.1...HEAD
+[1.4.1]: https://github.com/sobakah/jewelcase/compare/1.4.0...1.4.1
 [1.4.0]: https://github.com/sobakah/jewelcase/compare/1.3.0...1.4.0
 [1.3.0]: https://github.com/sobakah/jewelcase/compare/1.2.0...1.3.0
 [1.2.0]: https://github.com/sobakah/jewelcase/compare/1.1.0...1.2.0
