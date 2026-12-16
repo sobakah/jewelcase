@@ -6,6 +6,12 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The volume is always in sight in the player**: a slider that goes up beside the cover,
+  or under the cover where there is no room beside it, no longer behind a button. The
+  speaker with it mutes and brings the volume back.
+
 ### Fixed
 
 - **Updates are offered again** where the `gh` command is logged in with an account that can

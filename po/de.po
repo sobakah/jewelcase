@@ -343,25 +343,25 @@ msgid "Added to the queue"
 msgstr "Zur Warteschlange hinzugefügt"
 
 #. Translators: {} is a song title.
-#: app/src/player.rs:1450
+#: app/src/player.rs:1466
 msgid "“{}” is only on Spotify; turn on streaming in Preferences to play it"
 msgstr ""
 "„{}“ gibt es nur auf Spotify; schalte zum Wiedergeben das Streaming in den "
 "Einstellungen ein"
 
-#: app/src/player.rs:1508
+#: app/src/player.rs:1524
 msgid "Spotify streaming can't play songs right now; Jewelcase stopped"
 msgstr ""
 "Über Spotify lassen sich gerade keine Titel streamen; Jewelcase hat "
 "angehalten"
 
 #. Translators: {} is a song title.
-#: app/src/player.rs:1814
+#: app/src/player.rs:1830
 msgid "“{}” can't be played"
 msgstr "„{}“ kann nicht wiedergegeben werden"
 
 #. Translators: {} is a number of songs.
-#: app/src/player.rs:2078
+#: app/src/player.rs:2094
 msgid "{} songs in the queue are no longer in the library"
 msgstr "{} Titel der Warteschlange sind nicht mehr in der Bibliothek"
 
@@ -1313,13 +1313,13 @@ msgstr "Soloist wurde beendet"
 msgid "Soloist can't be reached"
 msgstr "Soloist ist nicht erreichbar"
 
-#: app/src/spotify/soloist.rs:1044
+#: app/src/spotify/soloist.rs:1073
 msgid "Soloist kept skipping songs, so Jewelcase stopped. Play again to go on."
 msgstr ""
 "Soloist hat immer wieder Titel übersprungen, deshalb hat Jewelcase "
 "angehalten. Drücke auf „Wiedergeben“, um weiterzuhören."
 
-#: app/src/spotify/soloist.rs:1570
+#: app/src/spotify/soloist.rs:1599
 msgid "Added {} song to the queue"
 msgid_plural "Added {} songs to the queue"
 msgstr[0] "{} Titel zur Warteschlange hinzugefügt"
@@ -2211,15 +2211,15 @@ msgstr ""
 "Wiedergabe an; die Warteschlange bleibt erhalten."
 
 #. Translators: a date like "6 November 2026" (g_date_time_format).
-#: app/src/updates.rs:699
+#: app/src/updates.rs:727
 msgid "%e %B %Y"
 msgstr "%-e. %B %Y"
 
-#: app/src/updates.rs:753
+#: app/src/updates.rs:781
 msgid "The download failed"
 msgstr "Das Herunterladen ist fehlgeschlagen"
 
-#: app/src/updates.rs:773
+#: app/src/updates.rs:801
 msgid ""
 "The downloaded package isn’t the one GitHub lists (its checksum differs); it "
 "wasn’t installed."
@@ -2227,7 +2227,7 @@ msgstr ""
 "Das heruntergeladene Paket ist nicht das, das GitHub aufführt (die Prüfsumme "
 "weicht ab); es wurde nicht installiert."
 
-#: app/src/updates.rs:779
+#: app/src/updates.rs:807
 msgid ""
 "GitHub lists no checksum for this package, so it wasn’t installed. The "
 "release page has it."
@@ -2235,7 +2235,7 @@ msgstr ""
 "GitHub führt für dieses Paket keine Prüfsumme auf, deshalb wurde es nicht "
 "installiert. Du findest es auf der Seite der Veröffentlichung."
 
-#: app/src/updates.rs:808
+#: app/src/updates.rs:836
 msgid "dnf failed"
 msgstr "dnf ist fehlgeschlagen"
 
@@ -2258,7 +2258,7 @@ msgstr "Titel kopiert"
 #. Translators: accessible label of an album cover; {} is the album title.
 #. Translators: accessible label of the cover; {} is a song title.
 #: app/src/widgets/album_panel.rs:348 app/src/widgets/album_panel.rs:523
-#: app/src/widgets/album_tile.rs:113 app/src/widgets/player_view.rs:814
+#: app/src/widgets/album_tile.rs:113 app/src/widgets/player_view.rs:927
 msgid "Cover of {}"
 msgstr "Cover von {}"
 
@@ -2460,8 +2460,8 @@ msgid "Add to Queue"
 msgstr "Zur Warteschlange hinzufügen"
 
 #. Translators: {} is a list of playlist names.
-#: app/src/widgets/artist_page.rs:1354 app/src/widgets/player_view.rs:423
-#: app/src/widgets/player_view.rs:428 app/src/widgets/search_view.rs:800
+#: app/src/widgets/artist_page.rs:1354 app/src/widgets/player_view.rs:463
+#: app/src/widgets/player_view.rs:468 app/src/widgets/search_view.rs:800
 #: app/src/widgets/song_selection.rs:152 app/src/widgets/track_row.rs:151
 msgid "Add to Playlist…"
 msgstr "Zu Playlist hinzufügen …"
@@ -2638,8 +2638,8 @@ msgstr "LRCLIB"
 msgid "Lyrics found on LRCLIB (lrclib.net), only shown"
 msgstr "Liedtext von LRCLIB (lrclib.net), nur angezeigt"
 
-#: app/src/widgets/mini_player.rs:229 app/src/widgets/player_view.rs:441
-#: app/src/widgets/player_view.rs:817 app/src/widgets/player_view.rs:820
+#: app/src/widgets/mini_player.rs:229 app/src/widgets/player_view.rs:481
+#: app/src/widgets/player_view.rs:930 app/src/widgets/player_view.rs:933
 msgid "Not Playing"
 msgstr "Keine Wiedergabe"
 
@@ -2702,7 +2702,7 @@ msgstr ""
 msgid "{artist} · {when}"
 msgstr "{artist} · {when}"
 
-#: app/src/widgets/new_releases.rs:121 app/src/widgets/statistics.rs:857
+#: app/src/widgets/new_releases.rs:121 app/src/widgets/statistics.rs:863
 msgid "New"
 msgstr "Neu"
 
@@ -2710,43 +2710,51 @@ msgstr "Neu"
 msgid "Resize Panel"
 msgstr "Breite der Seitenleiste ändern"
 
-#: app/src/widgets/player_view.rs:429
+#: app/src/widgets/player_view.rs:469
 msgid "Already in {}"
 msgstr "Schon in {}"
 
-#: app/src/widgets/player_view.rs:587 app/src/widgets/track_info.rs:152
+#: app/src/widgets/player_view.rs:641 app/src/widgets/track_info.rs:152
 msgid "Lyrics"
 msgstr "Liedtexte"
 
-#: app/src/widgets/player_view.rs:592 app/src/widgets/queue_view.rs:71
+#: app/src/widgets/player_view.rs:646 app/src/widgets/queue_view.rs:71
 #: app/src/widgets/queue_view.rs:284
 msgid "Queue"
 msgstr "Warteschlange"
 
+#: app/src/widgets/player_view.rs:773
+msgid "Unmute"
+msgstr "Stummschaltung aufheben"
+
+#: app/src/widgets/player_view.rs:775
+msgid "Mute"
+msgstr "Stummschalten"
+
 #. Translators: {} is the volume in percent.
-#: app/src/widgets/player_view.rs:717
-msgid "Volume: {} %"
-msgstr "Lautstärke: {} %"
+#: app/src/widgets/player_view.rs:782
+msgid "{}%"
+msgstr "{} %"
 
 #. Translators: tooltip of the artist link in the player.
-#: app/src/widgets/player_view.rs:759
+#: app/src/widgets/player_view.rs:872
 msgid "Go to Artist"
 msgstr "Zum Künstler"
 
 #. Translators: tooltip of the album link in the player.
-#: app/src/widgets/player_view.rs:767
+#: app/src/widgets/player_view.rs:880
 msgid "Go to Album"
 msgstr "Zum Album"
 
-#: app/src/widgets/player_view.rs:825
+#: app/src/widgets/player_view.rs:938
 msgid "Pick an album to start"
 msgstr "Wähle ein Album, um zu beginnen"
 
-#: app/src/widgets/player_view.rs:835
+#: app/src/widgets/player_view.rs:948
 msgid "No lyrics for songs that aren't in your library"
 msgstr "Keine Liedtexte für Titel, die nicht in deiner Bibliothek sind"
 
-#: app/src/widgets/player_view.rs:837
+#: app/src/widgets/player_view.rs:950
 msgid "Lyrics (Ctrl+L)"
 msgstr "Liedtext (Strg+L)"
 
@@ -3232,8 +3240,8 @@ msgid "Popular"
 msgstr "Beliebt"
 
 #. Translators: how often you played a song, on an artist page.
-#: app/src/widgets/popular_songs.rs:172 app/src/widgets/statistics.rs:847
-#: app/src/widgets/statistics.rs:1039
+#: app/src/widgets/popular_songs.rs:172 app/src/widgets/statistics.rs:853
+#: app/src/widgets/statistics.rs:1045
 msgid "{} play"
 msgid_plural "{} plays"
 msgstr[0] "{} Wiedergabe"
@@ -3545,40 +3553,40 @@ msgid "since the year before"
 msgstr "gegenüber dem Vorjahr"
 
 #. Translators: a date like "Saturday, 12 December" (g_date_time_format).
-#: app/src/widgets/statistics.rs:259
+#: app/src/widgets/statistics.rs:265
 msgid "%A, %e %B"
 msgstr "%A, %-e. %B"
 
 #. Translators: a short date like "12 Dec" (g_date_time_format).
-#: app/src/widgets/statistics.rs:292
+#: app/src/widgets/statistics.rs:298
 msgid "%e %b"
 msgstr "%-e. %b"
 
-#: app/src/widgets/statistics.rs:342
+#: app/src/widgets/statistics.rs:348
 msgid "Listening Statistics"
 msgstr "Hörstatistik"
 
-#: app/src/widgets/statistics.rs:348
+#: app/src/widgets/statistics.rs:354
 msgid "Week"
 msgstr "Woche"
 
-#: app/src/widgets/statistics.rs:349
+#: app/src/widgets/statistics.rs:355
 msgid "Month"
 msgstr "Monat"
 
-#: app/src/widgets/statistics.rs:350
+#: app/src/widgets/statistics.rs:356
 msgid "Year"
 msgstr "Jahr"
 
-#: app/src/widgets/statistics.rs:351
+#: app/src/widgets/statistics.rs:357
 msgid "All Time"
 msgstr "Gesamt"
 
-#: app/src/widgets/statistics.rs:473
+#: app/src/widgets/statistics.rs:479
 msgid "No Listening Statistics Yet"
 msgstr "Noch keine Hörstatistik"
 
-#: app/src/widgets/statistics.rs:475
+#: app/src/widgets/statistics.rs:481
 msgid ""
 "Songs you listen to show up here once they’ve played for half their length "
 "or 30 seconds"
@@ -3586,97 +3594,97 @@ msgstr ""
 "Titel, die du hörst, erscheinen hier, sobald sie zur Hälfte oder 30 Sekunden "
 "lang gelaufen sind"
 
-#: app/src/widgets/statistics.rs:477
+#: app/src/widgets/statistics.rs:483
 msgid "Turned off in Preferences → Playback"
 msgstr "Ausgeschaltet unter Einstellungen → Wiedergabe"
 
-#: app/src/widgets/statistics.rs:519
+#: app/src/widgets/statistics.rs:525
 msgid "Nothing Played in This Time"
 msgstr "In diesem Zeitraum nichts wiedergegeben"
 
-#: app/src/widgets/statistics.rs:520
+#: app/src/widgets/statistics.rs:526
 msgid "Choose a longer time above"
 msgstr "Wähle oben einen längeren Zeitraum"
 
-#: app/src/widgets/statistics.rs:548
+#: app/src/widgets/statistics.rs:554
 msgid "Top Artists"
 msgstr "Top-Künstler"
 
-#: app/src/widgets/statistics.rs:560
+#: app/src/widgets/statistics.rs:566
 msgid "Top Albums"
 msgstr "Top-Alben"
 
-#: app/src/widgets/statistics.rs:573
+#: app/src/widgets/statistics.rs:579
 msgid "Play These Songs"
 msgstr "Diese Titel wiedergeben"
 
-#: app/src/widgets/statistics.rs:579
+#: app/src/widgets/statistics.rs:585
 msgid "Top Songs of the Week"
 msgstr "Top-Titel der Woche"
 
-#: app/src/widgets/statistics.rs:580
+#: app/src/widgets/statistics.rs:586
 msgid "Top Songs of the Month"
 msgstr "Top-Titel des Monats"
 
-#: app/src/widgets/statistics.rs:581
+#: app/src/widgets/statistics.rs:587
 msgid "Top Songs of the Year"
 msgstr "Top-Titel des Jahres"
 
-#: app/src/widgets/statistics.rs:582 app/src/widgets/statistics.rs:600
+#: app/src/widgets/statistics.rs:588 app/src/widgets/statistics.rs:606
 msgid "Top Songs"
 msgstr "Top-Titel"
 
-#: app/src/widgets/statistics.rs:606
+#: app/src/widgets/statistics.rs:612
 msgid "Top Genres"
 msgstr "Top-Genres"
 
-#: app/src/widgets/statistics.rs:649
+#: app/src/widgets/statistics.rs:655
 msgid "Listened"
 msgstr "Gehört"
 
 #. Translators: how often songs were played, under the number.
-#: app/src/widgets/statistics.rs:653
+#: app/src/widgets/statistics.rs:659
 msgctxt "statistics"
 msgid "Play"
 msgid_plural "Plays"
 msgstr[0] "Wiedergabe"
 msgstr[1] "Wiedergaben"
 
-#: app/src/widgets/statistics.rs:657
+#: app/src/widgets/statistics.rs:663
 msgctxt "statistics"
 msgid "Song"
 msgid_plural "Songs"
 msgstr[0] "Titel"
 msgstr[1] "Titel"
 
-#: app/src/widgets/statistics.rs:661
+#: app/src/widgets/statistics.rs:667
 msgctxt "statistics"
 msgid "Artist"
 msgid_plural "Artists"
 msgstr[0] "Künstler"
 msgstr[1] "Künstler"
 
-#: app/src/widgets/statistics.rs:707
+#: app/src/widgets/statistics.rs:713
 msgid "Listening time over this period"
 msgstr "Hörzeit in diesem Zeitraum"
 
 #. Translators: a day or month, then that nothing played.
-#: app/src/widgets/statistics.rs:760
+#: app/src/widgets/statistics.rs:766
 msgid "{}: nothing played"
 msgstr "{}: nichts wiedergegeben"
 
 #. Translators: e.g. "Not played since the week before".
-#: app/src/widgets/statistics.rs:860
+#: app/src/widgets/statistics.rs:866
 msgid "Not played {}"
 msgstr "Neu {}"
 
-#: app/src/widgets/statistics.rs:866
+#: app/src/widgets/statistics.rs:872
 msgid "Up {n} place {since}"
 msgid_plural "Up {n} places {since}"
 msgstr[0] "{n} Platz nach oben {since}"
 msgstr[1] "{n} Plätze nach oben {since}"
 
-#: app/src/widgets/statistics.rs:873
+#: app/src/widgets/statistics.rs:879
 msgid "Down {n} place {since}"
 msgid_plural "Down {n} places {since}"
 msgstr[0] "{n} Platz nach unten {since}"
@@ -3874,68 +3882,68 @@ msgstr "_Weiterlaufen lassen"
 msgid "_Stop and Quit"
 msgstr "_Anhalten und beenden"
 
-#: app/src/window.rs:1789
+#: app/src/window.rs:1790
 msgid "{} unfinished CD import"
 msgid_plural "{} unfinished CD imports"
 msgstr[0] "{} unvollständiger CD-Import"
 msgstr[1] "{} unvollständige CD-Importe"
 
 #. Translators: {} is a folder path.
-#: app/src/window.rs:1827
+#: app/src/window.rs:1828
 msgid "cdport saves albums to {}"
 msgstr "cdport speichert Alben in {}"
 
-#: app/src/window.rs:1830
+#: app/src/window.rs:1831
 msgid "_Add as Music Folder"
 msgstr "Als _Musikordner hinzufügen"
 
 #. Translators: {} is an album title.
-#: app/src/window.rs:1856
+#: app/src/window.rs:1857
 msgid "New album: {}"
 msgstr "Neues Album: {}"
 
-#: app/src/window.rs:1857
+#: app/src/window.rs:1858
 msgid "_Show"
 msgstr "An_zeigen"
 
 #. Translators: {} is a program name (lyrembed, cdport).
-#: app/src/window.rs:1935
+#: app/src/window.rs:1936
 msgid "{} isn't set up yet"
 msgstr "{} ist noch nicht eingerichtet"
 
-#: app/src/window.rs:1936
+#: app/src/window.rs:1937
 msgid "_How to Set Up"
 msgstr "_So geht die Einrichtung"
 
-#: app/src/window.rs:1985
+#: app/src/window.rs:1986
 msgid "Show as Grid"
 msgstr "Als Raster anzeigen"
 
-#: app/src/window.rs:1987
+#: app/src/window.rs:1988
 msgid "Show as List"
 msgstr "Als Liste anzeigen"
 
-#: app/src/window.rs:1999
+#: app/src/window.rs:2000
 msgid "Sort and Filter Albums (Filtered)"
 msgstr "Alben sortieren und filtern (gefiltert)"
 
-#: app/src/window.rs:2001
+#: app/src/window.rs:2002
 msgid "Sort and Filter Albums"
 msgstr "Alben sortieren und filtern"
 
-#: app/src/window.rs:2012
+#: app/src/window.rs:2013
 msgid "Sort Artists"
 msgstr "Künstler sortieren"
 
-#: app/src/window.rs:2041
+#: app/src/window.rs:2042
 msgid "_Genre"
 msgstr "_Genre"
 
-#: app/src/window.rs:2050
+#: app/src/window.rs:2051
 msgid "All Genres"
 msgstr "Alle Genres"
 
-#: app/src/window.rs:2817
+#: app/src/window.rs:2818
 msgid "_Undo"
 msgstr "_Rückgängig"
 
@@ -4057,7 +4065,7 @@ msgstr "Aus _Online-Quellen wählen …"
 msgid "_Reset to Automatic"
 msgstr "Auf automatisch _zurücksetzen"
 
-#: data/resources/ui/mini_player.blp:137 data/resources/ui/player_view.blp:417
+#: data/resources/ui/mini_player.blp:137 data/resources/ui/player_view.blp:467
 msgid "Previous"
 msgstr "Zurück"
 
@@ -4073,24 +4081,24 @@ msgstr "Wiedergeben auf …"
 msgid "Song Info"
 msgstr "Titelinformationen"
 
-#: data/resources/ui/player_view.blp:295
+#: data/resources/ui/player_view.blp:224 data/resources/ui/player_view.blp:295
 #: data/resources/ui/preferences_dialog.blp:291
 msgid "Volume"
 msgstr "Lautstärke"
 
-#: data/resources/ui/player_view.blp:403
+#: data/resources/ui/player_view.blp:453
 msgid "Shuffle Options"
 msgstr "Optionen der Zufallswiedergabe"
 
-#: data/resources/ui/player_view.blp:480
+#: data/resources/ui/player_view.blp:530
 msgid "Repeat Options"
 msgstr "Optionen zum Wiederholen"
 
-#: data/resources/ui/player_view.blp:497
+#: data/resources/ui/player_view.blp:547
 msgid "Queue (Ctrl+U)"
 msgstr "Warteschlange (Strg+U)"
 
-#: data/resources/ui/player_view.blp:524
+#: data/resources/ui/player_view.blp:574
 msgid "Hide Player"
 msgstr "Player ausblenden"
 
