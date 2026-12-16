@@ -49,6 +49,11 @@
 
   <!-- The releases stay in English, like the changelog. -->
   <releases>
+    <release version="1.4.2" date="2026-12-16" type="stable">
+      <description translate="no">
+        <p>The volume is always in sight in the player: a slider beside the cover, with a speaker that mutes and brings the volume back; updates are offered again where the gh command can write to Jewelcase's repository.</p>
+      </description>
+    </release>
     <release version="1.4.1" date="2026-12-13" type="stable">
       <description translate="no">
         <p>Restart Now brings Jewelcase back also after an update and when a running tool asks first; songs that came back to the library get their plays back, and plays no longer move to another album's song of the same name; Spotify songs played on the phone have their length.</p>

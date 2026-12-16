@@ -6,6 +6,10 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.2] — 2026-12-16
+
+The library database doesn't change; 1.4.1 still opens it.
+
 ### Changed
 
 - **The volume is always in sight in the player**: a slider that goes up beside the cover,
@@ -204,7 +208,8 @@ more.
   choose to.
 - **Install** on Fedora 45 with the RPM, or anywhere with the Flatpak bundle.
 
-[Unreleased]: https://github.com/sobakah/jewelcase/compare/1.4.1...HEAD
+[Unreleased]: https://github.com/sobakah/jewelcase/compare/1.4.2...HEAD
+[1.4.2]: https://github.com/sobakah/jewelcase/compare/1.4.1...1.4.2
 [1.4.1]: https://github.com/sobakah/jewelcase/compare/1.4.0...1.4.1
 [1.4.0]: https://github.com/sobakah/jewelcase/compare/1.3.0...1.4.0
 [1.3.0]: https://github.com/sobakah/jewelcase/compare/1.2.0...1.3.0
