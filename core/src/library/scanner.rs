@@ -539,7 +539,10 @@ fn update_folder_covers(
         if current.as_ref() != old.get(&folder) {
             changed.insert(folder.clone());
         }
-        if let Some(current) = current {
+        // An image that can't be read yet counts as changed next time too.
+        if let Some(current) = current
+            && (!changed.contains(&folder) || fs::File::open(&current.0).is_ok())
+        {
             now.insert(folder, current);
         }
     }
@@ -755,6 +758,18 @@ mod tests {
         fs::remove_file(album.join("cover.jpg")).unwrap();
         update_folder_covers(&mut db, &seen, &FolderCovers::default()).unwrap();
         assert_eq!(key_of(&db, &song), None);
+
+        // One that can't be read is taken once it can.
+        fs::write(album.join("cover.jpg"), b"third").unwrap();
+        let mode = |mode| {
+            let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+            fs::set_permissions(album.join("cover.jpg"), mode).unwrap();
+        };
+        mode(0o000);
+        update_folder_covers(&mut db, &seen, &FolderCovers::default()).unwrap();
+        mode(0o644);
+        update_folder_covers(&mut db, &seen, &FolderCovers::default()).unwrap();
+        assert_eq!(key_of(&db, &song), Some(covers::cover_key('f', b"third")));
     }
 
     #[test]

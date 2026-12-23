@@ -76,6 +76,7 @@ All notable changes to Jewelcase are documented here. The format follows
 - One damaged cover no longer makes Jewelcase read the whole library again after every
   check of the music folder.
 - An empty picture in a song's tags no longer hides the cover in its folder.
+- A cover.jpg that couldn't be read at first is shown once its permissions are repaired.
 
 ## [1.4.2] — 2026-12-16
 
