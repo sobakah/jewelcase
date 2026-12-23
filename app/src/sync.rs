@@ -59,7 +59,7 @@ pub fn sync_now() -> Option<Result<SyncResult, String>> {
     }
     let folder = gio::File::for_path(folder);
     let result = device_id(&settings).and_then(|device| {
-        let files = read_files(&folder)?;
+        let files = read_files(&folder, &sync::file_name(&device))?;
         let (text, result) = merge(&settings, &device, &files)?;
         write_own(&folder, &device, &text)?;
         Ok(result)
@@ -225,10 +225,11 @@ fn is_sync_file(name: &str) -> bool {
 }
 
 /// The sync files in a folder (name and text), through GIO: a local folder or one on a phone.
-fn read_files(folder: &gio::File) -> Result<Vec<(String, String)>, String> {
+fn read_files(folder: &gio::File, own: &str) -> Result<Vec<(String, String)>, String> {
     let mut files = Vec::new();
     for name in file_names(folder)? {
-        if !is_sync_file(&name) {
+        // This device's own isn't merged: not read from a slow phone.
+        if !is_sync_file(&name) || name == own {
             continue;
         }
         let text = folder
@@ -481,8 +482,8 @@ async fn sync_with_phone(folder: gio::File, name: String, root: String) {
     let settings = gio::Settings::new(APP_ID);
     let result = async {
         let device = device_id(&settings)?;
-        let from = folder.clone();
-        let files = gio::spawn_blocking(move || read_files(&from))
+        let (from, own) = (folder.clone(), sync::file_name(&device));
+        let files = gio::spawn_blocking(move || read_files(&from, &own))
             .await
             .map_err(|_| gettext("Reading the phone’s files failed"))??;
         let (text, result) = merge(&settings, &device, &files)?;
@@ -589,14 +590,11 @@ mod tests {
         write(&folder.path().join("jewelcase-sync-desktop.json"), "old");
         let dir = gio::File::for_path(folder.path());
 
-        let mut files = read_files(&dir).unwrap();
-        files.sort();
+        // Its own from before isn't read.
+        let files = read_files(&dir, "jewelcase-sync-desktop.json").unwrap();
         assert_eq!(
             files,
-            [
-                ("jewelcase-sync-desktop.json".to_owned(), "old".to_owned()),
-                ("jewelcase-sync-phone.json".to_owned(), "phone".to_owned()),
-            ]
+            [("jewelcase-sync-phone.json".to_owned(), "phone".to_owned())]
         );
 
         write_own(&dir, "desktop", "new").unwrap();
