@@ -1171,18 +1171,9 @@ impl SearchView {
                 continue;
             }
             // A Spotify song to stream (negative ID, §9.4).
-            let id = library.db().and_then(|mut db| {
-                db.stream_track_id(&jewelcase_core::db::StreamInfo {
-                    uri: track.uri.clone(),
-                    title: track.name.clone(),
-                    artist: Some(track.artist_line()),
-                    album: track.album.clone(),
-                    duration_ms: track.duration_ms,
-                    isrc: track.isrc.clone(),
-                    image_url: track.image_url.clone(),
-                })
-                .ok()
-            });
+            let id = library
+                .db()
+                .and_then(|mut db| db.stream_track_id(&crate::spotify::stream_info(track)).ok());
             let Some(object) = id
                 .and_then(|id| library.tracks(&[id]).remove(&id))
                 .map(TrackObject::new)

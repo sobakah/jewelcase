@@ -69,7 +69,7 @@ impl Database {
                     nullif(substr(genres, 1, instr(genres || char(31), char(31)) - 1), '')
              FROM track WHERE id = ?1
              UNION ALL
-             SELECT ?2, ?3, -id, title, artist, album, artist, NULL
+             SELECT ?2, ?3, -id, title, artist, album, coalesce(first_artist, artist), NULL
              FROM stream_track WHERE id = -?1",
             params![track_id, played, ms_played as i64],
         )?;

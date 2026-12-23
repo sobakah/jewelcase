@@ -65,15 +65,7 @@ impl Spotify {
             };
             match self.call(move |client| client.track(&spotify_id)).await {
                 Ok(track) => {
-                    let info = jewelcase_core::db::StreamInfo {
-                        uri,
-                        title: track.name.clone(),
-                        artist: Some(track.artist_line()),
-                        album: track.album.clone(),
-                        duration_ms: track.duration_ms,
-                        isrc: track.isrc.clone(),
-                        image_url: track.image_url.clone(),
-                    };
+                    let info = crate::spotify::sync::stream_info(&track);
                     if let Some(mut db) = library.db()
                         && let Err(err) = db.stream_track_id(&info)
                     {

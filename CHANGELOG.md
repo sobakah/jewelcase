@@ -30,6 +30,8 @@ All notable changes to Jewelcase are documented here. The format follows
   with Spotify's other data.
 - Liked Songs, saved albums and followed artists are still read when Spotify blocks only
   the list of playlists for a while.
+- A Spotify artist with a comma in the name ("Tyler, The Creator") is no longer cut at
+  it, also for other programs that show what plays.
 
 ## [1.4.2] — 2026-12-16
 

@@ -11,7 +11,7 @@ use gettextrs::gettext;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use jewelcase_core::db::{NewRelease, SpotifyAlbum, SpotifyArtist, StoredDiscography, StreamInfo};
+use jewelcase_core::db::{NewRelease, SpotifyAlbum, SpotifyArtist, StoredDiscography};
 use jewelcase_core::matching::{Confidence, RemoteTrack};
 use jewelcase_spotify::Error;
 
@@ -519,18 +519,8 @@ impl Spotify {
                     })
                     .filter(|(_, confidence)| *confidence == Confidence::Sure)
                     .map(|(id, _)| id);
-                let id = local.or_else(|| {
-                    db.stream_track_id(&StreamInfo {
-                        uri: track.uri.clone(),
-                        title: track.name.clone(),
-                        artist: Some(track.artist_line()),
-                        album: track.album.clone(),
-                        duration_ms: track.duration_ms,
-                        isrc: track.isrc.clone(),
-                        image_url: track.image_url.clone(),
-                    })
-                    .ok()
-                })?;
+                let id = local
+                    .or_else(|| db.stream_track_id(&crate::spotify::stream_info(track)).ok())?;
                 Some((id, entry))
             })
             .collect();

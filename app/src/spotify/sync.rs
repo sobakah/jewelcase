@@ -492,6 +492,20 @@ fn remote_entries(entries: &[PlaylistEntry]) -> Vec<RemoteEntry> {
         .collect()
 }
 
+/// A Spotify song, as it's kept to stream.
+pub fn stream_info(track: &jewelcase_spotify::Track) -> jewelcase_core::db::StreamInfo {
+    jewelcase_core::db::StreamInfo {
+        uri: track.uri.clone(),
+        title: track.name.clone(),
+        artist: Some(track.artist_line()),
+        first_artist: track.artists.first().cloned(),
+        album: track.album.clone(),
+        duration_ms: track.duration_ms,
+        isrc: track.isrc.clone(),
+        image_url: track.image_url.clone(),
+    }
+}
+
 /// A library song, as matching sees it.
 pub fn local_track(track: &Track) -> LocalTrack {
     let tags = &track.record.tags;
@@ -1522,18 +1536,7 @@ impl Spotify {
         };
         let (_, track) = self.search_spotify(local).await.ok()??;
         let library = JewelcaseApplication::get().library();
-        let id = library
-            .db()?
-            .stream_track_id(&jewelcase_core::db::StreamInfo {
-                uri: track.uri.clone(),
-                title: track.name.clone(),
-                artist: Some(track.artist_line()),
-                album: track.album.clone(),
-                duration_ms: track.duration_ms,
-                isrc: track.isrc.clone(),
-                image_url: track.image_url.clone(),
-            })
-            .ok()?;
+        let id = library.db()?.stream_track_id(&stream_info(&track)).ok()?;
         library
             .tracks(&[id])
             .remove(&id)

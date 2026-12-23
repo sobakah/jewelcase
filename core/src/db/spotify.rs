@@ -72,6 +72,9 @@ pub struct StreamInfo {
     pub title: String,
     /// "Artist, Artist".
     pub artist: Option<String>,
+    /// The first of them, where they're known one by one: a name may have a
+    /// comma itself ("Tyler, The Creator").
+    pub first_artist: Option<String>,
     pub album: Option<String>,
     pub duration_ms: u64,
     pub isrc: Option<String>,
@@ -810,9 +813,11 @@ impl Database {
     /// The (negative) track ID of a Spotify song, added or updated.
     pub fn stream_track_id(&mut self, info: &StreamInfo) -> Result<i64> {
         let id: i64 = self.conn.query_row(
-            "INSERT INTO stream_track (uri, title, artist, album, duration_ms, isrc, image_url)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO stream_track (uri, title, artist, album, duration_ms, isrc, image_url,
+               first_artist)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT(uri) DO UPDATE SET title = excluded.title, artist = excluded.artist,
+               first_artist = COALESCE(excluded.first_artist, first_artist),
                album = excluded.album, duration_ms = excluded.duration_ms,
                isrc = COALESCE(excluded.isrc, isrc),
                image_url = COALESCE(excluded.image_url, image_url)
@@ -824,7 +829,8 @@ impl Database {
                 info.album,
                 info.duration_ms as i64,
                 info.isrc,
-                info.image_url
+                info.image_url,
+                info.first_artist
             ],
             |row| row.get(0),
         )?;
@@ -851,11 +857,13 @@ impl Database {
                 // later.
                 "SELECT st.uri, st.title, st.artist, st.album, st.duration_ms, st.isrc,
                    COALESCE(st.image_url, (SELECT i.image_url FROM playlist_item i
-                   WHERE i.spotify_uri = st.uri AND i.image_url IS NOT NULL LIMIT 1))
+                   WHERE i.spotify_uri = st.uri AND i.image_url IS NOT NULL LIMIT 1)),
+                   st.first_artist
                  FROM stream_track st WHERE st.id = ?1",
                 [-id],
                 |row| {
                     let artist: Option<String> = row.get(2)?;
+                    let first: Option<String> = row.get(7)?;
                     let album: Option<String> = row.get(3)?;
                     // The cover cache key of the image, once downloaded
                     // (see stream_covers).
@@ -880,7 +888,9 @@ impl Database {
                         },
                         album_id: None,
                         album_title: album,
-                        album_artist: artist.map(|a| a.split(", ").next().unwrap_or(&a).to_owned()),
+                        album_artist: first.or_else(|| {
+                            artist.map(|a| a.split(", ").next().unwrap_or(&a).to_owned())
+                        }),
                         album_cover_key: cover_key,
                         album_disc: None,
                     })
@@ -984,6 +994,7 @@ impl Database {
                         uri: row.get(0)?,
                         title: row.get(1)?,
                         artist: row.get(2)?,
+                        first_artist: None,
                         album: row.get(3)?,
                         duration_ms: row.get::<_, Option<i64>>(4)?.unwrap_or(0).max(0) as u64,
                         isrc: row.get(5)?,
@@ -1619,6 +1630,7 @@ mod tests {
             uri: "spotify:track:x".into(),
             title: "Talk to you".into(),
             artist: Some("YEONJUN".into()),
+            first_artist: None,
             album: Some("NO LABELS".into()),
             duration_ms: 150_000,
             isrc: None,
@@ -1660,6 +1672,23 @@ mod tests {
             db.stream_covers(&[late_id]).unwrap(),
             [(late_id, "https://i/late".into())]
         );
+    }
+
+    #[test]
+    fn an_artist_with_a_comma_stays_whole() {
+        let mut db = Database::open_in_memory().unwrap();
+        let id = db
+            .stream_track_id(&StreamInfo {
+                uri: "spotify:track:x".into(),
+                title: "EARFQUAKE".into(),
+                artist: Some("Tyler, The Creator".into()),
+                first_artist: Some("Tyler, The Creator".into()),
+                duration_ms: 190_000,
+                ..Default::default()
+            })
+            .unwrap();
+        let track = db.stream_track(id).unwrap().unwrap();
+        assert_eq!(track.album_artist.as_deref(), Some("Tyler, The Creator"));
     }
 
     #[test]

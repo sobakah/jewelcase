@@ -355,6 +355,10 @@ impl Database {
             uri: uri.to_owned(),
             title: title.to_owned(),
             artist: str_of(play, "artist").map(str::to_owned),
+            // A library song's album may be someone else's ("Various Artists").
+            first_artist: str_of(play, "albumArtist")
+                .filter(|first| str_of(play, "artist").is_some_and(|a| a.starts_with(first)))
+                .map(str::to_owned),
             album: str_of(play, "album").map(str::to_owned),
             ..StreamInfo::default()
         };

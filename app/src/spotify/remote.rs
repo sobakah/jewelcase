@@ -696,6 +696,7 @@ impl Spotify {
             uri,
             title: track.title(),
             artist: tags.artist.clone(),
+            first_artist: track.track().album_artist.clone(),
             album: tags.album.clone(),
             duration_ms: tags.duration_ms,
             isrc: tags.isrc.clone(),
