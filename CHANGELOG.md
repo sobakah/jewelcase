@@ -50,6 +50,8 @@ All notable changes to Jewelcase are documented here. The format follows
   or moved.
 - The covers of an artist's popular songs no longer have to be downloaded again every
   week.
+- **Songs a scan just added** could be missing from the albums and the search when their
+  analysis stored something at the same moment.
 
 ## [1.4.2] — 2026-12-16
 

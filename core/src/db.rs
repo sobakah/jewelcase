@@ -358,6 +358,10 @@ impl Database {
         Migrations::from_slice(MIGRATIONS).to_latest(&mut conn)?;
         album_ids_autoincrement(&mut conn)?;
         conn.pragma_update(None, "foreign_keys", true)?;
+        // A transaction that reads before its first write fails at once,
+        // without waiting, if another connection wrote in between: take the
+        // lock at its start (every transaction here writes).
+        conn.set_transaction_behavior(rusqlite::TransactionBehavior::Immediate);
         Ok(Self { conn })
     }
 
@@ -2717,6 +2721,26 @@ mod tests {
             find_track(&db.conn, &by_isrc("GBAYE9701274")).unwrap(),
             Some(id)
         );
+    }
+
+    #[test]
+    fn nobody_writes_between_a_transactions_reads_and_writes() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("library.db");
+        let mut scan = Database::open(&path).unwrap();
+        let mut other = Database::open(&path).unwrap();
+        other.conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let tx = scan.conn.transaction().unwrap();
+        let songs: i64 = tx
+            .query_row("SELECT COUNT(*) FROM track", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(songs, 0);
+        // Has to wait (here: gives up) instead of making the scan fail.
+        assert!(other.set_app_state("key", "other").is_err());
+        tx.execute("INSERT INTO app_state VALUES ('key', 'scan')", [])
+            .unwrap();
+        tx.commit().unwrap();
+        other.set_app_state("key", "other").unwrap();
     }
 
     #[test]
