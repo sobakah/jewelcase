@@ -42,6 +42,8 @@ All notable changes to Jewelcase are documented here. The format follows
   where that happened before.
 - The statistics no longer split artists such as "Earth, Wind & Fire" after you
   disconnect Spotify.
+- *Top Albums* in the statistics no longer splits a streamed album by the guests on its
+  songs.
 
 ## [1.4.2] — 2026-12-16
 

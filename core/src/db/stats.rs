@@ -321,10 +321,12 @@ impl Database {
     }
 
     /// The names of library and Spotify artists, lowercase: credits that
-    /// are one of them aren't split in the statistics.
+    /// are one of them aren't split in the statistics. The first artists of
+    /// streamed songs are names too (Spotify gives them one by one).
     pub fn known_artist_names(&self) -> Result<HashSet<String>> {
         let mut stmt = self.conn.prepare(
-            "SELECT ulower(name) FROM artist UNION SELECT ulower(name) FROM spotify_artist",
+            "SELECT ulower(name) FROM artist UNION SELECT ulower(name) FROM spotify_artist
+             UNION SELECT ulower(first_artist) FROM stream_track WHERE first_artist IS NOT NULL",
         )?;
         let rows = stmt.query_map([], |row| row.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -377,6 +379,21 @@ impl Summary {
     }
 }
 
+/// The names in an artist credit, each once (also for "A & B feat. A");
+/// `names` caches them.
+fn credited<'a>(
+    credit: &str,
+    names: &'a mut HashMap<String, Vec<String>>,
+    known: &HashSet<String>,
+) -> &'a [String] {
+    names.entry(credit.to_owned()).or_insert_with(|| {
+        let mut found = track_artist_names_keeping(credit, |n| known.contains(&n.to_lowercase()));
+        let mut seen = HashSet::new();
+        found.retain(|n| seen.insert(n.to_lowercase()));
+        found
+    })
+}
+
 #[derive(Debug, Clone, Copy)]
 enum Kind {
     Song,
@@ -411,17 +428,7 @@ impl Kind {
                 let Some(credit) = entry.artist.as_deref().or(entry.album_artist.as_deref()) else {
                     return Vec::new();
                 };
-                names
-                    .entry(credit.to_owned())
-                    .or_insert_with(|| {
-                        let mut found = track_artist_names_keeping(credit, |n| {
-                            known.contains(&n.to_lowercase())
-                        });
-                        // Once per play, also for "A & B feat. A".
-                        let mut seen = HashSet::new();
-                        found.retain(|n| seen.insert(n.to_lowercase()));
-                        found
-                    })
+                credited(credit, names, known)
                     .iter()
                     .map(|name| (name.to_lowercase(), name.clone(), None))
                     .collect()
@@ -431,7 +438,16 @@ impl Kind {
                 .iter()
                 .filter(|album| !album.trim().is_empty())
                 .map(|album| {
-                    let artist = entry.album_artist.clone().or_else(|| entry.artist.clone());
+                    let mut artist = entry.album_artist.clone().or_else(|| entry.artist.clone());
+                    // A streamed song's album artist may be all its
+                    // artists: the songs with guests are of the same album.
+                    if entry.track_id < 0
+                        && artist == entry.artist
+                        && let Some(credit) = &entry.artist
+                        && let Some(first) = credited(credit, names, known).first()
+                    {
+                        artist = Some(first.clone());
+                    }
                     (
                         format!(
                             "{}\u{1f}{}",
@@ -517,6 +533,55 @@ mod tests {
             album_artist: Some(artist.into()),
             genre: genre.map(Into::into),
         }
+    }
+
+    #[test]
+    fn a_streamed_album_with_guests_is_one_album() {
+        let streamed = |artist: &str, album: &str| PlayEntry {
+            track_id: -1,
+            ..play("Song", artist, album, None)
+        };
+        let known = HashSet::from(["earth, wind & fire".to_owned()]);
+        let plays = [
+            streamed("RM", "Indigo"),
+            streamed("RM, eAeon", "Indigo"),
+            // Logged with its first artist.
+            PlayEntry {
+                album_artist: Some("RM".into()),
+                ..streamed("RM, Youjeen", "Indigo")
+            },
+            streamed("Earth, Wind & Fire", "Gratitude"),
+        ];
+        let albums: Vec<(String, Option<String>, u32)> = Summary::new(&plays, &[], &known)
+            .albums
+            .into_iter()
+            .map(|a| (a.name, a.artist, a.plays))
+            .collect();
+        assert_eq!(
+            albums,
+            [
+                ("Indigo".into(), Some("RM".into()), 3),
+                ("Gratitude".into(), Some("Earth, Wind & Fire".into()), 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_streamed_songs_first_artist_is_a_known_name() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.stream_track_id(&StreamInfo {
+            uri: "spotify:track:e".into(),
+            title: "EARFQUAKE".into(),
+            artist: Some("Tyler, The Creator".into()),
+            first_artist: Some("Tyler, The Creator".into()),
+            ..StreamInfo::default()
+        })
+        .unwrap();
+        assert!(
+            db.known_artist_names()
+                .unwrap()
+                .contains("tyler, the creator")
+        );
     }
 
     /// An artist page's "Your Most Played": the artist's library songs
