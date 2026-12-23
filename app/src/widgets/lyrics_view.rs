@@ -478,7 +478,9 @@ impl LyricsView {
             .set_state(&chosen.as_deref().unwrap_or("auto").to_variant());
         imp.song.replace(song);
         self.scroll_to_top();
-        imp.album_dir.replace(track.as_ref().map(|t| {
+        // A Spotify song has no folder.
+        let file = track.as_ref().filter(|t| !t.is_stand_in());
+        imp.album_dir.replace(file.map(|t| {
             jewelcase_core::library::grouping::album_folder(&t.track().record.path).to_path_buf()
         }));
         self.rebuild();
@@ -758,7 +760,10 @@ impl LyricsView {
             rows.push((line.time_ms, button));
         }
         imp.rows.replace(rows);
-        if !imp.lines.borrow().is_empty() && JewelcaseApplication::get().tools().lyrembed_usable() {
+        if !imp.lines.borrow().is_empty()
+            && imp.album_dir.borrow().is_some()
+            && JewelcaseApplication::get().tools().lyrembed_usable()
+        {
             let button = self.lyrembed_button();
             button.set_margin_top(24);
             button.add_css_class("flat");

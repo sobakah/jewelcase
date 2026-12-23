@@ -183,6 +183,8 @@ All notable changes to Jewelcase are documented here. The format follows
   already played, or with them once if you include them.
 - Choosing Mandarin or Cantonese right after a song starts shows its lyrics in that
   reading.
+- “Check & Edit in lyrembed…” no longer shows under the lyrics of Spotify songs, which
+  have no file to edit.
 
 ## [1.4.2] — 2026-12-16
 
