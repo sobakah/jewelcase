@@ -532,5 +532,8 @@ mod tests {
         assert_eq!(followed[0].genres, ["k-pop"]);
         // Still known (for its page), just not followed.
         assert!(db.spotify_artist("a").unwrap().is_some());
+        // Disconnected: nobody is followed any more.
+        db.forget_spotify().unwrap();
+        assert!(db.followed_artists().unwrap().is_empty());
     }
 }

@@ -40,6 +40,8 @@ All notable changes to Jewelcase are documented here. The format follows
   longer undone by an older choice on the phone.
 - **The Spotify songs of a playlist you stopped syncing** still play, also in playlists
   where that happened before.
+- The statistics no longer split artists such as "Earth, Wind & Fire" after you
+  disconnect Spotify.
 
 ## [1.4.2] — 2026-12-16
 

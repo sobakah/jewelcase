@@ -501,6 +501,8 @@ mod tests {
         })
         .unwrap();
         db.clear_cache(CacheKind::Spotify, None).unwrap();
+        // Nor does disconnecting take them.
+        db.forget_spotify().unwrap();
         assert!(
             db.known_artist_names()
                 .unwrap()

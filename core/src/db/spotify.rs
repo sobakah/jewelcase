@@ -242,12 +242,14 @@ impl Database {
         self.forget_spotify_playlists(&[])?;
         self.conn.execute("DELETE FROM spotify_track", [])?;
         // The account's saved albums, followed artists and the
-        // discographies read for it.
+        // discographies read for it. The artists stay, not followed: the
+        // statistics read their names to keep a joint name whole.
         self.conn.execute("DELETE FROM spotify_discography", [])?;
         self.conn
             .execute("DELETE FROM spotify_discography_read", [])?;
         self.conn.execute("DELETE FROM spotify_album", [])?;
-        self.conn.execute("DELETE FROM spotify_artist", [])?;
+        self.conn
+            .execute("UPDATE spotify_artist SET followed_position = NULL", [])?;
         Ok(())
     }
 
