@@ -62,24 +62,10 @@ pub fn setup(button: &gtk::MenuButton, popover: &gtk::Popover, banner: &adw::Ban
     popover.connect_show(fill);
 }
 
-/// Back to this computer; a library song continues here where it was.
+/// Back to this computer: a library song continues here where it was; from
+/// Soloist's playback back to Jewelcase's own queue, paused.
 fn continue_here() {
-    let app = JewelcaseApplication::get();
-    let player = app.player();
-    // From Soloist's playback back to Jewelcase's own queue, paused.
-    if player.remote_receiver() {
-        app.spotify().play_here(true);
-        return;
-    }
-    let track = player.current_track().filter(|t| t.id() > 0);
-    let (position, was_playing) = (player.position(), player.playing());
-    app.spotify().play_here(true);
-    if let Some(track) = track
-        && was_playing
-    {
-        player.play_now(track);
-        player.seek(position);
-    }
+    JewelcaseApplication::get().spotify().play_here(true);
 }
 
 fn fill(popover: &gtk::Popover) {

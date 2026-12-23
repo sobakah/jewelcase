@@ -1478,7 +1478,7 @@ impl Spotify {
         if pause && let Some(soloist) = self.soloist() {
             soloist.pause();
         }
-        JewelcaseApplication::get().player().leave_remote();
+        JewelcaseApplication::get().player().leave_remote(None);
     }
 
     /// Shows Soloist's song (as the library song when it matches), its

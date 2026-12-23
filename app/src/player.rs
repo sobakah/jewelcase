@@ -173,9 +173,9 @@ mod imp {
         pub failures: RefCell<Failures>,
         /// The local position, kept while remote.
         pub local_position: Cell<u64>,
-        /// The queue entry that was current when remote mode began: if
-        /// another one is current when it ends, that one gets loaded.
-        pub local_uid: Cell<Option<u64>>,
+        /// The queue entry that was current when remote mode began, and its
+        /// song: if another one is current when it ends, that one gets loaded.
+        pub local_song: RefCell<Option<(u64, TrackObject)>>,
         /// Upcoming songs the queue view doesn't show (see QUEUE_SHOWN).
         pub queue_more: Cell<usize>,
         /// Remote position and when it was reported, to move it along.
@@ -643,10 +643,13 @@ impl Player {
         }
     }
 
-    /// Library songs and Spotify songs (streamed, or a device's).
-    /// A song that really played (`played` ms): into Recently Played and,
-    /// unless turned off, the listening statistics.
+    /// A song that played until `played` ms (from the library, streamed or
+    /// a device's): into Recently Played and, unless turned off, the
+    /// listening statistics, if that was long enough to count (§6.2).
     fn record_history(&self, track: &TrackObject, played: u64) {
+        if played == 0 || played < (track.duration_ms() / 2).min(HISTORY_MIN_MS) {
+            return;
+        }
         let Some(track_id) = self.spotify().durable_id(track) else {
             return;
         };
@@ -1015,8 +1018,8 @@ impl Player {
                 }
             }
             imp.local_position.set(self.position());
-            imp.local_uid
-                .set(imp.queue.borrow().current().map(|item| item.uid));
+            let uid = imp.queue.borrow().current().map(|item| item.uid);
+            imp.local_song.replace(uid.zip(self.current_track()));
             self.save();
         }
         imp.remote.replace(Some(std::rc::Rc::new(handler)));
@@ -1142,8 +1145,9 @@ impl Player {
         model.splice(0, model.n_items(), &entries);
     }
 
-    /// Back to playing here, paused where the local queue was.
-    pub fn leave_remote(&self) {
+    /// Back to playing here, paused where the local queue was; or the
+    /// device's song goes on here, from that position (`goes_on`).
+    pub fn leave_remote(&self, goes_on: Option<(TrackObject, u64)>) {
         let imp = self.imp();
         if imp.remote.take().is_none() {
             return;
@@ -1155,10 +1159,28 @@ impl Player {
         self.remote_queue().remove_all();
         self.set_remote_receiver(false);
         self.set_remote_device(None);
+        let goes_on = goes_on.map(|(track, ms)| {
+            imp.queue.borrow_mut().go_to(track.id());
+            self.cache_tracks(vec![track]);
+            ms
+        });
         let current = imp.queue.borrow().current().copied();
+        let (local_uid, local_track) = imp.local_song.take().unzip();
+        let moved_on = current.map(|item| item.uid) != local_uid;
+        if let Some(ms) = goes_on {
+            if moved_on && let Some(track) = local_track {
+                self.record_history(&track, imp.local_position.get());
+            }
+            // Still the same play of the device's song: counted once, when
+            // it's over here.
+            self.set_position(0);
+            self.load_current(true, ms);
+            self.queue_changed();
+            return;
+        }
         // Something else was started meanwhile (it played on the device):
         // the engine still holds the old song, so the new one is loaded.
-        if current.map(|item| item.uid) != imp.local_uid.take() {
+        if moved_on {
             if imp.playing.replace(false) {
                 self.notify_playing();
             }
@@ -1979,10 +2001,7 @@ impl Player {
         if (changed || from_start)
             && let Some(previous) = previous
         {
-            let played = imp.position.get();
-            if played > 0 && played >= (previous.duration_ms() / 2).min(HISTORY_MIN_MS) {
-                self.record_history(&previous, played);
-            }
+            self.record_history(&previous, imp.position.get());
         }
         imp.duration_learned.set(false);
         if imp.duration.replace(duration) != duration {

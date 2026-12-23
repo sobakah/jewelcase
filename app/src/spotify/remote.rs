@@ -341,7 +341,8 @@ impl Spotify {
         self.poll_soon(AFTER_COMMAND);
     }
 
-    /// Back to this computer; `pause` stops the device.
+    /// Back to this computer. With `pause` (the user's Play Here), the
+    /// device stops, and a library song it plays goes on here.
     pub fn play_here(&self, pause: bool) {
         self.imp().remote.borrow_mut().generation += 1;
         // Showing what Soloist plays for someone else (§9.4).
@@ -361,7 +362,11 @@ impl Spotify {
         if !was_remote {
             return;
         }
-        player.leave_remote();
+        let goes_on = player
+            .current_track()
+            .filter(|track| pause && player.playing() && track.id() > 0)
+            .map(|track| (track, player.position()));
+        player.leave_remote(goes_on);
         if pause {
             glib::spawn_future_local(glib::clone!(
                 #[weak(rename_to = spotify)]

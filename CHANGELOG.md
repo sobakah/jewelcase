@@ -209,6 +209,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - After **Play Here**, or after starting a playlist on a Spotify device, songs of the
   album started there before are no longer added to the queue.
 - **Play On…** while the Spotify app plays through Soloist now steers the chosen device.
+- **Play Here** goes on where the Spotify device was, instead of starting the song again
+  and queueing it twice.
 
 ## [1.4.2] — 2026-12-16
 

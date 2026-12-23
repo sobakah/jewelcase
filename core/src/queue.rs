@@ -396,6 +396,24 @@ impl Queue {
         self.current().copied()
     }
 
+    /// Makes `track_id` current: its next entry from the current one on, or
+    /// a new one right after the current one when it isn't queued.
+    pub fn go_to(&mut self, track_id: i64) {
+        let from = self.current.unwrap_or(0);
+        let queued = self.items[from.min(self.items.len())..]
+            .iter()
+            .position(|i| i.track_id == track_id);
+        if let Some(offset) = queued {
+            self.current = Some(from + offset);
+            return;
+        }
+        let had_current = self.current.is_some();
+        self.play_next(&[track_id]);
+        if had_current {
+            self.advance(false);
+        }
+    }
+
     /// The item with `uid`, handed to GStreamer for gapless playback, is
     /// audible now: it becomes current. When the queue changed since the
     /// hand-over ("Play next", shuffle, a move, repeat one), it plays now
@@ -959,6 +977,27 @@ mod tests {
         assert_eq!(ids(&queue), [1, 2, 3, 4, 5]);
         assert_eq!(queue.current_index(), Some(0));
         assert!(!queue.start_handed_over(12345));
+    }
+
+    /// Play Here: the device had moved on in the queue, and its song was
+    /// queued a second time, so it played twice in a row.
+    #[test]
+    fn going_to_a_queued_song_doesnt_queue_it_again() {
+        let mut queue = album(Some(1));
+        queue.go_to(4);
+        assert_eq!(ids(&queue), [1, 2, 3, 4, 5]);
+        assert_eq!(queue.current_index(), Some(3));
+        queue.go_to(4);
+        assert_eq!(queue.current_index(), Some(3));
+        // Behind the current one, or not queued: it comes in between.
+        queue.go_to(2);
+        assert_eq!(ids(&queue), [1, 2, 3, 4, 2, 5]);
+        assert_eq!(queue.current_index(), Some(4));
+
+        let mut queue = Queue::new();
+        queue.go_to(7);
+        assert_eq!(ids(&queue), [7]);
+        assert_eq!(queue.current_index(), Some(0));
     }
 
     #[test]
