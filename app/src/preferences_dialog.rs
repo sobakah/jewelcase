@@ -553,16 +553,21 @@ mod imp {
                 #[weak]
                 obj,
                 move |row| {
-                    let key = row.text().trim().to_owned();
-                    row.set_text("");
+                    let key = crate::widgets::take_applied(row).trim().to_owned();
                     glib::spawn_future_local(async move {
-                        let saved = if key.is_empty() {
-                            crate::spotify::keyring::delete_lyrembed_server_key().await
+                        let (saved, done) = if key.is_empty() {
+                            (
+                                crate::spotify::keyring::delete_lyrembed_server_key().await,
+                                gettext("Key removed"),
+                            )
                         } else {
-                            crate::spotify::keyring::save_lyrembed_server_key(key).await
+                            (
+                                crate::spotify::keyring::save_lyrembed_server_key(key).await,
+                                gettext("Key saved"),
+                            )
                         };
                         match saved {
-                            Ok(()) => obj.toast(&gettext("Key saved")),
+                            Ok(()) => obj.toast(&done),
                             Err(err) => {
                                 tracing::warn!("Cannot store lyrembed's server key: {err}");
                                 obj.toast(&gettext("The key couldn't be saved in the keyring"));
@@ -609,16 +614,21 @@ mod imp {
                 #[weak]
                 obj,
                 move |row| {
-                    let password = row.text().to_string();
-                    row.set_text("");
+                    let password = crate::widgets::take_applied(row);
                     glib::spawn_future_local(async move {
-                        let saved = if password.is_empty() {
-                            crate::spotify::keyring::delete_nas_password().await
+                        let (saved, done) = if password.is_empty() {
+                            (
+                                crate::spotify::keyring::delete_nas_password().await,
+                                gettext("Password removed"),
+                            )
                         } else {
-                            crate::spotify::keyring::save_nas_password(password).await
+                            (
+                                crate::spotify::keyring::save_nas_password(password).await,
+                                gettext("Password saved"),
+                            )
                         };
                         match saved {
-                            Ok(()) => obj.toast(&gettext("Password saved")),
+                            Ok(()) => obj.toast(&done),
                             Err(err) => {
                                 tracing::warn!("Cannot store the NAS password: {err}");
                                 obj.toast(&gettext(

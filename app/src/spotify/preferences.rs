@@ -376,22 +376,27 @@ fn streaming_group(spotify: &Spotify) -> adw::PreferencesGroup {
         #[weak]
         spotify,
         move |row| {
-            let text = row.text().trim().to_owned();
-            row.set_text("");
+            let text = crate::widgets::take_applied(row).trim().to_owned();
             glib::spawn_future_local(async move {
-                let saved = if text.is_empty() {
+                let (saved, done) = if text.is_empty() {
                     // Also the copy Soloist stored for itself.
                     if let Err(err) = jewelcase_soloist::forget_api_key(&super::soloist::data_dir())
                     {
                         tracing::warn!("Cannot remove Soloist's stored API key: {err}");
                     }
-                    super::keyring::delete_soloist_key().await
+                    (
+                        super::keyring::delete_soloist_key().await,
+                        gettext("Soloist API key removed"),
+                    )
                 } else {
-                    super::keyring::save_soloist_key(text).await
+                    (
+                        super::keyring::save_soloist_key(text).await,
+                        gettext("Soloist API key saved"),
+                    )
                 };
                 match saved {
                     Ok(()) => {
-                        spotify.message(&gettext("Soloist API key saved"));
+                        spotify.message(&done);
                         if spotify.settings().boolean("spotify-streaming") {
                             spotify.start_streaming();
                         }

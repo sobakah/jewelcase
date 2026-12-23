@@ -415,6 +415,10 @@ msgstr "Fortsetzen"
 msgid "Pause"
 msgstr "Pause"
 
+#: app/src/preferences_dialog.rs:561
+msgid "Key removed"
+msgstr "Schlüssel entfernt"
+
 #: app/src/preferences_dialog.rs:565
 msgid "Key saved"
 msgstr "Schlüssel gespeichert"
@@ -422,6 +426,10 @@ msgstr "Schlüssel gespeichert"
 #: app/src/preferences_dialog.rs:568
 msgid "The key couldn't be saved in the keyring"
 msgstr "Der Schlüssel konnte nicht im Schlüsselbund gespeichert werden"
+
+#: app/src/preferences_dialog.rs:622
+msgid "Password removed"
+msgstr "Passwort entfernt"
 
 #: app/src/preferences_dialog.rs:621
 msgid "Password saved"
@@ -1134,6 +1142,10 @@ msgstr "Soloist-API-Schlüssel"
 #: app/src/spotify/preferences.rs:369
 msgid "Get an API Key"
 msgstr "API-Schlüssel anfordern"
+
+#: app/src/spotify/preferences.rs:389
+msgid "Soloist API key removed"
+msgstr "Soloist-API-Schlüssel entfernt"
 
 #: app/src/spotify/preferences.rs:394
 msgid "Soloist API key saved"

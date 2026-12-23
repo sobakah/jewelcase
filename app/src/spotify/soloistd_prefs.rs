@@ -381,8 +381,7 @@ pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
         #[strong]
         apply,
         move |row| {
-            let text = row.text().trim().to_owned();
-            row.set_text("");
+            let text = crate::widgets::take_applied(row).trim().to_owned();
             if text.is_empty() {
                 return;
             }

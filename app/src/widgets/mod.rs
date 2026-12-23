@@ -225,6 +225,20 @@ pub fn disconnect_with(
     let _ = owner.add_weak_ref_notify_local(move || source.disconnect(id));
 }
 
+/// The text of an entry row that was applied, and the row emptied (a
+/// password or key is never shown again). Emptied like a user would, the
+/// row offers to apply the empty text, which would delete what was just
+/// saved.
+pub fn take_applied(row: &impl gtk::glib::object::IsA<adw::EntryRow>) -> String {
+    use adw::prelude::*;
+    let row = row.upcast_ref::<adw::EntryRow>();
+    let text = row.text().to_string();
+    row.set_show_apply_button(false);
+    row.set_text("");
+    row.set_show_apply_button(true);
+    text
+}
+
 /// A song's title and the line under it (the artist), with the Spotify
 /// icon before the title for songs that play from Spotify (§9.4): the
 /// line under starts under the title, not under the icon (like the mini
@@ -491,6 +505,33 @@ mod tests {
             assert!(title.is::<gtk::Label>() && !title.hexpands());
             assert_eq!(title.next_sibling().as_ref(), Some(dot.upcast_ref()));
             assert!(line.hexpands());
+        });
+    }
+
+    /// Enter twice in a password row: the second one applied the emptied
+    /// row, which deleted the password just saved.
+    #[test]
+    fn a_password_is_applied_once() {
+        use adw::prelude::*;
+        crate::gtk_test::run(|| {
+            let row = adw::PasswordEntryRow::builder()
+                .show_apply_button(true)
+                .build();
+            let applied = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            row.connect_apply({
+                let applied = applied.clone();
+                move |row| applied.borrow_mut().push(super::take_applied(row))
+            });
+            let window = gtk::Window::builder().child(&row).build();
+            row.grab_focus();
+            row.set_text(" secret ");
+            let entry = row.delegate().expect("the row's text");
+            for _ in 0..2 {
+                entry.emit_by_name::<()>("activate", &[]);
+            }
+            assert_eq!(*applied.borrow(), [" secret "]);
+            assert_eq!(row.text(), "");
+            window.destroy();
         });
     }
 }

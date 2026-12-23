@@ -115,6 +115,8 @@ All notable changes to Jewelcase are documented here. The format follows
   disconnect.
 - New releases named with only a symbol, such as “=”, no longer open another album on
   Spotify.
+- **Saved passwords and keys** (NAS, lyrembed on a server, Soloist) are no longer
+  deleted when you press Enter a second time.
 
 ## [1.4.2] — 2026-12-16
 
