@@ -143,6 +143,8 @@ All notable changes to Jewelcase are documented here. The format follows
   for the trash.
 - **The pull from a NAS** no longer copies everything on the mounted share when its
   music folder is missing for the moment.
+- **The pull from a NAS** recognises files you copied by hand also when less than 1 GB
+  is free.
 
 ## [1.4.2] — 2026-12-16
 

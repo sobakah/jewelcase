@@ -651,6 +651,10 @@ fn without_room_nothing_is_written() {
     ));
     assert_eq!(fs::read_dir(here.music()).unwrap().count(), 0);
     assert!(!nas.seen.lock().unwrap().iter().any(|s| s.0 == "GET"));
+    // Copied by hand meanwhile: counting it as pulled needs no room.
+    fs::write(here.music().join("a.flac"), data(1000, 1)).unwrap();
+    let plan = puller.plan().unwrap();
+    assert_eq!(puller.run(&plan, &mut |_| {}).unwrap().adopted, 1);
 }
 
 #[test]

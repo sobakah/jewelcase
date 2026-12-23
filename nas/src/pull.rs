@@ -314,6 +314,9 @@ impl Puller {
 
     /// `NoRoom` before anything is written when there isn't room for `plan`.
     pub fn check_room(&self, plan: &PullPlan) -> Result<(), PullError> {
+        if plan.download.is_empty() {
+            return Ok(());
+        }
         let here = self.target.files()?.files;
         let record = self.record.load();
         let needed: u64 = plan
