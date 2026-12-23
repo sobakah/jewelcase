@@ -537,6 +537,17 @@ impl LyricsView {
         }
         let id = imp.track_id.get();
         let chosen = self.chosen_language();
+        // Another song, other lyrics or another choice of the language
+        // meanwhile: a choice asks again, and its answer has to find the
+        // plain lines.
+        let still_wanted = {
+            let (chosen, lines) = (chosen.clone(), lyrics.lines.clone());
+            move |view: &Self| {
+                view.imp().track_id.get() == id
+                    && view.chosen_language() == chosen
+                    && *view.imp().lines.borrow() == lines
+            }
+        };
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = view)]
             self,
@@ -547,21 +558,16 @@ impl LyricsView {
                     Some(language) => lyrics.read_as(&language),
                     None => spotify_cantonese_hint(lyrics, id).await,
                 };
-                {
-                    let imp = view.imp();
-                    if imp.track_id.get() == id && *imp.lines.borrow() == lyrics.lines {
-                        view.show_reading(&lyrics);
-                    }
+                if still_wanted(&view) {
+                    view.show_reading(&lyrics);
                 }
                 let Some(romanized) = crate::romanizer::romanize(&lyrics).await else {
                     return;
                 };
-                let imp = view.imp();
-                // Another song, or other lyrics, meanwhile.
-                if imp.track_id.get() != id || *imp.lines.borrow() != lyrics.lines {
+                if !still_wanted(&view) {
                     return;
                 }
-                imp.lines.replace(romanized.lines);
+                view.imp().lines.replace(romanized.lines);
                 view.rebuild();
                 view.set_position(JewelcaseApplication::get().player().position());
             }

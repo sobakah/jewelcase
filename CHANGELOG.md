@@ -181,6 +181,8 @@ All notable changes to Jewelcase are documented here. The format follows
   files and Spotify songs are mixed.
 - Save Queue as Playlist saves the current song and what follows, without the songs
   already played, or with them once if you include them.
+- Choosing Mandarin or Cantonese right after a song starts shows its lyrics in that
+  reading.
 
 ## [1.4.2] — 2026-12-16
 
