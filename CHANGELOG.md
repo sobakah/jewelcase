@@ -10,6 +10,8 @@ All notable changes to Jewelcase are documented here. The format follows
 
 - **An edit to a Spotify playlist while it's being read** is no longer undone until the
   next sync, and no longer moves the wrong song on Spotify.
+- **Songs added by a scan that was cut short** (Jewelcase closed meanwhile) are in the
+  albums and the search after the next one.
 
 ## [1.4.2] — 2026-12-16
 

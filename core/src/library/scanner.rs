@@ -66,6 +66,12 @@ pub struct ScanSummary {
 const GROUPING_VERSION: u32 = 2;
 const FINGERPRINT_KEY: &str = "library-grouped-with";
 
+/// The next scan groups again, also if this one ends before it does (the
+/// app is closed). Called right before songs are stored, moved or deleted.
+fn grouping_outdated(db: &mut Database) -> Result<(), DbError> {
+    db.set_app_state(FINGERPRINT_KEY, "")
+}
+
 struct FoundFile {
     path: PathBuf,
     mtime: i64,
@@ -144,7 +150,10 @@ pub fn scan(
     summary.read = read_files(db, &changed, progress, &mut unread, &folder_covers)?;
     summary.failed = unread.len();
     summary.removed = removed.len();
-    db.delete_tracks(&removed)?;
+    if !removed.is_empty() {
+        grouping_outdated(db)?;
+        db.delete_tracks(&removed)?;
+    }
     // A file that couldn't be read keeps its old change time, so the next
     // scan tries again (a change of mtime or size would anyway).
     let new_ctimes: Vec<(PathBuf, i64)> = new_ctimes
@@ -250,6 +259,7 @@ fn find_moves(
     if moves.is_empty() {
         return Ok(0);
     }
+    grouping_outdated(db)?;
     db.move_tracks(&moves)?;
     let mut index = 0;
     changed.retain(|_| {
@@ -420,6 +430,7 @@ fn read_files(
                 }
             }
             if batch.len() >= BATCH_SIZE {
+                grouping_outdated(db)?;
                 db.upsert_tracks(&batch, now)?;
                 batch.clear();
             }
@@ -428,7 +439,10 @@ fn read_files(
                 total,
             });
         }
-        db.upsert_tracks(&batch, now)?;
+        if !batch.is_empty() {
+            grouping_outdated(db)?;
+            db.upsert_tracks(&batch, now)?;
+        }
         Ok(read)
     })
 }
@@ -895,5 +909,54 @@ mod tests {
         }
         expected.sort();
         assert_eq!(left, expected);
+    }
+
+    /// A second of silence as a WAV file.
+    fn wav(path: &Path) {
+        let data = vec![0u8; 16_000];
+        let mut file = Vec::new();
+        file.extend(b"RIFF");
+        file.extend((36 + data.len() as u32).to_le_bytes());
+        file.extend(b"WAVEfmt ");
+        file.extend(16u32.to_le_bytes());
+        file.extend(1u16.to_le_bytes());
+        file.extend(1u16.to_le_bytes());
+        file.extend(8_000u32.to_le_bytes());
+        file.extend(16_000u32.to_le_bytes());
+        file.extend(2u16.to_le_bytes());
+        file.extend(16u16.to_le_bytes());
+        file.extend(b"data");
+        file.extend((data.len() as u32).to_le_bytes());
+        file.extend(&data);
+        fs::write(path, file).unwrap();
+    }
+
+    /// The app ends while a scan reads new songs, after a batch was stored:
+    /// the next scan still groups them.
+    #[test]
+    fn a_scan_cut_short_is_made_up_for() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut db = Database::open_in_memory().unwrap();
+        let covers = CoverCache::new(dir.path().join("covers"));
+        let music = dir.path().join("Music");
+        fs::create_dir_all(&music).unwrap();
+        wav(&music.join("first.wav"));
+        let folders = [music.clone()];
+        let aliases = Aliases::default();
+        scan(&mut db, &folders, &aliases, &covers, false, &|_| {}).unwrap();
+        for i in 0..BATCH_SIZE {
+            wav(&music.join(format!("{i}.wav")));
+        }
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = scan(&mut db, &folders, &aliases, &covers, false, &|p| {
+                if matches!(p, ScanProgress::Reading { done, .. } if done == BATCH_SIZE) {
+                    panic!("the app ends");
+                }
+            });
+        }));
+        assert!(ended.is_err());
+        assert_eq!(db.all_tracks().unwrap().len(), BATCH_SIZE + 1);
+        let next = scan(&mut db, &folders, &aliases, &covers, false, &|_| {}).unwrap();
+        assert!(next.regrouped, "the songs stay without album and search");
     }
 }
