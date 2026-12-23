@@ -437,18 +437,61 @@ impl Op {
             _ => Ok(None),
         }
     }
+
+    /// Makes the change by its songs, wherever they are in `current`, after
+    /// Spotify refused it by position.
+    fn apply_by_uri(
+        self,
+        client: &Client,
+        id: &str,
+        current: &[String],
+    ) -> jewelcase_spotify::Result<()> {
+        match self {
+            Self::Add { uris, .. } => {
+                let missing: Vec<String> =
+                    uris.into_iter().filter(|u| !current.contains(u)).collect();
+                if !missing.is_empty() {
+                    client.add_items(id, &missing, None)?;
+                }
+            }
+            // Spotify removes every copy of a song; the copies the change
+            // kept (`restore`) are put back, also when it was the putting
+            // back that failed.
+            Self::Remove { uris, restore } => {
+                let mut seen = std::collections::HashSet::new();
+                for uri in uris.iter().filter(|u| seen.insert(u.as_str())) {
+                    let present = current.iter().filter(|u| *u == uri).count();
+                    let keep = restore.iter().filter(|(u, _)| u == uri).count();
+                    let one = std::slice::from_ref(uri);
+                    if present > keep {
+                        client.remove_items(id, one, None)?;
+                    }
+                    let left = if present > keep { 0 } else { present };
+                    for _ in left..keep {
+                        client.add_items(id, one, None)?;
+                    }
+                }
+            }
+            Self::Rename { name } => client.rename_playlist(id, &name)?,
+            // The order changed elsewhere; theirs stays. A refused cover
+            // isn't tried again.
+            Self::Move { .. } | Self::Replace { .. } | Self::Cover { .. } => {}
+        }
+        Ok(())
+    }
 }
 
 /// The snapshot to keep while changes still wait: the latest, if their
 /// positions hold for it. Not when Spotify's entries had to be read
 /// (`current`): the changes were placed by song for sending only, and are
-/// stored with their old positions. The old snapshot stays then, so they're
-/// placed again.
+/// stored with their old positions. Nor when one was `refused`, which later
+/// ones went past. The old snapshot stays then, so they're placed again.
 fn snapshot_for_waiting<'a>(
     latest: &'a Option<String>,
     current: &Option<Vec<String>>,
+    refused: bool,
 ) -> Option<&'a String> {
-    latest.as_ref().filter(|_| current.is_none())
+    latest.as_ref().filter(|_| current.is_none() && !refused)
 }
 
 /// Where an addition goes in `current`: after the entry it followed (the
@@ -1107,7 +1150,9 @@ impl Spotify {
             }
         };
         let mut snapshot = linked.snapshot_id.clone();
+        // They stay in the outbox until they're applied by song.
         let mut refused = Vec::new();
+        let mut refused_ids = Vec::new();
         let mut parsed = Vec::new();
         for (op_id, text) in ops {
             match Op::parse(&text) {
@@ -1187,12 +1232,14 @@ impl Spotify {
                     drop_ops(&op_ids);
                 }
                 Err(Error::LoggedOut) => return,
-                // Only Spotify refusing this change drops it; a problem
+                // Only Spotify refusing this change ends its wait; a problem
                 // with the login (e.g. renewing it failed) keeps it waiting.
                 Err(err) if err.is_temporary() || !refused_change(&err) => {
                     tracing::info!("Spotify is unreachable, changes wait: {err}");
                     if let Some(mut db) = library.db() {
-                        if let Some(snapshot) = snapshot_for_waiting(&snapshot, &current) {
+                        if let Some(snapshot) =
+                            snapshot_for_waiting(&snapshot, &current, !refused.is_empty())
+                        {
                             let _ = db.set_snapshot(id, snapshot);
                         }
                         // It may have arrived without the answer: checked
@@ -1225,12 +1272,26 @@ impl Spotify {
                 Err(err) => {
                     tracing::warn!("Spotify refused a playlist change: {err}");
                     refused.push(op);
-                    drop_ops(&op_ids);
+                    refused_ids.extend(op_ids);
                 }
             }
         }
         if !refused.is_empty() {
-            self.reapply_by_uri(&linked.spotify_id, refused).await;
+            match self.reapply_by_uri(&linked.spotify_id, refused).await {
+                Ok(()) => drop_ops(&refused_ids),
+                Err(Error::LoggedOut) => return,
+                Err(err) if !refused_change(&err) => {
+                    tracing::info!("Spotify is unreachable, changes wait: {err}");
+                    library.reload_playlists();
+                    self.retry_later(&err);
+                    return;
+                }
+                // The playlist itself is refused (gone?).
+                Err(err) => {
+                    tracing::warn!("Cannot apply playlist changes again: {err}");
+                    drop_ops(&refused_ids);
+                }
+            }
         }
         // Newer changes came in meanwhile: comparing now would take them
         // for changes made elsewhere. They're sent (and compared) next.
@@ -1241,9 +1302,10 @@ impl Spotify {
                 .any(|(op_id, _)| *op_id > last_op)
         });
         if newer {
-            if let (Some(mut db), Some(snapshot)) =
-                (library.db(), snapshot_for_waiting(&snapshot, &current))
-            {
+            if let (Some(mut db), Some(snapshot)) = (
+                library.db(),
+                snapshot_for_waiting(&snapshot, &current, false),
+            ) {
                 let _ = db.set_snapshot(id, snapshot);
             }
             library.reload_playlists();
@@ -1264,58 +1326,31 @@ impl Spotify {
     }
 
     /// Changes Spotify refused by position (it changed meanwhile), applied
-    /// to what it has now.
-    async fn reapply_by_uri(&self, spotify_id: &str, ops: Vec<Op>) {
+    /// to what it has now. One it refuses again is dropped; an error means
+    /// that Spotify couldn't be asked.
+    async fn reapply_by_uri(
+        &self,
+        spotify_id: &str,
+        ops: Vec<Op>,
+    ) -> jewelcase_spotify::Result<()> {
         let sid = spotify_id.to_owned();
-        let result = self
-            .call(move |client| {
-                let current: Vec<String> = client
-                    .playlist_items(&sid)?
-                    .into_iter()
-                    .filter_map(|e| e.uri)
-                    .collect();
-                for op in ops {
-                    match op {
-                        Op::Add { uris, .. } => {
-                            let missing: Vec<String> =
-                                uris.into_iter().filter(|u| !current.contains(u)).collect();
-                            if !missing.is_empty() {
-                                client.add_items(&sid, &missing, None)?;
-                            }
-                        }
-                        // Spotify removes every copy of a song; the copies the
-                        // change kept (`restore`) are put back, also when it
-                        // was the putting back that failed.
-                        Op::Remove { uris, restore } => {
-                            let mut seen = std::collections::HashSet::new();
-                            for uri in uris.iter().filter(|u| seen.insert(u.as_str())) {
-                                let present = current.iter().filter(|u| *u == uri).count();
-                                let keep = restore.iter().filter(|(u, _)| u == uri).count();
-                                let one = std::slice::from_ref(uri);
-                                if present > keep {
-                                    client.remove_items(&sid, one, None)?;
-                                    for _ in 0..keep {
-                                        client.add_items(&sid, one, None)?;
-                                    }
-                                } else {
-                                    for _ in present..keep {
-                                        client.add_items(&sid, one, None)?;
-                                    }
-                                }
-                            }
-                        }
-                        Op::Rename { name } => client.rename_playlist(&sid, &name)?,
-                        // The order changed elsewhere; theirs stays. A
-                        // refused cover isn't tried again.
-                        Op::Move { .. } | Op::Replace { .. } | Op::Cover { .. } => {}
+        self.call(move |client| {
+            let current: Vec<String> = client
+                .playlist_items(&sid)?
+                .into_iter()
+                .filter_map(|e| e.uri)
+                .collect();
+            for op in ops {
+                match op.apply_by_uri(client, &sid, &current) {
+                    Err(err) if refused_change(&err) => {
+                        tracing::warn!("Spotify refused a playlist change again: {err}");
                     }
+                    result => result?,
                 }
-                Ok(())
-            })
-            .await;
-        if let Err(err) = result {
-            tracing::warn!("Cannot apply playlist changes again: {err}");
-        }
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// Spotify playlists' covers, downloaded when Spotify's image changed
@@ -2299,12 +2334,11 @@ mod tests {
     #[test]
     fn a_change_that_waits_again_is_placed_again() {
         let latest = Some("new".to_owned());
-        assert_eq!(snapshot_for_waiting(&latest, &Some(list("z a b"))), None);
+        let placed = Some(list("z a b"));
+        assert_eq!(snapshot_for_waiting(&latest, &placed, false), None);
+        assert_eq!(snapshot_for_waiting(&latest, &None, true), None);
         // Nothing changed elsewhere: the positions are those of the latest.
-        assert_eq!(
-            snapshot_for_waiting(&latest, &None).map(String::as_str),
-            Some("new")
-        );
+        assert_eq!(snapshot_for_waiting(&latest, &None, false), latest.as_ref());
     }
 
     #[test]
