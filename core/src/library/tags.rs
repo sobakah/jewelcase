@@ -1,5 +1,7 @@
 //! Reads the tags of one audio file with lofty (CONCEPT.md §2, §3.5).
 
+use std::fs::File;
+use std::io::BufReader;
 use std::path::Path;
 
 use lofty::config::ParseOptions;
@@ -130,7 +132,7 @@ pub fn read_tags(path: &Path) -> Result<(TrackTags, Option<Vec<u8>>), TagError> 
 /// The embedded front cover (or the first picture) of a file; pictures
 /// without data don't count.
 pub fn read_front_cover(path: &Path) -> Result<Option<Vec<u8>>, TagError> {
-    let tagged = lofty::read_from_path(path)?;
+    let tagged = probe(path)?.read()?;
     Ok(tagged
         .primary_tag()
         .or_else(|| tagged.first_tag())
@@ -208,13 +210,24 @@ fn fill_from_tag(tags: &mut TrackTags, tag: &Tag) {
     tags.replaygain_album = text(ItemKey::ReplayGainAlbumGain).and_then(|v| parse_gain(&v));
 }
 
+/// Opens a file with the format its name says, or, where that isn't certain
+/// (lofty doesn't know ".oga" and ".alac", and ".ogg" may be Opus too), the
+/// one its first bytes say.
+fn probe(path: &Path) -> Result<Probe<BufReader<File>>, TagError> {
+    let probe = Probe::open(path)?;
+    Ok(match probe.file_type() {
+        None | Some(FileType::Vorbis) => probe.guess_file_type()?,
+        _ => probe,
+    })
+}
+
 /// Reads the file once, as `lofty::read_from_path` does, and takes
 /// `RELEASECOMMENT` from the format's own tag on the way: it isn't a generic
 /// lofty key, so the generic tag leaves it out (Picard's names for MP4 and
 /// ID3v2).
 fn read_file(path: &Path) -> Result<(TaggedFile, Option<String>), TagError> {
     const DESCRIPTION: &str = "MusicBrainz Album Comment";
-    let probe = Probe::open(path)?;
+    let probe = probe(path)?;
     let options = ParseOptions::default();
     let (tagged, comment): (TaggedFile, Option<String>) = match probe.file_type() {
         Some(FileType::Flac) => {
@@ -370,8 +383,6 @@ fn strip_lrc_tags(mut line: &str) -> (&str, bool) {
 
 #[cfg(test)]
 mod tests {
-    use std::fs::File;
-
     use super::*;
 
     #[test]
@@ -537,6 +548,19 @@ mod tests {
 
         std::fs::write(&opus, opus_with_comments(&["TITLE=Airbag"])).unwrap();
         assert_eq!(read_tags(&opus).unwrap().0.release_comment, None);
+    }
+
+    #[test]
+    fn opus_under_other_ogg_names() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["a.oga", "a.ogg"] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, opus_with_comments(&["TITLE=Airbag"])).unwrap();
+            let (tags, _) = read_tags(&path).unwrap();
+            assert_eq!(tags.format, "Opus", "{name}");
+            assert_eq!(tags.title.as_deref(), Some("Airbag"), "{name}");
+            read_front_cover(&path).unwrap();
+        }
     }
 
     /// A file without read permission (as on a NAS share whose files lost

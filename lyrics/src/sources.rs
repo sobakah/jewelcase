@@ -8,6 +8,7 @@ use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::id3::v2::{
     Frame, Id3v2Tag, SyncTextContentType, SynchronizedTextFrame, TimestampFormat,
 };
+use lofty::probe::Probe;
 use lofty::tag::ItemKey;
 
 /// Sidecar suffixes of romanizations: `Song.ja-Latn.lrc`, `Song.romaji.lrc`.
@@ -81,7 +82,12 @@ pub fn embedded(path: &Path) -> Embedded {
 
 fn read_embedded(path: &Path) -> Result<Embedded, lofty::error::FileParseError> {
     let options = ParseOptions::new().read_cover_art(false);
-    let tagged = lofty::probe::Probe::open(path)?.options(options).read()?;
+    let mut probe = Probe::open(path)?.options(options);
+    // As `probe` in the library's tags.rs: these say nothing certain.
+    if matches!(probe.file_type(), None | Some(FileType::Vorbis)) {
+        probe = probe.guess_file_type()?;
+    }
+    let tagged = probe.read()?;
     let file_type = tagged.file_type();
     let mut embedded = Embedded {
         language: tagged
@@ -267,5 +273,17 @@ mod formats {
         let texts = embedded(&path).texts;
         assert_eq!(texts.len(), 1);
         assert_eq!(texts[0].text, "[00:01.00]Hello");
+    }
+
+    #[test]
+    fn a_file_whose_name_doesnt_tell_its_format() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["Song.oga", "Song.ogg"] {
+            let path = dir.path().join("Song.wav");
+            wav_with_lyrics(&path);
+            let renamed = dir.path().join(name);
+            fs::rename(path, &renamed).unwrap();
+            assert_eq!(embedded(&renamed).texts.len(), 1, "{name}");
+        }
     }
 }

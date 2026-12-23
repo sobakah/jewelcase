@@ -84,6 +84,7 @@ All notable changes to Jewelcase are documented here. The format follows
 - Importing an M3U playlist from an older Windows program finds songs with accented
   letters in their names.
 - Lyrics embedded in WAV, AIFF, AAC, APE and WavPack files are shown.
+- .oga and .alac files and Opus songs in .ogg files show up in the library.
 
 ## [1.4.2] — 2026-12-16
 
