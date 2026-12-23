@@ -530,6 +530,21 @@ fn an_answer_about_another_folder_is_refused() {
     );
 }
 
+/// The NAS's disk isn't mounted: its music folder is there, but empty.
+#[test]
+fn an_empty_music_folder_is_no_reason_to_remove_copies() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "A/1.flac", &data(500, 1), DEC_3);
+    let here = Here::new();
+    let puller = here.puller(&nas, "");
+    pull(&puller);
+    fs::remove_dir_all(nas.root.join("Music/A")).unwrap();
+    assert_eq!(
+        puller.plan(),
+        Err(PullError::Nas(DavError::Empty("/Music".into())))
+    );
+}
+
 #[test]
 fn a_broken_download_resumes_with_range_and_a_fixed_form_if_range() {
     let behaviour = Behaviour::default();

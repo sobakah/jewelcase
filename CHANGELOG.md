@@ -133,6 +133,8 @@ All notable changes to Jewelcase are documented here. The format follows
   mounted folder and WebDAV. Copies you edited here stay.
 - **The pull from a NAS** moves a copy you edited to the trash before it replaces it,
   also when the tag editor kept the file's date.
+- **The pull from a NAS** no longer offers to remove all copies when the music folder on
+  the NAS is empty, for example because its disk is missing.
 
 ## [1.4.2] — 2026-12-16
 

@@ -511,6 +511,10 @@ fn nas_error_text(err: &DavError) -> String {
         DavError::Login => gettext("The NAS doesn’t accept the user and password"),
         // Translators: {} is a path.
         DavError::NotFound(path) => gettext("Not found on the NAS: {}").replace("{}", path),
+        // Translators: {} is a path on the NAS.
+        DavError::Empty(folder) => {
+            gettext("{} on the NAS has no files. Is its disk there?").replace("{}", folder)
+        }
         // Translators: {} is an HTTP status, e.g. 403.
         DavError::Refused(status) => {
             gettext("The NAS refused ({})").replace("{}", &status.to_string())

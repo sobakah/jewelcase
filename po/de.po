@@ -226,6 +226,11 @@ msgstr "Das NAS akzeptiert Benutzer und Passwort nicht"
 msgid "Not found on the NAS: {}"
 msgstr "Auf dem NAS nicht gefunden: {}"
 
+#. Translators: {} is a path on the NAS.
+#: app/src/nas.rs:516
+msgid "{} on the NAS has no files. Is its disk there?"
+msgstr "{} auf dem NAS enthält keine Dateien. Ist die Festplatte da?"
+
 #. Translators: {} is an HTTP status, e.g. 403.
 #: app/src/nas.rs:516
 msgid "The NAS refused ({})"

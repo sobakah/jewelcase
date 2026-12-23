@@ -13,7 +13,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use crate::plan::{LocalFile, RemoteFile};
 use crate::pull::{Opened, PullTarget, RemoteLibrary, RemoteListing};
-use crate::webdav::WebDav;
+use crate::webdav::{DavError, WebDav};
 
 /// The prefix of a part file, beside its place: hidden, so the scan and the
 /// file watcher leave it alone.
@@ -280,7 +280,7 @@ impl DavLibrary {
 
 impl RemoteLibrary for DavLibrary {
     fn files(&self) -> io::Result<RemoteListing> {
-        let files = self
+        let files: Vec<_> = self
             .dav
             .walk(&self.folder)?
             .into_iter()
@@ -297,6 +297,10 @@ impl RemoteLibrary for DavLibrary {
                 modified: e.modified,
             })
             .collect();
+        if files.is_empty() {
+            // As with an unmounted share: the NAS's disk may be missing.
+            return Err(DavError::Empty(format!("/{}", self.folder)).into());
+        }
         Ok(RemoteListing {
             files,
             unread: Vec::new(),

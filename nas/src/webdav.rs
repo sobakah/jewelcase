@@ -39,6 +39,8 @@ pub enum DavError {
     Login,
     /// 404: the folder or file.
     NotFound(String),
+    /// The music folder is there, with nothing in it.
+    Empty(String),
     /// Any other refusal.
     Refused(u16),
     /// An answer that isn't WebDAV.
@@ -65,6 +67,7 @@ impl fmt::Display for DavError {
             Self::Certificate(why) => write!(f, "its certificate isn't trusted here: {why}"),
             Self::Login => write!(f, "the NAS doesn't accept the user and password"),
             Self::NotFound(path) => write!(f, "not found on the NAS: {path}"),
+            Self::Empty(folder) => write!(f, "“{folder}” on the NAS has no files"),
             Self::Refused(403) => write!(f, "the NAS refused (403)"),
             Self::Refused(status) => write!(f, "the NAS answered {status}"),
             Self::Answer(why) => write!(f, "the NAS's answer isn't WebDAV: {why}"),
