@@ -10,7 +10,7 @@
 //! exit, one talks WebSocket. Events arrive on an async channel; commands
 //! never block the caller.
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::net::TcpStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -351,7 +351,9 @@ impl Soloist {
                 .inspect_err(|err| tracing::warn!("Soloist didn't store its API key: {err}"))
                 .is_ok();
         let mut command = Command::new(&config.binary);
-        // If Jewelcase dies without stopping it, so does Soloist (Linux).
+        // If Jewelcase dies without stopping it, so does Soloist (Linux):
+        // the signal comes when the thread that started it ends, so that's
+        // the one below, which lives as long as Soloist.
         // SAFETY: prctl is async-signal-safe; nothing else runs here.
         unsafe {
             command.pre_exec(|| {
@@ -363,7 +365,7 @@ impl Soloist {
         if !stored {
             command.arg("--api-key").arg(&config.api_key);
         }
-        let mut child = command
+        command
             .arg("--data-dir")
             .arg(&config.data_dir)
             .arg("--cache-dir")
@@ -374,35 +376,27 @@ impl Soloist {
             .arg("127.0.0.1:0")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        for pipe in [
-            child
-                .stdout
-                .take()
-                .map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
-            child
-                .stderr
-                .take()
-                .map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            std::thread::spawn(move || {
-                for line in BufReader::new(pipe).lines().map_while(Result::ok) {
-                    tracing::info!(target: "soloist", "{line}");
-                }
-            });
-        }
-        let child = Arc::new(Mutex::new(Some(child)));
+            .stderr(Stdio::piped());
+        let child = Arc::new(Mutex::new(None));
         let (events, receiver) = async_channel::unbounded();
 
-        // Waits for the exit.
+        // Starts it and waits for the exit.
+        let (started, start) = mpsc::channel();
         {
             let child = child.clone();
             let events = events.clone();
             std::thread::spawn(move || {
+                match command.spawn() {
+                    Ok(mut new) => {
+                        log_output(&mut new);
+                        *child.lock().unwrap_or_else(|e| e.into_inner()) = Some(new);
+                        let _ = started.send(Ok(()));
+                    }
+                    Err(err) => {
+                        let _ = started.send(Err(err));
+                        return;
+                    }
+                }
                 let code = loop {
                     let status = {
                         let mut guard = child.lock().unwrap_or_else(|e| e.into_inner());
@@ -422,6 +416,9 @@ impl Soloist {
                 });
             });
         }
+        start
+            .recv()
+            .unwrap_or_else(|err| Err(std::io::Error::other(err)))?;
 
         // Talks to it, once it has written its port.
         let data_dir = config.data_dir.clone();
@@ -575,6 +572,25 @@ impl Soloist {
 impl Drop for Soloist {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+/// Soloist's output goes into the log, on a thread for each pipe.
+fn log_output(child: &mut Child) {
+    let stdout = child
+        .stdout
+        .take()
+        .map(|p| Box::new(p) as Box<dyn Read + Send>);
+    let stderr = child
+        .stderr
+        .take()
+        .map(|p| Box::new(p) as Box<dyn Read + Send>);
+    for pipe in [stdout, stderr].into_iter().flatten() {
+        std::thread::spawn(move || {
+            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+                tracing::info!(target: "soloist", "{line}");
+            }
+        });
     }
 }
 
@@ -1081,6 +1097,48 @@ mod tests {
         let log_text = started(old);
         assert!(!log_text.contains("stdin:"), "{log_text}");
         assert!(log_text.contains("--api-key secret"), "{log_text}");
+    }
+
+    /// Started from a worker thread that ends (GLib's do after 15 s without
+    /// work): Soloist was killed with it.
+    #[test]
+    fn soloist_outlives_the_thread_that_started_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::TempDir::new().unwrap();
+        let binary = dir.path().join("soloist");
+        std::fs::write(
+            &binary,
+            "#!/bin/sh\n[ \"$1\" = --help ] && exit 0\nexec sleep 30\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let config = Config {
+            binary,
+            api_key: "secret".into(),
+            device_name: "Test".into(),
+            data_dir: dir.path().join("data"),
+            cache_dir: dir.path().join("cache"),
+            initial_volume: 40,
+        };
+        let (soloist, events) = std::thread::spawn(move || Soloist::start(&config).unwrap())
+            .join()
+            .unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(!matches!(events.try_recv(), Ok(Event::Exited { .. })));
+        drop(soloist);
+        // Its own end is still noticed.
+        while !matches!(events.recv_blocking(), Ok(Event::Exited { .. })) {}
+
+        // A binary that can't run is still an error.
+        let config = Config {
+            binary: dir.path().join("none"),
+            api_key: "secret".into(),
+            device_name: "Test".into(),
+            data_dir: dir.path().join("data"),
+            cache_dir: dir.path().join("cache"),
+            initial_volume: 40,
+        };
+        assert!(Soloist::start(&config).is_err());
     }
 
     #[test]

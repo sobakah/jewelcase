@@ -198,6 +198,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - The queue you open while a song has no lyrics stays open when the next one has some.
 - The mini player's seek bar follows the arrow keys, Page Up and Page Down, as the full
   player's does.
+- **Spotify Soloist started by Jewelcase** no longer stops by itself after a short
+  while.
 
 ## [1.4.2] — 2026-12-16
 
