@@ -70,6 +70,7 @@ All notable changes to Jewelcase are documented here. The format follows
   Wikipedia doesn't answer.
 - An artist keeps their portrait when downloading a newer one fails.
 - Artists whose MusicBrainz ID in the tags is wrong get a portrait and a biography too.
+- New releases are no longer missed when Deezer lists a release without a title.
 
 ## [1.4.2] — 2026-12-16
 

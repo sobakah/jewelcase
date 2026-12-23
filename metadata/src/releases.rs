@@ -137,10 +137,8 @@ impl Client {
                 &format!("/artist/{artist_id}/albums"),
                 &[("limit", &PAGE.to_string()), ("index", &index)],
             )?;
-            let found = parse_releases(&json);
-            let done = found.len() < PAGE as usize || json.get("next").is_none();
-            releases.extend(found);
-            if done {
+            releases.extend(parse_releases(&json));
+            if json.get("next").is_none() {
                 break;
             }
         }
