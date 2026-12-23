@@ -1028,12 +1028,13 @@ impl Spotify {
         let sid = spotify_id.to_owned();
         let (entries, snapshot) = self
             .call(move |client| {
-                let entries = client.playlist_items(&sid)?;
+                // The snapshot first: if the playlist changes while its songs
+                // are read, it's an old one and they're read again next time.
                 let snapshot = match snapshot {
                     Some(snapshot) => snapshot,
                     None => client.playlist(&sid)?.snapshot_id,
                 };
-                Ok((entries, snapshot))
+                Ok((client.playlist_items(&sid)?, snapshot))
             })
             .await?;
         let library = JewelcaseApplication::get().library();

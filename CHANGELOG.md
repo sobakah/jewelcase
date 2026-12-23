@@ -97,6 +97,8 @@ All notable changes to Jewelcase are documented here. The format follows
   through a slow music folder.
 - Changing a Spotify playlist's order could move another song if the playlist was also
   changed elsewhere and the connection failed while the change was sent.
+- A change made to a Spotify playlist elsewhere could be missed right after changing it
+  in Jewelcase.
 
 ## [1.4.2] — 2026-12-16
 
