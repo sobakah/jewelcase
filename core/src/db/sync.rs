@@ -411,12 +411,12 @@ impl Database {
                 |row| row.get(0),
             )
             .optional()?;
-        // Jewelcase keeps a playlist's times in seconds, the files in ms.
-        let mine = local
-            .map(|(_, m)| m * 1000)
-            .max(deleted_at)
-            .unwrap_or(i64::MIN);
-        if modified <= mine {
+        // Jewelcase keeps a playlist's times in seconds, the files in ms: compared in seconds, or
+        // the rest of the second would count as newer at every sync.
+        let seconds = modified / 1000;
+        let newer = local.is_none_or(|(_, mine)| seconds > mine)
+            && deleted_at.is_none_or(|at| modified > at);
+        if !newer {
             return Ok(false);
         }
         if playlist
@@ -437,14 +437,15 @@ impl Database {
         self.conn
             .execute("DELETE FROM playlist_deleted WHERE sync_id = ?1", [sync_id])?;
         let name = str_of(playlist, "name").unwrap_or_default();
-        let seconds = modified / 1000;
+        // The new time comes with the songs, below: cut short before them, the next sync has to
+        // take the playlist again.
         let id = match local {
-            Some((id, _)) => {
-                self.rename_playlist(id, name, seconds)?;
+            Some((id, mine)) => {
+                self.rename_playlist(id, name, mine)?;
                 id
             }
             None => {
-                let id = self.create_playlist(name, seconds)?;
+                let id = self.create_playlist(name, 0)?;
                 self.conn.execute(
                     "UPDATE playlist SET sync_id = ?2, created = ?3 WHERE id = ?1",
                     params![
@@ -1256,6 +1257,49 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// A playlist of the phone with one song to stream, changed at `modified` (ms).
+    fn phones_list(modified: i64) -> [(String, String); 1] {
+        [phone(json!({ "playlists": [
+            { "id": "p1", "name": "From the Phone", "created": 2_000, "modified": modified,
+              "deleted": false, "songs": [{ "uri": "spotify:track:s", "title": "Streamed",
+                "artists": ["Adele"], "durationMs": 180_000 }] }
+        ] }))]
+    }
+
+    fn item_ids(db: &Database) -> Vec<i64> {
+        db.ids("SELECT id FROM playlist_item ORDER BY position", [])
+            .unwrap()
+    }
+
+    #[test]
+    fn a_playlist_taken_from_the_phone_isnt_taken_again() {
+        let mut db = db_with_songs();
+        sync(&mut db, &phones_list(40_123));
+        let items = item_ids(&db);
+        assert_eq!(items.len(), 1);
+        sync(&mut db, &phones_list(40_123));
+        assert_eq!(item_ids(&db), items);
+        // Changed there: taken.
+        sync(&mut db, &phones_list(41_000));
+        assert_ne!(item_ids(&db), items);
+    }
+
+    #[test]
+    fn a_playlist_whose_songs_werent_stored_is_taken_at_the_next_sync() {
+        let mut db = db_with_songs();
+        db.conn
+            .execute_batch(
+                "CREATE TEMP TRIGGER fails BEFORE INSERT ON playlist_item
+                 BEGIN SELECT RAISE(ABORT, 'cut short'); END",
+            )
+            .unwrap();
+        let cut_short = db.sync(&ME, &phones_list(40_123), |_| true, &[], None, 9_000);
+        assert!(cut_short.is_err());
+        db.conn.execute_batch("DROP TRIGGER fails").unwrap();
+        sync(&mut db, &phones_list(40_123));
+        assert_eq!(item_ids(&db).len(), 1);
     }
 
     #[test]

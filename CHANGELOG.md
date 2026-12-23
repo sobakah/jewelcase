@@ -32,6 +32,8 @@ All notable changes to Jewelcase are documented here. The format follows
   the list of playlists for a while.
 - A Spotify artist with a comma in the name ("Tyler, The Creator") is no longer cut at
   it, also for other programs that show what plays.
+- Playlists changed on the phone are no longer replaced at every sync, which undid
+  choices such as *Always Play from Spotify* and set every song's date added to now.
 
 ## [1.4.2] — 2026-12-16
 
