@@ -506,12 +506,8 @@ impl Worker {
                             Err(()) => spotify_missing = true,
                         }
                     }
-                    // A source couldn't answer (too many requests,
-                    // offline): done otherwise, asked again in a day.
-                    let partial = spotify_missing || info.incomplete;
-                    if partial && meta.lookup_state.as_deref() == Some("done") {
-                        meta.lookup_state = Some("partial".into());
-                    }
+                    // A source couldn't answer (too many requests, offline).
+                    let mut partial = spotify_missing || info.incomplete;
                     meta.wikidata_id = info.links.wikidata_id;
                     meta.spotify_id = info.links.spotify_id;
                     meta.website = info.links.website;
@@ -523,13 +519,21 @@ impl Worker {
                         && artist.meta.portrait_source.as_deref() == Some("spotify");
                     if meta.portrait_key.is_none() && !keep_spotify {
                         for candidate in &info.portraits {
-                            if let Some(key) = self.fetch_portrait(candidate) {
-                                meta.portrait_key = Some(key);
-                                meta.portrait_source = Some(candidate.source.into());
-                                meta.portrait_attribution = candidate.attribution.clone();
-                                break;
+                            match self.fetch_portrait(candidate) {
+                                Ok(key) => {
+                                    meta.portrait_key = Some(key);
+                                    meta.portrait_source = Some(candidate.source.into());
+                                    meta.portrait_attribution = candidate.attribution.clone();
+                                    break;
+                                }
+                                Err(NoPortrait::NotDownloaded) => partial = true,
+                                Err(NoPortrait::Unusable) => {}
                             }
                         }
+                    }
+                    // Done otherwise, asked again in a day.
+                    if partial && meta.lookup_state.as_deref() == Some("done") {
+                        meta.lookup_state = Some("partial".into());
                     }
                     // Nothing new while a source couldn't answer: the
                     // photo from before stays.
@@ -561,22 +565,23 @@ impl Worker {
     }
 
     /// Downloads and caches a portrait; returns its key.
-    fn fetch_portrait(&self, candidate: &PortraitCandidate) -> Option<String> {
-        let data = match self.client.download(&candidate.url) {
-            Ok(data) => data,
-            Err(err) => {
-                tracing::info!("Portrait download failed: {err}");
-                return None;
+    fn fetch_portrait(&self, candidate: &PortraitCandidate) -> Result<String, NoPortrait> {
+        let data = self.client.download(&candidate.url).map_err(|err| {
+            tracing::info!("Portrait download failed: {err}");
+            if err.is_refused() {
+                NoPortrait::Unusable
+            } else {
+                NoPortrait::NotDownloaded
             }
-        };
+        })?;
         let key = covers::cover_key('o', &data);
         if !self.portraits.has(&key)
             && let Err(err) = self.portraits.generate(&key, data)
         {
             tracing::info!("Portrait can't be used: {err}");
-            return None;
+            return Err(NoPortrait::Unusable);
         }
-        Some(key)
+        Ok(key)
     }
 
     fn candidates(
@@ -610,7 +615,7 @@ impl Worker {
         candidates.extend(self.client.portrait_candidates(&query, &links, providers).0);
         Ok(candidates
             .into_iter()
-            .filter_map(|candidate| Some((self.fetch_portrait(&candidate)?, candidate)))
+            .filter_map(|candidate| Some((self.fetch_portrait(&candidate).ok()?, candidate)))
             .collect())
     }
 
@@ -881,6 +886,14 @@ impl Worker {
             .set_custom_portrait(artist_id, Some(&key))
             .map_err(|e| e.to_string())
     }
+}
+
+/// Why a portrait candidate gave no portrait.
+enum NoPortrait {
+    /// The server couldn't be asked: worth trying again.
+    NotDownloaded,
+    /// The picture is gone or can't be decoded.
+    Unusable,
 }
 
 /// Fills in what an earlier lookup found: the Spotify ID unless Wikidata

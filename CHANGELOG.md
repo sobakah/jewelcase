@@ -68,6 +68,7 @@ All notable changes to Jewelcase are documented here. The format follows
   analysed once it is there.
 - An artist's biography and links no longer disappear for a month when Wikidata or
   Wikipedia doesn't answer.
+- An artist keeps their portrait when downloading a newer one fails.
 
 ## [1.4.2] — 2026-12-16
 
