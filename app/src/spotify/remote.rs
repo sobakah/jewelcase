@@ -129,6 +129,11 @@ impl Spotify {
                 return;
             }
         }
+        // Soloist played for the phone: the device takes its place, instead
+        // of both being steered and shown.
+        if self.soloist_receiving() {
+            self.end_receiver(false);
+        }
         let weak = self.downgrade();
         player.enter_remote(&device.name, move |command| {
             if let Some(spotify) = weak.upgrade() {
