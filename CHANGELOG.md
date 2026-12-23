@@ -167,6 +167,8 @@ All notable changes to Jewelcase are documented here. The format follows
   was chosen twice.
 - Dragging a song in the queue while another one ends moves the dragged song, not the
   one after it.
+- Clicking a Spotify song that can't be played no longer starts the playlist from its
+  first song.
 
 ## [1.4.2] — 2026-12-16
 

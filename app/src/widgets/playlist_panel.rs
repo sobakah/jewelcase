@@ -1560,8 +1560,7 @@ impl PlaylistPanel {
             // Not in the library: shown, but can't play here. Spotify songs
             // say how to play them when clicked.
             line.add_css_class("unavailable");
-            // Spotify's local files don't stream either: only a copy here plays.
-            if entry.spotify_uri.is_none() || is_local_file(entry) {
+            if never_streams(entry) {
                 activatable = false;
                 row.set_tooltip_text(Some(&gettext("This song isn't in your library")));
             }
@@ -1700,7 +1699,6 @@ impl PlaylistPanel {
                 .filter(|e| e.track.is_none() && !streamed.contains_key(&e.id)),
             app.spotify().can_stream(),
         );
-        tell_skipped(self.playlist_id(), &skipped);
         let playable: Vec<(usize, TrackObject)> = entries
             .iter()
             .enumerate()
@@ -1712,7 +1710,16 @@ impl PlaylistPanel {
                 Some((i, TrackObject::new(track)))
             })
             .collect();
-        let start = start.and_then(|row| playable.iter().position(|(i, _)| *i == row));
+        let start = match start_among(playable.iter().map(|(row, _)| *row), start) {
+            Ok(start) => start,
+            // Not another song instead of the one clicked.
+            Err(row) => {
+                let clicked = Skipped::of(entries.get(row).into_iter(), app.spotify().can_stream());
+                tell_skipped(None, &clicked);
+                return;
+            }
+        };
+        tell_skipped(self.playlist_id(), &skipped);
         let name = imp
             .playlist
             .borrow()
@@ -2374,6 +2381,23 @@ fn is_local_file(entry: &PlaylistItem) -> bool {
         .is_some_and(|uri| uri.starts_with("spotify:local:"))
 }
 
+/// A song that isn't in the library and that Spotify never streams: one
+/// it doesn't know or doesn't offer, or its own local file.
+fn never_streams(entry: &PlaylistItem) -> bool {
+    entry.spotify_uri.is_none() || is_local_file(entry) || entry.match_state == "unavailable"
+}
+
+/// The place of the row `start` among the `playable` rows, `None` without
+/// one; `Err` with a row that can't play.
+fn start_among(
+    mut playable: impl Iterator<Item = usize>,
+    start: Option<usize>,
+) -> Result<Option<usize>, usize> {
+    start
+        .map(|row| playable.position(|r| r == row).ok_or(row))
+        .transpose()
+}
+
 /// The songs left out when a playlist plays, by why.
 #[derive(Debug, Default, PartialEq)]
 struct Skipped {
@@ -2934,6 +2958,23 @@ mod tests {
         assert!(!list_as(&sort, &library_only, own.clone(), true));
         assert!(list_as(&sort, &library_only, own, false));
         assert!(!library_only.get());
+    }
+
+    /// A click on a song that can't play started the playlist's first one.
+    #[test]
+    fn a_song_that_cant_play_doesnt_start_another() {
+        let playable = [0, 2, 5];
+        let start = |row| start_among(playable.into_iter(), row);
+        assert_eq!(start(None), Ok(None));
+        assert_eq!(start(Some(5)), Ok(Some(2)));
+        assert_eq!(start(Some(3)), Err(3));
+
+        let mut song = entry(Some("spotify:track:a"));
+        assert!(!never_streams(&song));
+        song.match_state = "unavailable".into();
+        assert!(never_streams(&song));
+        assert!(never_streams(&entry(Some("spotify:local:a:b:c:1"))));
+        assert!(never_streams(&entry(None)));
     }
 
     /// Spotify's local files without a copy here were counted as "only on
