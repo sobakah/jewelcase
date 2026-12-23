@@ -34,6 +34,8 @@ All notable changes to Jewelcase are documented here. The format follows
   it, also for other programs that show what plays.
 - Playlists changed on the phone are no longer replaced at every sync, which undid
   choices such as *Always Play from Spotify* and set every song's date added to now.
+- A playlist changed on the phone keeps the songs you chose here and the dates they were
+  added.
 
 ## [1.4.2] — 2026-12-16
 

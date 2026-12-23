@@ -117,6 +117,14 @@ impl Database {
     }
 
     fn merge(&mut self, file: &Value, device: &Device, folders: &[PathBuf]) -> Result<()> {
+        // Before the choices, which go to the entries there are.
+        let mut playlists_changed = false;
+        for playlist in list(file, "playlists") {
+            playlists_changed |= self.merge_playlist(playlist, folders)?;
+        }
+        if playlists_changed {
+            self.relink_playlists()?;
+        }
         for choice in list(file, "choices") {
             self.merge_choice(choice, folders)?;
         }
@@ -126,15 +134,7 @@ impl Database {
         for lyrics in list(file, "lyrics") {
             self.merge_lyrics(lyrics)?;
         }
-        self.merge_plays(list(file, "plays"), device, folders)?;
-        let mut playlists_changed = false;
-        for playlist in list(file, "playlists") {
-            playlists_changed |= self.merge_playlist(playlist, folders)?;
-        }
-        if playlists_changed {
-            self.relink_playlists()?;
-        }
-        Ok(())
+        self.merge_plays(list(file, "plays"), device, folders)
     }
 
     // Choices ------------------------------------------------------------------------------
@@ -461,6 +461,8 @@ impl Database {
                 id
             }
         };
+        let mut before = self.entries_before(id)?;
+        let choices = self.latest_choices()?;
         // Linked with a Spotify playlist (published on either side): this playlist stands for it,
         // its copy of the Spotify playlist goes (unless its own changes wait to be sent), and the
         // next Spotify sync reads it in (no snapshot). A file without the link keeps this one's.
@@ -484,6 +486,7 @@ impl Database {
             let free = match mirror {
                 Some((_, waiting)) if waiting > 0 => false,
                 Some((mirror, _)) => {
+                    before.extend(self.entries_before(mirror)?);
                     self.delete_playlist(mirror)?;
                     true
                 }
@@ -506,6 +509,7 @@ impl Database {
             };
             found.push(track);
         }
+        let mut before = EntriesBefore::new(before);
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM playlist_item WHERE playlist_id = ?1", [id])?;
         for (position, (song, track)) in songs.iter().zip(found).enumerate() {
@@ -523,22 +527,35 @@ impl Database {
             let uri = str_of(song, "uri");
             // A library song this side has, a Spotify song, or a library song it hasn't got.
             // In a linked playlist a song keeps its Spotify URI also when it plays from a file.
-            let keep_uri = linked.is_some() && uri.is_some();
-            let state = match (track, uri) {
-                (Some(_), Some(_)) if keep_uri => "matched",
-                (Some(_), _) => "local",
-                (None, Some(_)) => "spotify_only",
-                (None, None) => "unavailable",
+            let keep_uri = uri.is_some() && (linked.is_some() || track.is_none());
+            let old = before.take(uri, track, path.as_deref());
+            // The user's choice for this entry, else the one for the song elsewhere.
+            let choice = uri.and_then(|uri| {
+                old.as_ref()
+                    .filter(|old| old.uri.as_deref() == Some(uri))
+                    .and_then(|old| old.choice.clone())
+                    .or_else(|| choices.get(uri).filter(|_| keep_uri).cloned())
+            });
+            let (state, track) = match (&choice, track, uri) {
+                (Some(choice), ..) => match choice.track {
+                    Some(chosen) => ("user_matched", Some(chosen)),
+                    None => ("user_pinned_spotify", None),
+                },
+                (None, Some(_), Some(_)) if keep_uri => ("matched", track),
+                (None, Some(_), _) => ("local", track),
+                (None, None, Some(_)) => ("spotify_only", None),
+                (None, None, None) => ("unavailable", None),
             };
             tx.execute(
                 "INSERT INTO playlist_item (playlist_id, position, local_track_id, spotify_uri, isrc,
-                   title, artist, album, duration_ms, path, image_url, match_state)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                   title, artist, album, duration_ms, path, image_url, match_state, choice_at, added,
+                   declined_track_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     id,
                     position as i64,
                     track,
-                    if track.is_some() && !keep_uri { None } else { uri },
+                    uri.filter(|_| keep_uri || choice.is_some()),
                     str_of(song, "isrc"),
                     str_of(song, "title"),
                     artist,
@@ -547,6 +564,9 @@ impl Database {
                     path,
                     str_of(song, "imageUrl"),
                     state,
+                    choice.and_then(|c| c.at),
+                    old.as_ref().and_then(|old| old.added),
+                    old.as_ref().and_then(|old| old.declined),
                 ],
             )?;
         }
@@ -556,6 +576,48 @@ impl Database {
         )?;
         tx.commit()?;
         Ok(true)
+    }
+
+    /// What only this side knows about a playlist's entries, to keep when the other device's
+    /// version replaces them.
+    fn entries_before(&self, id: i64) -> Result<Vec<EntryBefore>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT spotify_uri, local_track_id, path, match_state, choice_at, added,
+               declined_track_id
+             FROM playlist_item WHERE playlist_id = ?1 ORDER BY position",
+        )?;
+        Ok(stmt
+            .query_map([id], |row| {
+                let track: Option<i64> = row.get(1)?;
+                Ok(EntryBefore {
+                    uri: row.get(0)?,
+                    track,
+                    path: row.get(2)?,
+                    choice: Choice::read(&row.get::<_, String>(3)?, track, row.get(4)?),
+                    added: row.get(5)?,
+                    declined: row.get(6)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The latest choice for each Spotify song, of all playlists.
+    fn latest_choices(&self) -> Result<HashMap<String, Choice>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT spotify_uri, match_state, local_track_id, choice_at FROM playlist_item
+             WHERE spotify_uri IS NOT NULL
+               AND match_state IN ('user_matched', 'user_pinned_spotify')
+             ORDER BY COALESCE(choice_at, 0)",
+        )?;
+        let mut choices = HashMap::new();
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let choice = Choice::read(&row.get::<_, String>(1)?, row.get(2)?, row.get(3)?);
+            if let Some(choice) = choice {
+                choices.insert(row.get(0)?, choice);
+            }
+        }
+        Ok(choices)
     }
 
     // Finding the other device's songs ---------------------------------------------------------
@@ -843,6 +905,90 @@ impl Database {
             file["aliases"] = Value::String(aliases.to_owned());
         }
         Ok(file)
+    }
+}
+
+/// What the user chose for a Spotify song in a playlist.
+#[derive(Debug, Clone)]
+struct Choice {
+    /// The library song; `None`: always from Spotify.
+    track: Option<i64>,
+    /// Unix ms; `None`: from before the sync.
+    at: Option<i64>,
+}
+
+impl Choice {
+    /// An entry's choice, if there is one (and its file).
+    fn read(state: &str, track: Option<i64>, at: Option<i64>) -> Option<Self> {
+        match (state, track) {
+            ("user_matched", Some(_)) => Some(Self { track, at }),
+            ("user_pinned_spotify", _) => Some(Self { track: None, at }),
+            _ => None,
+        }
+    }
+}
+
+/// A playlist's entry before the other device's version replaced it.
+#[derive(Debug)]
+struct EntryBefore {
+    uri: Option<String>,
+    track: Option<i64>,
+    path: Option<String>,
+    choice: Option<Choice>,
+    added: Option<i64>,
+    declined: Option<i64>,
+}
+
+/// The entries before, each found once: by its Spotify URI, else its library song, else its path.
+struct EntriesBefore {
+    /// `None`: taken.
+    entries: Vec<Option<EntryBefore>>,
+    by_uri: HashMap<String, Vec<usize>>,
+    by_track: HashMap<i64, Vec<usize>>,
+    by_path: HashMap<String, Vec<usize>>,
+}
+
+impl EntriesBefore {
+    fn new(entries: Vec<EntryBefore>) -> Self {
+        let mut by_uri: HashMap<_, Vec<_>> = HashMap::new();
+        let mut by_track: HashMap<_, Vec<_>> = HashMap::new();
+        let mut by_path: HashMap<_, Vec<_>> = HashMap::new();
+        for (i, entry) in entries.iter().enumerate() {
+            if let Some(uri) = &entry.uri {
+                by_uri.entry(uri.clone()).or_default().push(i);
+            }
+            if let Some(track) = entry.track {
+                by_track.entry(track).or_default().push(i);
+            }
+            if let Some(path) = &entry.path {
+                by_path.entry(path.clone()).or_default().push(i);
+            }
+        }
+        Self {
+            entries: entries.into_iter().map(Some).collect(),
+            by_uri,
+            by_track,
+            by_path,
+        }
+    }
+
+    fn take(
+        &mut self,
+        uri: Option<&str>,
+        track: Option<i64>,
+        path: Option<&str>,
+    ) -> Option<EntryBefore> {
+        let found = [
+            uri.and_then(|uri| self.by_uri.get(uri)),
+            track.and_then(|track| self.by_track.get(&track)),
+            path.and_then(|path| self.by_path.get(path)),
+        ]
+        .into_iter()
+        .flatten()
+        .flatten()
+        .copied()
+        .find(|i| self.entries[*i].is_some())?;
+        self.entries[found].take()
     }
 }
 
@@ -1284,6 +1430,113 @@ mod tests {
         // Changed there: taken.
         sync(&mut db, &phones_list(41_000));
         assert_ne!(item_ids(&db), items);
+    }
+
+    /// URI, state, the choice's time, date added.
+    type Entry = (Option<String>, String, Option<i64>, Option<i64>);
+
+    /// The entries of a synced playlist.
+    fn entries(db: &Database, sync_id: &str) -> Vec<Entry> {
+        db.conn
+            .prepare(
+                "SELECT i.spotify_uri, i.match_state, i.choice_at, i.added
+                 FROM playlist_item i JOIN playlist p ON p.id = i.playlist_id
+                 WHERE p.sync_id = ?1 ORDER BY i.position",
+            )
+            .unwrap()
+            .query_map([sync_id], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_change_on_the_phone_keeps_choices_and_dates_of_this_side() {
+        let mut db = db_with_songs();
+        let songs = |more: &[Value]| {
+            let mut songs = vec![
+                json!({ "uri": "spotify:track:a", "title": "A", "artists": ["Adele"] }),
+                json!({ "path": "Adele/25/02.flac", "title": "Send My Love" }),
+                json!({ "uri": "spotify:track:c", "path": "Adele/25/01.flac", "title": "Hello" }),
+            ];
+            songs.extend_from_slice(more);
+            songs
+        };
+        let list = |modified: i64, songs: Vec<Value>| {
+            [phone(json!({ "playlists": [{ "id": "p1", "name": "Mixed",
+                "created": 1_000, "modified": modified, "deleted": false, "spotify": "sp",
+                "songs": songs }] }))]
+        };
+        sync(&mut db, &list(40_000, songs(&[])));
+        db.conn
+            .execute_batch("UPDATE playlist_item SET added = 10 + position")
+            .unwrap();
+        let hello = item_ids(&db)[2];
+        db.pin_spotify(hello).unwrap();
+        let at = entries(&db, "p1")[2].2;
+        assert!(at.is_some());
+
+        let new = json!({ "uri": "spotify:track:c", "title": "Hello", "artists": ["Adele"] });
+        sync(&mut db, &list(50_000, songs(&[new])));
+        let after = entries(&db, "p1");
+        let uri = |uri: &str| Some(format!("spotify:track:{uri}"));
+        let pinned = "user_pinned_spotify".to_owned();
+        assert_eq!(
+            after[..3],
+            [
+                (uri("a"), "spotify_only".into(), None, Some(10)),
+                (None, "local".into(), None, Some(11)),
+                (uri("c"), pinned.clone(), at, Some(12)),
+            ]
+        );
+        // The song once more, new: the choice counts for it too.
+        assert_eq!((&after[3].1, after[3].2), (&pinned, at));
+        assert_ne!(after[3].3, Some(12));
+    }
+
+    #[test]
+    fn a_playlist_takes_over_the_choices_of_its_spotify_copy() {
+        let mut db = db_with_songs();
+        db.conn
+            .execute_batch(
+                "INSERT INTO playlist (id, name, created, modified, source, spotify_id)
+                 VALUES (7, 'Mixed', 1, 1, 'spotify', 'sp');
+                 INSERT INTO playlist_item (playlist_id, position, spotify_uri, title, match_state,
+                   choice_at, added)
+                 VALUES (7, 0, 'spotify:track:a', 'A', 'user_pinned_spotify', 90, 10);",
+            )
+            .unwrap();
+        let files = [phone(json!({ "playlists": [{ "id": "p1", "name": "Mixed",
+            "created": 1_000, "modified": 40_000, "deleted": false, "spotify": "sp",
+            "songs": [{ "uri": "spotify:track:a", "title": "A" }] }] }))];
+        sync(&mut db, &files);
+        assert_eq!(
+            entries(&db, "p1"),
+            [(
+                Some("spotify:track:a".into()),
+                "user_pinned_spotify".into(),
+                Some(90),
+                Some(10)
+            )]
+        );
+    }
+
+    #[test]
+    fn a_choice_comes_with_the_playlist_it_is_for() {
+        let mut db = db_with_songs();
+        let files = [phone(json!({
+            "choices": [{ "uri": "spotify:track:s", "choice": "spotify", "at": 100 }],
+            "playlists": [{ "id": "p1", "name": "New", "created": 1_000, "modified": 40_000,
+                "deleted": false, "songs": [{ "uri": "spotify:track:s", "title": "S" }] }]
+        }))];
+        sync(&mut db, &files);
+        let entry = &entries(&db, "p1")[0];
+        assert_eq!(
+            (entry.1.as_str(), entry.2),
+            ("user_pinned_spotify", Some(100))
+        );
     }
 
     #[test]
