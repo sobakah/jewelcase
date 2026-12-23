@@ -218,11 +218,8 @@ impl JewelcaseApplication {
                 // Closing (instead of quit()) runs close_request, which saves
                 // the window state; the app exits with its last window.
                 for window in app.windows() {
-                    // An open dialog would take the close request itself.
-                    if let Some(dialog) = window
-                        .downcast_ref::<adw::ApplicationWindow>()
-                        .and_then(|w| w.visible_dialog())
-                    {
+                    // Any open dialog would stop the close request.
+                    for dialog in open_dialogs(&window).iter().rev() {
                         dialog.force_close();
                     }
                     window.close();
@@ -389,6 +386,14 @@ impl JewelcaseApplication {
             .build();
         about.present(self.active_window().as_ref());
     }
+}
+
+/// The window's dialogs, the uppermost last.
+fn open_dialogs(window: &gtk::Window) -> Vec<adw::Dialog> {
+    window
+        .downcast_ref::<adw::ApplicationWindow>()
+        .map(|window| window.dialogs().iter().flatten().collect())
+        .unwrap_or_default()
 }
 
 impl Default for JewelcaseApplication {

@@ -124,6 +124,7 @@ All notable changes to Jewelcase are documented here. The format follows
   with an empty text (new albums from cdport, the sync folder and its devices).
 - The message about files that couldn't be read comes once per file, not with every
   check of the music folders; *Rescan Library* shows it again.
+- Ctrl+Q quits also when a dialog is open over another one.
 
 ## [1.4.2] — 2026-12-16
 
