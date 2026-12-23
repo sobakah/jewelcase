@@ -103,7 +103,7 @@ The library and the player are two layers of an `AdwBottomSheet`: the mini playe
 ### 4.2 Artist page
 
 - Albums, EPs and singles, soundtracks and collaborations have a section each.
-- **Appears On** lists the artist's songs on other artists' albums, folded up. A member of a group finds their solo songs there.
+- **Appears On** lists the artist's songs on other artists' albums, always shown, after their own releases. A member of a group finds their solo songs there.
 - **Popular** shows the songs you played most. Deezer's top songs can stand beside them; one that isn't in the library is looked for on Spotify only when clicked, so a page costs no requests.
 - **On Spotify** lists the releases you don't have (§9.8).
 - Links and the biography come from §8. A Spotify artist's come from the Wikidata item that has their Spotify ID, which is exact.
