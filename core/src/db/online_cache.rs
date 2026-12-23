@@ -302,23 +302,23 @@ impl Database {
         Ok(())
     }
 
-    /// The Spotify URI found for a Deezer song (`Some(None)`: not found),
-    /// and when it was asked.
-    pub fn deezer_spotify_match(&self, deezer_id: i64) -> Result<Option<(Option<String>, i64)>> {
-        Ok(self
+    /// The Spotify URI found for a Deezer song.
+    pub fn deezer_spotify_match(&self, deezer_id: i64) -> Result<Option<String>> {
+        let uri: Option<Option<String>> = self
             .conn
             .query_row(
-                "SELECT uri, checked FROM deezer_spotify_match WHERE deezer_id = ?1",
+                "SELECT uri FROM deezer_spotify_match WHERE deezer_id = ?1",
                 [deezer_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| row.get(0),
             )
-            .optional()?)
+            .optional()?;
+        Ok(uri.flatten())
     }
 
     pub fn store_deezer_spotify_match(
         &mut self,
         deezer_id: i64,
-        uri: Option<&str>,
+        uri: &str,
         now: i64,
     ) -> Result<()> {
         self.conn.execute(
@@ -390,11 +390,11 @@ mod tests {
             Some((Some("id".into()), 6))
         );
 
-        db.store_deezer_spotify_match(7, Some("spotify:track:y"), 8)
+        db.store_deezer_spotify_match(7, "spotify:track:y", 8)
             .unwrap();
         assert_eq!(
             db.deezer_spotify_match(7).unwrap(),
-            Some((Some("spotify:track:y".into()), 8))
+            Some("spotify:track:y".into())
         );
     }
 
@@ -450,7 +450,8 @@ mod tests {
         let mut db = Database::open_in_memory().unwrap();
         db.store_spotify_album_tracks("a", "[]", 1).unwrap();
         db.store_spotify_artist_match("A", Some("id"), 1).unwrap();
-        db.store_deezer_spotify_match(1, None, 1).unwrap();
+        db.store_deezer_spotify_match(1, "spotify:track:x", 1)
+            .unwrap();
         db.store_spotify_artist_bio(
             "id",
             &SpotifyArtistBio {
@@ -541,8 +542,10 @@ mod tests {
             .unwrap();
         db.store_discography("new artist", &[album("listed new")], 100, None)
             .unwrap();
-        db.store_deezer_spotify_match(1, None, 10).unwrap();
-        db.store_deezer_spotify_match(2, None, 100).unwrap();
+        db.store_deezer_spotify_match(1, "spotify:track:x", 10)
+            .unwrap();
+        db.store_deezer_spotify_match(2, "spotify:track:x", 100)
+            .unwrap();
         db.set_romanized("old", None, 10).unwrap();
         db.set_romanized("new", None, 100).unwrap();
         for (id, checked) in [("old", 10), ("new", 100)] {
@@ -610,9 +613,9 @@ mod tests {
             .unwrap();
         db.store_spotify_artist_match("New", Some("id"), 100)
             .unwrap();
-        db.store_deezer_spotify_match(1, Some("spotify:track:a"), 10)
+        db.store_deezer_spotify_match(1, "spotify:track:a", 10)
             .unwrap();
-        db.store_deezer_spotify_match(2, Some("spotify:track:b"), 100)
+        db.store_deezer_spotify_match(2, "spotify:track:b", 100)
             .unwrap();
         db.set_romanized("old", None, 10).unwrap();
         db.store_spotify_artist(&SpotifyArtist {

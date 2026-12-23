@@ -1827,8 +1827,7 @@ mod tests {
         let (queued, recent, logged) = (song("queued"), song("recent"), song("logged"));
         let popular = song("popular");
         song("looked at");
-        db.store_deezer_spotify_match(1, Some("popular"), 1)
-            .unwrap();
+        db.store_deezer_spotify_match(1, "popular", 1).unwrap();
         db.save_queue(&QueueSnapshot {
             items: vec![SnapshotItem {
                 track_id: queued,

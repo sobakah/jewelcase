@@ -266,7 +266,7 @@ impl DeezerSong {
             .and_then(|t| app.spotify().stand_in_uri(t.id()))
             && let Some(mut db) = app.library().db()
             && let Err(err) =
-                db.store_deezer_spotify_match(song.id as i64, Some(&uri), crate::metadata::now())
+                db.store_deezer_spotify_match(song.id as i64, &uri, crate::metadata::now())
         {
             tracing::warn!("Cannot keep the song's Spotify match: {err}");
         }
@@ -347,8 +347,8 @@ fn kept_match(deezer_id: u64) -> Option<TrackObject> {
     let library = JewelcaseApplication::get().library();
     let id = {
         let db = library.db()?;
-        let (uri, _) = db.deezer_spotify_match(deezer_id as i64).ok()??;
-        db.stream_track_for_uri(&uri?).ok()??
+        let uri = db.deezer_spotify_match(deezer_id as i64).ok()??;
+        db.stream_track_for_uri(&uri).ok()??
     };
     library.tracks(&[id]).remove(&id).map(TrackObject::new)
 }
