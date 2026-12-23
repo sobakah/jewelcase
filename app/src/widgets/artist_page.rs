@@ -581,10 +581,7 @@ impl ArtistPage {
 
     fn fill_sections(&self) {
         let imp = self.imp();
-        while let Some(child) = imp.sections.first_child() {
-            imp.sections.remove(&child);
-        }
-        imp.flows.borrow_mut().clear();
+        self.clear_sections();
         let library = JewelcaseApplication::get().library();
         let albums = library.artist_albums(self.artist_id());
 
@@ -998,10 +995,8 @@ impl ArtistPage {
         );
     }
 
-    fn add_spotify_section(&self, title: &str, albums: Vec<jewelcase_core::db::SpotifyAlbum>) {
-        if albums.is_empty() {
-            return;
-        }
+    /// A new section with this title: its flow box, for the tiles.
+    fn album_flow(&self, title: &str) -> gtk::FlowBox {
         let section = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
@@ -1013,6 +1008,9 @@ impl ArtistPage {
                 .css_classes(["title-4"])
                 .build(),
         );
+        // A fixed column count (see size_allocate), so a section with few
+        // releases doesn't stretch its tiles: albums, EPs and singles all
+        // look the same size.
         let columns = self.imp().columns.get().max(1);
         let flow = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -1027,6 +1025,17 @@ impl ArtistPage {
             .halign(gtk::Align::Start)
             .activate_on_single_click(true)
             .build();
+        section.append(&flow);
+        self.imp().sections.append(&section);
+        self.imp().flows.borrow_mut().push(flow.clone());
+        flow
+    }
+
+    fn add_spotify_section(&self, title: &str, albums: Vec<jewelcase_core::db::SpotifyAlbum>) {
+        if albums.is_empty() {
+            return;
+        }
+        let flow = self.album_flow(title);
         let mut covers = Vec::new();
         let mut urls = Vec::new();
         // Plain tiles, opened by the flow box (click, Enter), like the
@@ -1062,9 +1071,6 @@ impl ArtistPage {
                 }
             }
         });
-        section.append(&flow);
-        self.imp().sections.append(&section);
-        self.imp().flows.borrow_mut().push(flow);
     }
 
     fn show_spotify_album(&self, album: &jewelcase_core::db::SpotifyAlbum) {
@@ -1077,34 +1083,7 @@ impl ArtistPage {
         if albums.is_empty() {
             return;
         }
-        let section = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .build();
-        section.append(
-            &gtk::Label::builder()
-                .label(title)
-                .xalign(0.0)
-                .css_classes(["title-4"])
-                .build(),
-        );
-        // A fixed column count (see size_allocate), so a section with few
-        // releases doesn't stretch its tiles: albums, EPs and singles all
-        // look the same size.
-        let columns = self.imp().columns.get().max(1);
-        let flow = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .homogeneous(true)
-            // At least one (a fixed minimum: with the current count, an
-            // album beside the page waited for the columns to drop; with
-            // two, a page as narrow as the window was cut off).
-            .min_children_per_line(1)
-            .max_children_per_line(columns)
-            .column_spacing(TILE_SPACING as u32)
-            .row_spacing(TILE_SPACING as u32)
-            .halign(gtk::Align::Start)
-            .activate_on_single_click(true)
-            .build();
+        let flow = self.album_flow(title);
         for album in albums {
             let tile = AlbumTile::new();
             // Only cover and title: the page is the artist (§4.2).
@@ -1121,9 +1100,6 @@ impl ArtistPage {
                 }
             }
         ));
-        section.append(&flow);
-        self.imp().sections.append(&section);
-        self.imp().flows.borrow_mut().push(flow);
     }
 
     fn apply_columns(&self) {
