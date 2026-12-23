@@ -342,11 +342,7 @@ impl Puller {
             match self.fetch(file, &mut record, &mut |bytes| {
                 report(bytes, Some(&file.path))
             }) {
-                Ok(()) => {
-                    unanswered = 0;
-                    record.files.insert(file.path.clone(), Pulled::from(file));
-                    self.record.save(&record)?;
-                }
+                Ok(()) => unanswered = 0,
                 Err(PullError::Stopped) => return Err(PullError::Stopped),
                 // The login fails for every file.
                 Err(err @ PullError::Nas(DavError::Login)) => return Err(err),
@@ -411,7 +407,7 @@ impl Puller {
         Ok(failed)
     }
 
-    /// Downloads `file` into place.
+    /// Downloads `file` into place and records it.
     fn fetch(
         &self,
         file: &RemoteFile,
@@ -490,6 +486,7 @@ impl Puller {
         }
         self.target.commit(&file.path, file.modified)?;
         record.parts.remove(&file.path);
+        record.files.insert(file.path.clone(), version);
         self.record.save(record)?;
         Ok(())
     }
