@@ -89,13 +89,7 @@ fn move_chosen_covers(db: &mut Database) {
 /// (§9.5), in one place for the main thread and a worker.
 fn load_library(db: &mut Database, aliases: &Aliases) -> jewelcase_core::db::Result<LoadedLibrary> {
     let index = jewelcase_core::matching::MatchIndex::new(db.match_tracks()?, aliases);
-    if !db.linked_playlists()?.is_empty() {
-        match db.rematch_spotify_items(&index) {
-            Ok(0) => {}
-            Ok(changed) => tracing::info!("{changed} Spotify playlist entries matched again"),
-            Err(err) => tracing::warn!("Cannot match Spotify entries: {err}"),
-        }
-    }
+    rematch_spotify(db, &index);
     Ok(LoadedLibrary {
         albums: db.albums()?,
         genres: db.album_genres()?,
@@ -103,6 +97,16 @@ fn load_library(db: &mut Database, aliases: &Aliases) -> jewelcase_core::db::Res
         artists: db.artists()?,
         index,
     })
+}
+
+/// Matches the Spotify songs of all playlists again (local ones have some
+/// too).
+fn rematch_spotify(db: &mut Database, index: &jewelcase_core::matching::MatchIndex) {
+    match db.rematch_spotify_items(index) {
+        Ok(0) => {}
+        Ok(changed) => tracing::info!("{changed} Spotify playlist entries matched again"),
+        Err(err) => tracing::warn!("Cannot match Spotify entries: {err}"),
+    }
 }
 
 /// How long a scan that reads songs or makes covers runs before the banner
@@ -1255,19 +1259,9 @@ impl Library {
 
     /// New or removed songs: Spotify entries are matched again (§9.5).
     fn rematch_spotify(&self) {
-        let linked = self
-            .db()
-            .and_then(|db| db.linked_playlists().ok())
-            .is_some_and(|l| !l.is_empty());
-        if !linked {
-            return;
-        }
         let index = self.match_index();
-        let Some(mut db) = self.db() else { return };
-        match db.rematch_spotify_items(&index) {
-            Ok(0) => {}
-            Ok(changed) => tracing::info!("{changed} Spotify playlist entries matched again"),
-            Err(err) => tracing::warn!("Cannot match Spotify entries: {err}"),
+        if let Some(mut db) = self.db() {
+            rematch_spotify(&mut db, &index);
         }
     }
 
@@ -1979,6 +1973,40 @@ fn spotify_cover(source: &str, linked: bool, key: Option<String>) -> Option<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Also when no playlist is linked with Spotify.
+    #[test]
+    fn new_files_take_over_spotify_songs_in_local_playlists() {
+        let mut db = Database::open_in_memory().unwrap();
+        let song = db
+            .stream_track_id(&jewelcase_core::db::StreamInfo {
+                uri: "spotify:track:h".into(),
+                title: "Hello".into(),
+                artist: Some("Adele".into()),
+                duration_ms: 180_000,
+                ..Default::default()
+            })
+            .unwrap();
+        let playlist = db.create_playlist("Mine", 1).unwrap();
+        db.add_streams_to_playlist(playlist, &[song], 1).unwrap();
+        let file = jewelcase_core::db::ScannedFile {
+            path: "/m/hello.flac".into(),
+            mtime: 1,
+            size: 1,
+            tags: jewelcase_core::library::tags::TrackTags {
+                title: Some("Hello".into()),
+                artist: Some("Adele".into()),
+                duration_ms: 180_000,
+                ..Default::default()
+            },
+            cover_key: None,
+        };
+        db.upsert_tracks(&[file], 1).unwrap();
+        load_library(&mut db, &Aliases::default()).unwrap();
+        let entry = &db.playlist_items(playlist).unwrap()[0];
+        assert_eq!(entry.match_state, "matched");
+        assert!(entry.track.is_some());
+    }
 
     /// A scan that only looks for changes never shows the banner; one
     /// that reads songs shows it once it has run a while, not at once (it

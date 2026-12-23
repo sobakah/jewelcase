@@ -52,6 +52,8 @@ All notable changes to Jewelcase are documented here. The format follows
   week.
 - **Songs a scan just added** could be missing from the albums and the search when their
   analysis stored something at the same moment.
+- New files take over the Spotify songs in your own playlists also when no playlist is
+  synced with Spotify.
 
 ## [1.4.2] — 2026-12-16
 
