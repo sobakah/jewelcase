@@ -471,6 +471,7 @@ impl Spotify {
             .is_some_and(|last| !last.is_empty() && last != user_id);
         if other {
             tracing::info!("Connected with another Spotify account; forgetting the other one's");
+            self.forget_requests();
             if let Err(err) = db.forget_spotify() {
                 tracing::warn!("Cannot remove the Spotify playlists: {err}");
             }
@@ -507,6 +508,7 @@ impl Spotify {
         // A call still running refreshes no login back into the keyring.
         self.imp().login_generation.set(0);
         self.imp().client.replace(None);
+        self.forget_requests();
         self.imp().user_id.replace(None);
         self.imp().account_name.replace(None);
         self.notify_account_name();
@@ -530,6 +532,7 @@ impl Spotify {
         self.play_here(false);
         self.imp().login_generation.set(0);
         self.imp().client.replace(None);
+        self.forget_requests();
         self.imp().user_id.replace(None);
         self.imp().account_name.replace(None);
         self.notify_account_name();

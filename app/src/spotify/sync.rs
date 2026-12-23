@@ -70,6 +70,20 @@ pub struct SyncState {
     removed: Vec<(String, std::time::Instant)>,
 }
 
+impl SyncState {
+    /// The login is gone, or another account's: what was asked for with it
+    /// doesn't run with the next one.
+    fn forget_requests(&mut self) {
+        self.full = false;
+        self.flush = false;
+        self.playlists.clear();
+        self.resolve.clear();
+        self.create.clear();
+        self.remove.clear();
+        self.publishing.clear();
+    }
+}
+
 /// A retry to come: its timer, and when it's due.
 #[derive(Default)]
 struct Retry(Option<(glib::SourceId, std::time::Instant)>);
@@ -600,6 +614,11 @@ impl Spotify {
         if self.imp().syncing.replace(syncing) != syncing {
             self.notify_syncing();
         }
+    }
+
+    /// Drops what the sync was still to do (see `SyncState`).
+    pub(super) fn forget_requests(&self) {
+        self.imp().sync.borrow_mut().forget_requests();
     }
 
     /// Reads the user's playlists (after connecting, on start, "Refresh").
@@ -1866,6 +1885,11 @@ impl Spotify {
         if ask && dialog.choose_future(Some(parent)).await != "create" {
             return false;
         }
+        // Disconnected while the dialog was open.
+        if !self.is_connected() {
+            self.message(&answer_error(&Error::LoggedOut));
+            return false;
+        }
         for (check, (item, _, uri, _, _)) in checks.iter().zip(&likely) {
             if check.is_active() {
                 sure.push((*item, uri.clone(), true));
@@ -2180,6 +2204,28 @@ mod tests {
         assert!(cover_wanted(Some("s0"), "s1", true));
         assert!(cover_wanted(Some("s1"), "s1", false));
         assert!(!cover_wanted(Some("s1"), "s1", true));
+    }
+
+    /// "Create on Spotify" did nothing for a playlist whose creation was
+    /// still waiting when the account was disconnected.
+    #[test]
+    fn a_disconnect_forgets_what_was_asked_for() {
+        let mut state = SyncState {
+            full: true,
+            playlists: vec![1],
+            ..Default::default()
+        };
+        state.publishing.insert(2);
+        state.create.push(Creation {
+            id: 2,
+            name: "Trip".into(),
+            found: Vec::new(),
+        });
+        state.remove.push((3, true));
+        state.forget_requests();
+        assert!(!state.full && state.playlists.is_empty());
+        assert!(state.create.is_empty() && state.remove.is_empty());
+        assert!(state.publishing.insert(2));
     }
 
     #[test]

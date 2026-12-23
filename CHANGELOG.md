@@ -111,6 +111,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - A new Spotify login is no longer lost when the old one is refused at the same moment.
 - When Spotify refuses the saved login at start, Jewelcase says why instead of trying
   every minute.
+- Create on Spotify works again for a playlist whose creation was cut short by a
+  disconnect.
 
 ## [1.4.2] — 2026-12-16
 
