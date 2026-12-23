@@ -1682,14 +1682,12 @@ impl PlaylistPanel {
         if app.spotify().can_stream()
             && let Some(mut db) = app.library().db()
         {
-            for entry in entries
+            let items: Vec<i64> = entries
                 .iter()
                 .filter(|e| e.track.is_none() && streamable(e))
-            {
-                if let Ok(Some(id)) = db.stream_track_for_item(entry.id) {
-                    streamed.insert(entry.id, id);
-                }
-            }
+                .map(|e| e.id)
+                .collect();
+            streamed = db.stream_tracks_for_items(&items).unwrap_or_default();
         }
         let stand_ins = app
             .library()
@@ -2296,19 +2294,22 @@ fn entry_object(entry: &PlaylistItem) -> Option<TrackObject> {
 /// `entry_track_id` for many entries at once (one database use), in
 /// order; `None` for entries without a song.
 fn entry_track_ids(entries: &[PlaylistItem]) -> Vec<Option<i64>> {
-    let library = JewelcaseApplication::get().library();
-    let mut db = library.db();
+    let streamed: Vec<i64> = entries
+        .iter()
+        .filter(|entry| entry.track.is_none())
+        .map(|entry| entry.id)
+        .collect();
+    let mut streams = std::collections::HashMap::new();
+    if !streamed.is_empty()
+        && let Some(mut db) = JewelcaseApplication::get().library().db()
+    {
+        streams = db.stream_tracks_for_items(&streamed).unwrap_or_default();
+    }
     entries
         .iter()
-        .map(|entry| {
-            if let Some(track) = &entry.track {
-                return Some(track.record.id);
-            }
-            entry
-                .spotify_uri
-                .as_deref()
-                .filter(|uri| uri.starts_with("spotify:track:"))?;
-            db.as_mut()?.stream_track_for_item(entry.id).ok()?
+        .map(|entry| match &entry.track {
+            Some(track) => Some(track.record.id),
+            None => streams.get(&entry.id).copied(),
         })
         .collect()
 }

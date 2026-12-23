@@ -504,12 +504,11 @@ impl Spotify {
         };
         let library = JewelcaseApplication::get().library();
         let index = library.match_index();
-        let mut db = library.db()?;
-        let ids: Vec<(i64, &jewelcase_spotify::AlbumTrack)> = tracks
+        let local: Vec<Option<i64>> = tracks
             .iter()
-            .filter_map(|entry| {
+            .map(|entry| {
                 let track = &entry.track;
-                let local = index
+                index
                     .find(&RemoteTrack {
                         title: track.name.clone(),
                         artists: track.artists.clone(),
@@ -518,13 +517,25 @@ impl Spotify {
                         isrc: track.isrc.clone(),
                     })
                     .filter(|(_, confidence)| *confidence == Confidence::Sure)
-                    .map(|(id, _)| id);
-                let id = local
-                    .or_else(|| db.stream_track_id(&crate::spotify::stream_info(track)).ok())?;
-                Some((id, entry))
+                    .map(|(id, _)| id)
             })
             .collect();
-        drop(db);
+        let streamed: Vec<_> = tracks
+            .iter()
+            .zip(&local)
+            .filter(|(_, local)| local.is_none())
+            .map(|(entry, _)| crate::spotify::stream_info(&entry.track))
+            .collect();
+        let mut streamed = library
+            .db()?
+            .stream_track_ids(&streamed)
+            .unwrap_or_default()
+            .into_iter();
+        let ids: Vec<(i64, &jewelcase_spotify::AlbumTrack)> = tracks
+            .iter()
+            .zip(local)
+            .filter_map(|(entry, local)| Some((local.or_else(|| streamed.next())?, entry)))
+            .collect();
         let mut found = library.tracks(&ids.iter().map(|(id, _)| *id).collect::<Vec<_>>());
         Some(
             ids.into_iter()

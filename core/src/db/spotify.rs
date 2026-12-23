@@ -103,6 +103,41 @@ fn entry_list(
         .collect()
 }
 
+/// Stores a Spotify song to stream, writing only what differs; returns its
+/// (negative) track ID.
+pub(super) fn store_stream(
+    conn: &rusqlite::Connection,
+    info: &StreamInfo,
+) -> rusqlite::Result<i64> {
+    conn.prepare_cached(
+        "INSERT INTO stream_track (uri, title, artist, album, duration_ms, isrc, image_url,
+           first_artist)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(uri) DO UPDATE SET title = excluded.title, artist = excluded.artist,
+           first_artist = COALESCE(excluded.first_artist, first_artist),
+           album = excluded.album, duration_ms = excluded.duration_ms,
+           isrc = COALESCE(excluded.isrc, isrc),
+           image_url = COALESCE(excluded.image_url, image_url)
+         WHERE title IS NOT excluded.title OR artist IS NOT excluded.artist
+           OR first_artist IS NOT COALESCE(excluded.first_artist, first_artist)
+           OR album IS NOT excluded.album OR duration_ms IS NOT excluded.duration_ms
+           OR isrc IS NOT COALESCE(excluded.isrc, isrc)
+           OR image_url IS NOT COALESCE(excluded.image_url, image_url)",
+    )?
+    .execute(params![
+        info.uri,
+        info.title,
+        info.artist,
+        info.album,
+        info.duration_ms as i64,
+        info.isrc,
+        info.image_url,
+        info.first_artist
+    ])?;
+    conn.prepare_cached("SELECT -id FROM stream_track WHERE uri = ?1")?
+        .query_row([&info.uri], |row| row.get(0))
+}
+
 impl Database {
     /// Every playlist linked to Spotify.
     pub fn linked_playlists(&self) -> Result<Vec<LinkedPlaylist>> {
@@ -855,29 +890,18 @@ impl Database {
 
     /// The (negative) track ID of a Spotify song, added or updated.
     pub fn stream_track_id(&mut self, info: &StreamInfo) -> Result<i64> {
-        let id: i64 = self.conn.query_row(
-            "INSERT INTO stream_track (uri, title, artist, album, duration_ms, isrc, image_url,
-               first_artist)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-             ON CONFLICT(uri) DO UPDATE SET title = excluded.title, artist = excluded.artist,
-               first_artist = COALESCE(excluded.first_artist, first_artist),
-               album = excluded.album, duration_ms = excluded.duration_ms,
-               isrc = COALESCE(excluded.isrc, isrc),
-               image_url = COALESCE(excluded.image_url, image_url)
-             RETURNING id",
-            params![
-                info.uri,
-                info.title,
-                info.artist,
-                info.album,
-                info.duration_ms as i64,
-                info.isrc,
-                info.image_url,
-                info.first_artist
-            ],
-            |row| row.get(0),
-        )?;
-        Ok(-id)
+        Ok(store_stream(&self.conn, info)?)
+    }
+
+    /// [`Self::stream_track_id`] of many songs, in their order.
+    pub fn stream_track_ids(&mut self, infos: &[StreamInfo]) -> Result<Vec<i64>> {
+        let tx = self.conn.transaction()?;
+        let ids = infos
+            .iter()
+            .map(|info| store_stream(&tx, info))
+            .collect::<rusqlite::Result<_>>()?;
+        tx.commit()?;
+        Ok(ids)
     }
 
     /// Forgets the Spotify songs that were only looked at: neither in the
@@ -1038,31 +1062,39 @@ impl Database {
         Ok(added)
     }
 
-    /// The song to stream for a Spotify entry of a playlist (`None` for
-    /// entries that aren't tracks).
-    pub fn stream_track_for_item(&mut self, item_id: i64) -> Result<Option<i64>> {
-        let info: Option<StreamInfo> = self
-            .conn
-            .query_row(
+    /// The songs to stream for Spotify entries of playlists, by entry
+    /// (without those that aren't tracks).
+    pub fn stream_tracks_for_items(&mut self, item_ids: &[i64]) -> Result<HashMap<i64, i64>> {
+        let tx = self.conn.transaction()?;
+        let mut streams = HashMap::new();
+        {
+            let mut stmt = tx.prepare_cached(
                 "SELECT spotify_uri, title, artist, album, duration_ms, isrc, image_url
                  FROM playlist_item
                  WHERE id = ?1 AND spotify_uri LIKE 'spotify:track:%' AND title IS NOT NULL",
-                [item_id],
-                |row| {
-                    Ok(StreamInfo {
-                        uri: row.get(0)?,
-                        title: row.get(1)?,
-                        artist: row.get(2)?,
-                        first_artist: None,
-                        album: row.get(3)?,
-                        duration_ms: row.get::<_, Option<i64>>(4)?.unwrap_or(0).max(0) as u64,
-                        isrc: row.get(5)?,
-                        image_url: row.get(6)?,
+            )?;
+            for item in item_ids {
+                let info = stmt
+                    .query_row([item], |row| {
+                        Ok(StreamInfo {
+                            uri: row.get(0)?,
+                            title: row.get(1)?,
+                            artist: row.get(2)?,
+                            first_artist: None,
+                            album: row.get(3)?,
+                            duration_ms: row.get::<_, Option<i64>>(4)?.unwrap_or(0).max(0) as u64,
+                            isrc: row.get(5)?,
+                            image_url: row.get(6)?,
+                        })
                     })
-                },
-            )
-            .optional()?;
-        info.map(|info| self.stream_track_id(&info)).transpose()
+                    .optional()?;
+                if let Some(info) = info {
+                    streams.insert(*item, store_stream(&tx, &info)?);
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(streams)
     }
 
     // ISRCs from MusicBrainz (§9.5) ---------------------------------------------
@@ -1840,6 +1872,47 @@ mod tests {
         let kept = [queued, recent, logged, popular];
         assert_eq!(db.tracks(&kept).unwrap().len(), 4);
         assert_eq!(db.stream_track_for_uri("looked at").unwrap(), None);
+    }
+
+    #[test]
+    fn songs_of_a_playlist_to_stream_are_written_once() {
+        let mut db = Database::open_in_memory().unwrap();
+        let index = MatchIndex::new(Vec::new(), &Aliases::default());
+        let id = db.upsert_spotify_playlist(&info("sp1"), 1).unwrap();
+        let mut episode = remote("spotify:episode:e", "E", 100);
+        episode.track = None;
+        let entries = [
+            remote("spotify:track:a", "A", 100),
+            episode,
+            remote("spotify:track:b", "B", 100),
+        ];
+        db.set_spotify_items(id, &entries, &index, "s", 2).unwrap();
+        let items: Vec<i64> = db
+            .playlist_items(id)
+            .unwrap()
+            .iter()
+            .map(|i| i.id)
+            .collect();
+        let streams = db.stream_tracks_for_items(&items).unwrap();
+        assert_eq!(streams.len(), 2);
+        let uri = db.stream_uri(streams[&items[2]]).unwrap();
+        assert_eq!(uri.as_deref(), Some("spotify:track:b"));
+        // Played again: the same songs, and nothing to write.
+        let writes = db.conn.total_changes();
+        assert_eq!(db.stream_tracks_for_items(&items).unwrap(), streams);
+        assert_eq!(db.conn.total_changes(), writes);
+        // What Spotify changed is.
+        let changed = StreamInfo {
+            uri: "spotify:track:b".into(),
+            title: "B (Remastered)".into(),
+            ..StreamInfo::default()
+        };
+        assert_eq!(
+            db.stream_track_ids(&[changed]).unwrap(),
+            [streams[&items[2]]]
+        );
+        let song = db.stream_track(streams[&items[2]]).unwrap().unwrap();
+        assert_eq!(song.record.tags.title.as_deref(), Some("B (Remastered)"));
     }
 
     #[test]
