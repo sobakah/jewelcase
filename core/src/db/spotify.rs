@@ -880,6 +880,22 @@ impl Database {
         Ok(-id)
     }
 
+    /// Forgets the Spotify songs that were only looked at: neither in the
+    /// queue, played, nor found for one of Deezer's top songs. (A
+    /// playlist's entries name their song themselves.)
+    /// Only before the queue is restored: later, the player and open pages
+    /// hold IDs that aren't stored. Returns how many went.
+    pub fn forget_unused_streams(&mut self) -> Result<usize> {
+        Ok(self.conn.execute(
+            "DELETE FROM stream_track WHERE -id NOT IN (
+               SELECT track_id FROM queue_item WHERE track_id < 0
+               UNION SELECT track_id FROM play_history WHERE track_id < 0
+               UNION SELECT track_id FROM play_log WHERE track_id < 0)
+             AND uri NOT IN (SELECT uri FROM deezer_spotify_match WHERE uri IS NOT NULL)",
+            [],
+        )?)
+    }
+
     /// The length of a streamed song known without one (the phone's plays
     /// name only the song), as the player reports it. Returns the song's
     /// ID, if it's kept.
@@ -1786,6 +1802,44 @@ mod tests {
             db.stream_covers(&[late_id]).unwrap(),
             [(late_id, "https://i/late".into())]
         );
+    }
+
+    #[test]
+    fn spotify_songs_only_looked_at_are_forgotten() {
+        use crate::queue::{Origin, QueueSnapshot, RepeatMode, SnapshotItem};
+        let mut db = Database::open_in_memory().unwrap();
+        let mut song = |uri: &str| {
+            db.stream_track_id(&StreamInfo {
+                uri: uri.into(),
+                title: uri.into(),
+                ..StreamInfo::default()
+            })
+            .unwrap()
+        };
+        let (queued, recent, logged) = (song("queued"), song("recent"), song("logged"));
+        let popular = song("popular");
+        song("looked at");
+        db.store_deezer_spotify_match(1, Some("popular"), 1)
+            .unwrap();
+        db.save_queue(&QueueSnapshot {
+            items: vec![SnapshotItem {
+                track_id: queued,
+                origin: Origin::Context,
+                unshuffled_position: None,
+            }],
+            current: None,
+            position_ms: 0,
+            shuffle: false,
+            repeat: RepeatMode::Off,
+            context_album: None,
+        })
+        .unwrap();
+        db.add_history(recent, 1).unwrap();
+        db.log_play(logged, 1, 1).unwrap();
+        assert_eq!(db.forget_unused_streams().unwrap(), 1);
+        let kept = [queued, recent, logged, popular];
+        assert_eq!(db.tracks(&kept).unwrap().len(), 4);
+        assert_eq!(db.stream_track_for_uri("looked at").unwrap(), None);
     }
 
     #[test]

@@ -6,6 +6,11 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Spotify songs you only looked at are forgotten at the next start, which keeps the
+  library database small.
+
 ### Fixed
 
 - **An edit to a Spotify playlist while it's being read** is no longer undone until the

@@ -262,6 +262,12 @@ impl Library {
         let imp = self.imp();
         let mut db = Database::open(&config::database_path()).map_err(|e| e.to_string())?;
         move_chosen_covers(&mut db);
+        // Here, before the player restores the queue.
+        match db.forget_unused_streams() {
+            Ok(0) => {}
+            Ok(gone) => tracing::info!("Forgot {gone} Spotify songs that were only looked at"),
+            Err(err) => tracing::warn!("Cannot forget unused Spotify songs: {err}"),
+        }
         imp.db.set(RefCell::new(db)).map_err(|_| "started twice")?;
 
         let settings = gio::Settings::new(APP_ID);

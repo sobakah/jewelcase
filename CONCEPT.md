@@ -47,7 +47,7 @@ Blocking work (scanning, requests, decoding) runs on worker threads with their o
 
 The schema is in `core/src/db/*.sql`. These points matter in the code:
 
-- A song from Spotify that can be streamed has a row in `stream_track` and is used everywhere under its **negative** ID. The queue, playlists and the history need no second kind of entry.
+- A song from Spotify that can be streamed has a row in `stream_track` and is used everywhere under its **negative** ID. The queue, playlists and the history need no second kind of entry. Songs only looked at are forgotten at the next start, before the queue is restored; an ID in use must be stored by then.
 - The grids read `album` and `artist`, which are rebuilt after a scan that changed something. Nothing else may be stored there unless the rebuild keeps it.
 
 ### 3.3 Album artists
