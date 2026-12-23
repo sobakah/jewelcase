@@ -88,7 +88,7 @@ template $JewelcasePlayerView: Adw.Bin {
 
         // More about the song: format, bitrate, release, tags.
         [end]
-        Gtk.MenuButton info_button {
+        Gtk.MenuButton {
           icon-name: "info-outline-symbolic";
           tooltip-text: _("Song Info");
           direction: down;
@@ -262,7 +262,7 @@ template $JewelcasePlayerView: Adw.Bin {
             center-widget: Adw.Clamp {
               maximum-size: 420;
 
-              child: $JewelcaseVisualizer visualizer {
+              child: $JewelcaseVisualizer {
                 bars: 32;
                 height-request: 36;
               };
@@ -300,10 +300,6 @@ template $JewelcasePlayerView: Adw.Bin {
                   step-increment: 0.05;
                   page-increment: 0.1;
                 };
-
-                styles [
-                  "volume-scale",
-                ]
               }
             };
           }

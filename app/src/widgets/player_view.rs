@@ -172,8 +172,6 @@ mod imp {
         #[template_child]
         pub repeat_options: TemplateChild<gtk::MenuButton>,
         #[template_child]
-        pub info_button: TemplateChild<gtk::MenuButton>,
-        #[template_child]
         pub playlist_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub devices_button: TemplateChild<gtk::MenuButton>,

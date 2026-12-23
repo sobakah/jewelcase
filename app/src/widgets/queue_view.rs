@@ -459,7 +459,6 @@ fn history_row(track: &TrackObject) -> gtk::ListBoxRow {
             .build(),
     );
     let row = gtk::ListBoxRow::builder().child(&line).build();
-    row.add_css_class("history-row");
     line.append(&song_menu(&row, track, SongRow::Played));
     row
 }
