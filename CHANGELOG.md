@@ -77,6 +77,8 @@ All notable changes to Jewelcase are documented here. The format follows
   check of the music folder.
 - An empty picture in a song's tags no longer hides the cover in its folder.
 - A cover.jpg that couldn't be read at first is shown once its permissions are repaired.
+- A song's details no longer call plain lyrics synced because of headings such as
+  "[Verse 1: Name]".
 
 ## [1.4.2] — 2026-12-16
 

@@ -337,8 +337,8 @@ fn parse_lyrics(text: &str) -> Option<Lyrics> {
     let lines: Vec<&str> = text
         .lines()
         .map(|line| {
-            let stripped = strip_lrc_tags(line);
-            synced |= stripped.len() != line.len();
+            let (stripped, timed) = strip_lrc_tags(line);
+            synced |= timed;
             stripped.trim()
         })
         .filter(|line| !line.is_empty())
@@ -350,15 +350,22 @@ fn parse_lyrics(text: &str) -> Option<Lyrics> {
     Some(Lyrics { synced, excerpt })
 }
 
-/// Removes leading `[mm:ss.xx]` / `[ar:…]` tags of an LRC line.
-fn strip_lrc_tags(mut line: &str) -> &str {
+/// Removes leading `[mm:ss.xx]` / `[ar:…]` tags of an LRC line, and says
+/// whether one was a time ("[Verse 1: RM]" isn't).
+fn strip_lrc_tags(mut line: &str) -> (&str, bool) {
+    let mut timed = false;
     while let Some(rest) = line.trim_start().strip_prefix('[') {
         match rest.split_once(']') {
-            Some((inner, after)) if inner.contains(':') => line = after,
+            Some((inner, after)) if inner.contains(':') => {
+                timed |= inner
+                    .chars()
+                    .all(|c| c.is_ascii_digit() || matches!(c, ':' | '.' | ' '));
+                line = after;
+            }
             _ => break,
         }
     }
-    line
+    (line, timed)
 }
 
 #[cfg(test)]
@@ -587,6 +594,7 @@ mod tests {
         );
         let plain = "Hello\nWorld";
         assert!(!parse_lyrics(plain).unwrap().synced);
+        assert!(!parse_lyrics("[Verse 1: RM]\nHello").unwrap().synced);
         assert_eq!(parse_lyrics("[ar:x]\n\n"), None);
     }
 }
