@@ -333,7 +333,17 @@ fn walk(
             return;
         }
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        // The listing broke off (a network share dropped out): what wasn't
+        // listed isn't gone.
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(err) => {
+                tracing::warn!("Cannot read all of {}: {err}", dir.display());
+                unreadable.push(dir.to_path_buf());
+                continue;
+            }
+        };
         let path = entry.path();
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             tracing::debug!("Skipping non-UTF-8 name in {}", dir.display());
@@ -343,6 +353,7 @@ fn walk(
             continue;
         }
         let Ok(file_type) = entry.file_type() else {
+            unreadable.push(path);
             continue;
         };
         if file_type.is_symlink() {
@@ -352,6 +363,7 @@ fn walk(
             walk(&path, found, seen, symlinks, unreadable);
         } else if file_type.is_file() && is_audio(&path) {
             let Ok(meta) = entry.metadata() else {
+                unreadable.push(path);
                 continue;
             };
             let mtime = meta
@@ -827,6 +839,31 @@ mod tests {
         )
         .unwrap();
         assert_eq!(db.play_log(0, 9).unwrap()[0].track_id, id(&db));
+    }
+
+    /// A folder that can be listed but whose files can't be looked at (as
+    /// when a share drops out in the middle of it) keeps its songs.
+    #[test]
+    fn files_that_cant_be_looked_at_keep_their_songs() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut db = Database::open_in_memory().unwrap();
+        let covers = CoverCache::new(dir.path().join("covers"));
+        let music = dir.path().join("Music");
+        let album = music.join("Album");
+        fs::create_dir_all(&album).unwrap();
+        wav(&music.join("a.wav"));
+        wav(&album.join("b.wav"));
+        let folders = [music];
+        let mut scan = || {
+            let aliases = Aliases::default();
+            scan(&mut db, &folders, &aliases, &covers, false, &|_| {}).unwrap()
+        };
+        assert_eq!(scan().read, 2);
+        let mode = std::os::unix::fs::PermissionsExt::from_mode;
+        fs::set_permissions(&album, mode(0o444)).unwrap();
+        let removed = scan().removed;
+        fs::set_permissions(&album, mode(0o755)).unwrap();
+        assert_eq!(removed, 0);
     }
 
     #[test]
