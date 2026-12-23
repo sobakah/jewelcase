@@ -74,7 +74,7 @@ impl TrackRow {
             .icon_name("media-playback-start-symbolic")
             .valign(gtk::Align::Center)
             .halign(gtk::Align::End)
-            .css_classes(["flat", "circular", "row-play"])
+            .css_classes(["flat", "circular"])
             .build();
         super::set_accessible_label(&play, &gettext("Play"));
         play.connect_clicked(glib::clone!(
@@ -207,10 +207,6 @@ impl TrackRow {
         self.imp().dot.set_visible(listed);
     }
 
-    pub fn is_in_playlist(&self) -> bool {
-        self.imp().dot.is_visible()
-    }
-
     pub fn set_playing(&self, playing: bool) {
         self.imp().playing.set(playing);
         if playing {
@@ -286,7 +282,6 @@ impl TrackRow {
             .margin_start(48)
             .margin_end(12)
             .margin_bottom(12)
-            .css_classes(["track-details"])
             .build();
         details.append(&grid);
         details.append(&actions);

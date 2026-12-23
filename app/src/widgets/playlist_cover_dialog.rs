@@ -110,10 +110,7 @@ pub fn show(
             cover.set_tooltip_text(Some(album));
             super::set_accessible_label(&cover, album);
         }
-        let child = gtk::FlowBoxChild::builder()
-            .child(&cover)
-            .css_classes(["cover-choice"])
-            .build();
+        let child = gtk::FlowBoxChild::builder().child(&cover).build();
         flow.append(&child);
     }
     content.append(&flow);

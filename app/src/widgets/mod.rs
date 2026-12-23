@@ -153,7 +153,6 @@ pub fn tile_as_list_row(tile: &gtk::Box, cover: &CoverImage, text: &gtk::Box) {
     tile.set_orientation(gtk::Orientation::Horizontal);
     tile.set_spacing(12);
     tile.set_halign(gtk::Align::Fill);
-    tile.add_css_class("list-row");
     text.set_valign(gtk::Align::Center);
     text.set_hexpand(true);
 }

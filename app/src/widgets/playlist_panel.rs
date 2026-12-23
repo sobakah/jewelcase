@@ -127,8 +127,6 @@ mod imp {
         pub playing_on: std::cell::Cell<(bool, bool)>,
         pub playlist: RefCell<Option<PlaylistObject>>,
         pub entries: RefCell<Vec<PlaylistItem>>,
-        /// Each entry's text for the search, lowercase (`search_text`).
-        pub search_texts: RefCell<Vec<String>>,
         /// The playlist the rows are of (`playlist` is already the next
         /// one when another opens).
         pub shown: std::cell::Cell<Option<i64>>,
@@ -167,7 +165,7 @@ mod imp {
                 panel.emit_by_name::<()>("close", &[]);
             });
             klass.install_action_async("playlist.rename-spotify", None, |panel, _, _| async move {
-                panel.rename_on_spotify().await;
+                panel.rename(&gettext("Rename on Spotify")).await;
             });
             klass.install_action("playlist.arrange", None, |panel, _, _| {
                 panel.arrange();
@@ -199,7 +197,7 @@ mod imp {
                 panel.play(None, true)
             });
             klass.install_action_async("playlist.rename", None, |panel, _, _| async move {
-                panel.rename().await;
+                panel.rename(&gettext("Rename Playlist")).await;
             });
             klass.install_action("playlist.change-cover", None, |panel, _, _| {
                 panel.change_cover();
@@ -944,12 +942,11 @@ impl PlaylistPanel {
         self.update_search_status();
     }
 
-    /// The playlist's entries, with their search texts, and their rows:
-    /// all of them made anew (`all`), or only those of the entries that
-    /// changed (the others, and the scroll position, stay).
+    /// The playlist's entries and their rows: all of them made anew
+    /// (`all`), or only those of the entries that changed (the others, and
+    /// the scroll position, stay).
     fn show_songs(&self, entries: Vec<PlaylistItem>, all: bool) {
         let imp = self.imp();
-        let texts: Vec<String> = entries.iter().map(search_text).collect();
         let songs = imp.songs.get().expect("set in setup_list");
         let (start, removed, added) = if all {
             (0, songs.n_items() as usize, entries.len())
@@ -965,17 +962,15 @@ impl PlaylistPanel {
         );
         let made: Vec<glib::Object> = entries[start..start + added]
             .iter()
-            .zip(&texts[start..start + added])
-            .map(|(entry, text)| {
+            .map(|entry| {
                 let song = Song {
                     entry: entry.clone(),
-                    text: text.clone(),
+                    text: search_text(entry),
                 };
                 glib::BoxedAnyObject::new(song).upcast()
             })
             .collect();
         imp.entries.replace(entries);
-        imp.search_texts.replace(texts);
         songs.splice(start as u32, removed as u32, &made);
         tracing::debug!("Playlist rows: {added} made, {removed} gone");
     }
@@ -986,23 +981,18 @@ impl PlaylistPanel {
         if imp.add_toggle.is_active() {
             return;
         }
-        let words = imp.filter.borrow();
-        if words.is_empty() {
+        if imp.filter.borrow().is_empty() {
             imp.search_status.set_visible(false);
             return;
         }
-        let texts = imp.search_texts.borrow();
-        let found = texts.iter().filter(|t| text_matches(t, &words)).count() as u32;
+        let found = imp.filtered.get().map_or(0, |songs| songs.n_items());
+        let total = imp.songs.get().map_or(0, |songs| songs.n_items());
         imp.search_status.set_label(&if found == 0 {
             gettext("No songs in this playlist match")
         } else {
-            ngettext(
-                "{found} of {total} song",
-                "{found} of {total} songs",
-                texts.len() as u32,
-            )
-            .replace("{found}", &found.to_string())
-            .replace("{total}", &texts.len().to_string())
+            ngettext("{found} of {total} song", "{found} of {total} songs", total)
+                .replace("{found}", &found.to_string())
+                .replace("{total}", &total.to_string())
         });
         imp.search_status.set_visible(true);
     }
@@ -1970,32 +1960,15 @@ impl PlaylistPanel {
         self.refresh();
     }
 
-    /// Spotify playlists are renamed here, not by clicking the name.
-    async fn rename_on_spotify(&self) {
+    /// Asks for a new name (a Spotify playlist's changes only here, not by
+    /// clicking the name).
+    async fn rename(&self, heading: &str) {
         let Some(playlist) = self.imp().playlist.borrow().clone() else {
             return;
         };
         if let Some(name) = ask_name(
             self,
-            &gettext("Rename on Spotify"),
-            &playlist.playlist().name,
-            &gettext("_Rename"),
-        )
-        .await
-        {
-            JewelcaseApplication::get()
-                .library()
-                .rename_playlist(playlist.id(), &name);
-        }
-    }
-
-    async fn rename(&self) {
-        let Some(playlist) = self.imp().playlist.borrow().clone() else {
-            return;
-        };
-        if let Some(name) = ask_name(
-            self,
-            &gettext("Rename Playlist"),
+            heading,
             &playlist.playlist().name,
             &gettext("_Rename"),
         )

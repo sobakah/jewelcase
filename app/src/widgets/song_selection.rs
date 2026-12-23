@@ -127,7 +127,7 @@ impl SongSelection {
             .margin_end(12)
             .margin_top(6)
             .margin_bottom(6)
-            .css_classes(["toolbar", "selection-bar"])
+            .css_classes(["toolbar"])
             .build();
         let close = gtk::Button::builder()
             .icon_name("window-close-symbolic")
