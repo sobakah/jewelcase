@@ -2,231 +2,278 @@ using Gtk 4.0;
 using Adw 1;
 // The full player in the expanded bottom sheet (CONCEPT.md §4.3).
 // Wide: lyrics and queue panes sit next to the cover. Narrow: a pane
-// replaces the cover, and a small cover moves into the header. The
-// breakpoints are added in player_view.rs.
+// replaces the cover, and a small cover moves into the header
+// (choose_width in player_view.rs).
 template $JewelcasePlayerView: Adw.Bin {
   styles [
     "player-view",
   ]
 
-  child: Adw.BreakpointBin breakpoint_bin {
+  child: Gtk.Overlay overlay {
     width-request: 360;
     height-request: 294;
 
-    child: Gtk.Overlay overlay {
-      // Blurred cover and the cover-color tint behind everything.
-      child: Gtk.Picture backdrop {
-        content-fit: cover;
-        can-shrink: true;
+    // Blurred cover and the cover-color tint behind everything.
+    child: Gtk.Picture backdrop {
+      content-fit: cover;
+      can-shrink: true;
 
-        styles [
-          "player-backdrop",
-        ]
-      };
+      styles [
+        "player-backdrop",
+      ]
+    };
 
-      [overlay]
-      Gtk.Box tint {
-        can-target: false;
+    [overlay]
+    Gtk.Box tint {
+      can-target: false;
 
-        styles [
-          "player-tint",
-        ]
-      }
+      styles [
+        "player-tint",
+      ]
+    }
 
-      // A disc's sheen around the cover, as in the side panels.
-      [overlay]
-      $JewelcaseDiscSheen sheen {}
+    // A disc's sheen around the cover, as in the side panels.
+    [overlay]
+    $JewelcaseDiscSheen sheen {}
 
-      [overlay]
-      Adw.ToolbarView toolbar {
-        [top]
-        Adw.HeaderBar player_header {
-          // No × (the sheet's close button): the grip, dragging down,
-          // Escape and a click beside the player close it. Both sides: a
-          // button layout can put the × on the left.
-          show-start-title-buttons: false;
-          show-end-title-buttons: false;
+    [overlay]
+    Adw.ToolbarView toolbar {
+      [top]
+      Adw.HeaderBar player_header {
+        // No × (the sheet's close button): the grip, dragging down,
+        // Escape and a click beside the player close it. Both sides: a
+        // button layout can put the × on the left.
+        show-start-title-buttons: false;
+        show-end-title-buttons: false;
 
-          title-widget: Gtk.Box header_track {
-            spacing: 9;
-            visible: false;
+        title-widget: Gtk.Box header_track {
+          spacing: 9;
+          visible: false;
 
-            $JewelcaseCoverImage header_cover {
-              min-size: 28;
-              natural-size: 28;
-              kind: "grid";
-              valign: center;
-            }
-
-            Gtk.Label header_title {
-              ellipsize: end;
-              max-width-chars: 30;
-
-              styles [
-                "heading",
-              ]
-            }
-          };
-
-          // Hidden by the grip on top (like the side panels), dragging
-          // down, or Escape; no arrow besides.
-
-          // Spotify Connect devices (CONCEPT.md §9.3).
-          [end]
-          Gtk.MenuButton devices_button {
-            icon-name: "audio-speakers-symbolic";
-            tooltip-text: _("Play On…");
-            direction: down;
-            visible: false;
-
-            popover: Gtk.Popover devices_popover {};
-
-            styles [
-              "flat",
-              "circular",
-            ]
+          $JewelcaseCoverImage header_cover {
+            min-size: 28;
+            natural-size: 28;
+            kind: "grid";
+            valign: center;
           }
 
-          // More about the song: format, bitrate, release, tags.
-          [end]
-          Gtk.MenuButton info_button {
-            icon-name: "info-outline-symbolic";
-            tooltip-text: _("Song Info");
-            direction: down;
-
-            popover: Gtk.Popover info_popover {};
+          Gtk.Label header_title {
+            ellipsize: end;
+            max-width-chars: 30;
 
             styles [
-              "flat",
-              "circular",
+              "heading",
             ]
           }
+        };
+
+        // Hidden by the grip on top (like the side panels), dragging
+        // down, or Escape; no arrow besides.
+
+        // Spotify Connect devices (CONCEPT.md §9.3).
+        [end]
+        Gtk.MenuButton devices_button {
+          icon-name: "audio-speakers-symbolic";
+          tooltip-text: _("Play On…");
+          direction: down;
+          visible: false;
+
+          popover: Gtk.Popover devices_popover {};
 
           styles [
             "flat",
+            "circular",
           ]
         }
 
-        // Remote mode: a Spotify device plays, these controls steer it.
-        [top]
-        Adw.Banner remote_banner {
-          button-label: _("Play _Here");
+        // More about the song: format, bitrate, release, tags.
+        [end]
+        Gtk.MenuButton info_button {
+          icon-name: "info-outline-symbolic";
+          tooltip-text: _("Song Info");
+          direction: down;
+
+          popover: Gtk.Popover info_popover {};
+
+          styles [
+            "flat",
+            "circular",
+          ]
         }
 
-        // The first layout ("wide") is the default.
-        content: Adw.MultiLayoutView layout_view {
-          Adw.Layout {
-            name: "wide";
+        styles [
+          "flat",
+        ]
+      }
 
-            content: Gtk.Box {
-              spacing: 24;
-              margin-start: 24;
-              margin-end: 24;
-              margin-bottom: 24;
-              // Lyrics open to the left of the player, the queue to the
-              // right; the player itself stays in the middle.
-              Adw.LayoutSlot {
-                id: "lyrics";
-              }
+      // Remote mode: a Spotify device plays, these controls steer it.
+      [top]
+      Adw.Banner remote_banner {
+        button-label: _("Play _Here");
+      }
 
-              Gtk.Box {
-                orientation: vertical;
-                spacing: 18;
-                hexpand: true;
-                width-request: 360;
+      // The first layout ("wide") is the default.
+      content: Adw.MultiLayoutView layout_view {
+        Adw.Layout {
+          name: "wide";
 
-                Adw.LayoutSlot {
-                  id: "cover";
-                  vexpand: true;
-                }
+          content: Gtk.Box {
+            spacing: 24;
+            margin-start: 24;
+            margin-end: 24;
+            margin-bottom: 24;
+            // Lyrics open to the left of the player, the queue to the
+            // right; the player itself stays in the middle.
+            Adw.LayoutSlot {
+              id: "lyrics";
+            }
 
-                Adw.LayoutSlot {
-                  id: "info";
-                }
-              }
-
-              Adw.LayoutSlot {
-                id: "queue";
-              }
-            };
-          }
-
-          Adw.Layout {
-            name: "narrow";
-
-            content: Gtk.Box {
+            Gtk.Box {
               orientation: vertical;
               spacing: 18;
-              margin-start: 18;
-              margin-end: 18;
-              margin-bottom: 18;
+              hexpand: true;
+              width-request: 360;
 
-              Gtk.Stack narrow_stack {
+              Adw.LayoutSlot {
+                id: "cover";
                 vexpand: true;
-                transition-type: crossfade;
-
-                Gtk.StackPage {
-                  name: "cover";
-
-                  child: Adw.LayoutSlot {
-                    id: "cover";
-                  };
-                }
-
-                Gtk.StackPage {
-                  name: "lyrics";
-
-                  child: Adw.LayoutSlot {
-                    id: "lyrics";
-                  };
-                }
-
-                Gtk.StackPage {
-                  name: "queue";
-
-                  child: Adw.LayoutSlot {
-                    id: "queue";
-                  };
-                }
               }
 
               Adw.LayoutSlot {
                 id: "info";
               }
-            };
-          }
+            }
 
-          // The volume goes up beside the cover where there is room
-          // (player_view.rs: setup_side_volume), else it sits in the row
-          // under the cover.
-          [cover]
-          Gtk.Overlay cover_overlay {
-            child: $JewelcaseCoverImage cover {
-              min-size: 96;
-              natural-size: 520;
-              kind: "player";
-              shrinkable: true;
-            };
+            Adw.LayoutSlot {
+              id: "queue";
+            }
+          };
+        }
 
-            [overlay]
-            Gtk.Box side_volume {
-              orientation: vertical;
-              spacing: 6;
+        Adw.Layout {
+          name: "narrow";
 
-              Gtk.Scale side_volume_scale {
-                orientation: vertical;
-                inverted: true;
-                height-request: 120;
-                halign: center;
-                draw-value: false;
+          content: Gtk.Box {
+            orientation: vertical;
+            spacing: 18;
+            margin-start: 18;
+            margin-end: 18;
+            margin-bottom: 18;
 
-                accessibility {
-                  label: _("Volume");
-                }
+            Gtk.Stack narrow_stack {
+              vexpand: true;
+              transition-type: crossfade;
+
+              Gtk.StackPage {
+                name: "cover";
+
+                child: Adw.LayoutSlot {
+                  id: "cover";
+                };
               }
 
-              Gtk.Button side_volume_button {
+              Gtk.StackPage {
+                name: "lyrics";
+
+                child: Adw.LayoutSlot {
+                  id: "lyrics";
+                };
+              }
+
+              Gtk.StackPage {
+                name: "queue";
+
+                child: Adw.LayoutSlot {
+                  id: "queue";
+                };
+              }
+            }
+
+            Adw.LayoutSlot {
+              id: "info";
+            }
+          };
+        }
+
+        // The volume goes up beside the cover where there is room
+        // (player_view.rs: setup_side_volume), else it sits in the row
+        // under the cover.
+        [cover]
+        Gtk.Overlay cover_overlay {
+          child: $JewelcaseCoverImage cover {
+            min-size: 96;
+            natural-size: 520;
+            kind: "player";
+            shrinkable: true;
+          };
+
+          [overlay]
+          Gtk.Box side_volume {
+            orientation: vertical;
+            spacing: 6;
+
+            Gtk.Scale side_volume_scale {
+              orientation: vertical;
+              inverted: true;
+              height-request: 120;
+              halign: center;
+              draw-value: false;
+
+              accessibility {
+                label: _("Volume");
+              }
+            }
+
+            Gtk.Button side_volume_button {
+              icon-name: "audio-volume-high-symbolic";
+
+              accessibility {
+                label: _("Mute");
+              }
+
+              styles [
+                "flat",
+                "circular",
+              ]
+            }
+          }
+        }
+
+        [lyrics]
+        $JewelcaseLyricsView lyrics_view {
+          // Within a phone's width, with the margins.
+          width-request: 300;
+          hexpand: true;
+        }
+
+        [queue]
+        $JewelcaseQueueView queue_view {
+          width-request: 300;
+        }
+
+        [info]
+        Gtk.Box {
+          orientation: vertical;
+          spacing: 18;
+
+          // The music as bars, between the cover and the title, and the
+          // volume on the right while it doesn't fit beside the cover.
+          Gtk.CenterBox {
+            center-widget: Adw.Clamp {
+              maximum-size: 420;
+
+              child: $JewelcaseVisualizer visualizer {
+                bars: 32;
+                height-request: 36;
+              };
+            };
+
+            end-widget: Gtk.Box row_volume {
+              valign: center;
+
+              Gtk.Button volume_button {
                 icon-name: "audio-volume-high-symbolic";
+                valign: center;
 
                 accessibility {
                   label: _("Mute");
@@ -237,48 +284,162 @@ template $JewelcasePlayerView: Adw.Bin {
                   "circular",
                 ]
               }
-            }
-          }
 
-          [lyrics]
-          $JewelcaseLyricsView lyrics_view {
-            // Within a phone's width, with the margins.
-            width-request: 300;
-            hexpand: true;
-          }
+              Gtk.Scale volume_scale {
+                width-request: 88;
+                valign: center;
+                draw-value: false;
 
-          [queue]
-          $JewelcaseQueueView queue_view {
-            width-request: 300;
-          }
+                accessibility {
+                  label: _("Volume");
+                }
 
-          [info]
-          Gtk.Box {
-            orientation: vertical;
-            spacing: 18;
-
-            // The music as bars, between the cover and the title, and the
-            // volume on the right while it doesn't fit beside the cover.
-            Gtk.CenterBox {
-              center-widget: Adw.Clamp {
-                maximum-size: 420;
-
-                child: $JewelcaseVisualizer visualizer {
-                  bars: 32;
-                  height-request: 36;
+                adjustment: Gtk.Adjustment volume_adjustment {
+                  lower: 0;
+                  upper: 1;
+                  step-increment: 0.05;
+                  page-increment: 0.1;
                 };
+
+                styles [
+                  "volume-scale",
+                ]
+              }
+            };
+          }
+
+          Gtk.CenterBox {
+            center-widget: Gtk.Box {
+              orientation: vertical;
+              spacing: 3;
+
+              // The Spotify icon marks a song playing from Spotify.
+              Gtk.Box {
+                halign: center;
+                spacing: 8;
+
+                // Spotify's icon in black or white (style.css: .spotify-logo).
+                Gtk.Image spotify_mark {
+                  icon-name: "jewelcase-spotify-symbolic";
+                  pixel-size: 20;
+                  valign: center;
+                  visible: false;
+                  tooltip-text: _("Plays from Spotify");
+
+                  styles [
+                    "spotify-logo",
+                  ]
+                }
+
+                Gtk.Label title {
+                  label: _("Not Playing");
+                  ellipsize: end;
+
+                  styles [
+                    "title-2",
+                  ]
+                }
+              }
+
+              Gtk.Label subtitle {
+                label: _("Pick an album to start");
+                ellipsize: end;
+
+                styles [
+                  "dim-label",
+                  "player-subtitle",
+                ]
+              }
+            };
+
+            // The song into a playlist (the tooltip says which have
+            // it already).
+            start-widget: Gtk.Button playlist_button {
+              icon-name: "list-add-symbolic";
+              tooltip-text: _("Add to Playlist…");
+              valign: center;
+              sensitive: false;
+
+              styles [
+                "flat",
+                "circular",
+              ]
+            };
+          }
+
+          Adw.Clamp {
+            maximum-size: 560;
+
+            child: Gtk.Box {
+              spacing: 6;
+
+              Gtk.Label position_label {
+                label: "0:00";
+                width-chars: 5;
+
+                styles [
+                  "caption",
+                  "numeric",
+                ]
+              }
+
+              Gtk.Scale seek {
+                hexpand: true;
+
+                adjustment: Gtk.Adjustment seek_adjustment {
+                  lower: 0;
+                  upper: 1;
+                  step-increment: 5000;
+                  page-increment: 30000;
+                };
+              }
+
+              Gtk.Label duration_label {
+      // A button for assistive technology and the keyboard (Enter,
+      // Space): switches between length and remaining time.
+      accessible-role: button;
+                label: "0:00";
+                width-chars: 5;
+
+                styles [
+                  "caption",
+                  "numeric",
+                ]
+              }
+            };
+          }
+
+          // On very narrow windows the lyrics and queue buttons move to
+          // the header bar (player_view.rs: place_pane_buttons).
+          Gtk.CenterBox pane_row {
+            start-widget: Gtk.ToggleButton lyrics_button {
+              tooltip-text: _("Lyrics (Ctrl+L)");
+              valign: center;
+
+              child: Adw.ButtonContent lyrics_content {
+                icon-name: "jewelcase-lyrics-symbolic";
+                label: _("Lyrics");
               };
 
-              end-widget: Gtk.Box row_volume {
+              styles [
+                "flat",
+              ]
+            };
+
+            center-widget: Gtk.Box transport {
+              spacing: 18;
+              // Shuffle, and its options (smart shuffle, §7).
+              Gtk.Box {
                 valign: center;
 
-                Gtk.Button volume_button {
-                  icon-name: "audio-volume-high-symbolic";
-                  valign: center;
-
+                Gtk.ToggleButton shuffle_button {
+                  icon-name: "media-playlist-shuffle-symbolic";
                   accessibility {
-                    label: _("Mute");
+                    label: _("Shuffle");
                   }
+
+                  action-name: "player.shuffle";
+                  valign: center;
 
                   styles [
                     "flat",
@@ -286,307 +447,144 @@ template $JewelcasePlayerView: Adw.Bin {
                   ]
                 }
 
-                Gtk.Scale volume_scale {
-                  width-request: 88;
+                Gtk.MenuButton shuffle_options {
+                  icon-name: "pan-down-symbolic";
+                  tooltip-text: _("Shuffle Options");
                   valign: center;
-                  draw-value: false;
-
-                  accessibility {
-                    label: _("Volume");
-                  }
-
-                  adjustment: Gtk.Adjustment volume_adjustment {
-                    lower: 0;
-                    upper: 1;
-                    step-increment: 0.05;
-                    page-increment: 0.1;
-                  };
+                  direction: up;
 
                   styles [
-                    "volume-scale",
+                    "flat",
+                    "options-arrow",
                   ]
                 }
-              };
-            }
+              }
 
-            Gtk.CenterBox {
-              center-widget: Gtk.Box {
-                orientation: vertical;
-                spacing: 3;
-
-                // The Spotify icon marks a song playing from Spotify.
-                Gtk.Box {
-                  halign: center;
-                  spacing: 8;
-
-                  // Spotify's icon in black or white (style.css: .spotify-logo).
-                  Gtk.Image spotify_mark {
-                    icon-name: "jewelcase-spotify-symbolic";
-                    pixel-size: 20;
-                    valign: center;
-                    visible: false;
-                    tooltip-text: _("Plays from Spotify");
-
-                    styles [
-                      "spotify-logo",
-                    ]
-                  }
-
-                  Gtk.Label title {
-                    label: _("Not Playing");
-                    ellipsize: end;
-
-                    styles [
-                      "title-2",
-                    ]
-                  }
+              Gtk.Button {
+                icon-name: "media-skip-backward-symbolic";
+                accessibility {
+                  label: _("Previous");
                 }
 
-                Gtk.Label subtitle {
-                  label: _("Pick an album to start");
-                  ellipsize: end;
-
-                  styles [
-                    "dim-label",
-                    "player-subtitle",
-                  ]
-                }
-              };
-
-              // The song into a playlist (the tooltip says which have
-              // it already).
-              start-widget: Gtk.Button playlist_button {
-                icon-name: "list-add-symbolic";
-                tooltip-text: _("Add to Playlist…");
+                action-name: "player.previous";
                 valign: center;
-                sensitive: false;
 
                 styles [
                   "flat",
                   "circular",
                 ]
-              };
-            }
+              }
 
-            Adw.Clamp {
-              maximum-size: 560;
-
-              child: Gtk.Box {
-                spacing: 6;
-
-                Gtk.Label position_label {
-                  label: "0:00";
-                  width-chars: 5;
-
-                  styles [
-                    "caption",
-                    "numeric",
-                  ]
+              Gtk.Button play_button {
+                icon-name: "media-playback-start-symbolic";
+                accessibility {
+                  label: _("Play");
                 }
 
-                Gtk.Scale seek {
-                  hexpand: true;
+                action-name: "player.play-pause";
 
-                  adjustment: Gtk.Adjustment seek_adjustment {
-                    lower: 0;
-                    upper: 1;
-                    step-increment: 5000;
-                    page-increment: 30000;
-                  };
+                styles [
+                  "circular",
+                  "suggested-action",
+                  "play-button",
+                ]
+              }
+
+              Gtk.Button {
+                icon-name: "media-skip-forward-symbolic";
+                accessibility {
+                  label: _("Next");
                 }
 
-                Gtk.Label duration_label {
-        // A button for assistive technology and the keyboard (Enter,
-        // Space): switches between length and remaining time.
-        accessible-role: button;
-                  label: "0:00";
-                  width-chars: 5;
-
-                  styles [
-                    "caption",
-                    "numeric",
-                  ]
-                }
-              };
-            }
-
-            // On very narrow windows the lyrics and queue buttons move to
-            // the header bar (player_view.rs: place_pane_buttons).
-            Gtk.CenterBox pane_row {
-              start-widget: Gtk.ToggleButton lyrics_button {
-                tooltip-text: _("Lyrics (Ctrl+L)");
+                action-name: "player.next";
                 valign: center;
 
-                child: Adw.ButtonContent lyrics_content {
-                  icon-name: "jewelcase-lyrics-symbolic";
-                  label: _("Lyrics");
+                styles [
+                  "flat",
+                  "circular",
+                ]
+              }
+
+              // Repeat cycles; the arrow picks a mode directly.
+              Gtk.Box {
+                valign: center;
+
+                Gtk.Button repeat_button {
+                  icon-name: "media-playlist-consecutive-symbolic";
+                  accessibility {
+                    label: _("Repeat: Off");
+                  }
+
+                  action-name: "player.repeat";
+                  valign: center;
+
+                  styles [
+                    "flat",
+                    "circular",
+                  ]
+                }
+
+                Gtk.MenuButton repeat_options {
+                  icon-name: "pan-down-symbolic";
+                  tooltip-text: _("Repeat Options");
+                  valign: center;
+                  direction: up;
+
+                  styles [
+                    "flat",
+                    "options-arrow",
+                  ]
+                }
+              }
+            };
+
+            end-widget: Gtk.Box pane_end {
+              spacing: 6;
+              valign: center;
+
+              Gtk.ToggleButton queue_button {
+                tooltip-text: _("Queue (Ctrl+U)");
+
+                child: Adw.ButtonContent queue_content {
+                  icon-name: "view-list-symbolic";
+                  label: _("Queue");
                 };
 
                 styles [
                   "flat",
                 ]
-              };
-
-              center-widget: Gtk.Box transport {
-                spacing: 18;
-                // Shuffle, and its options (smart shuffle, §7).
-                Gtk.Box {
-                  valign: center;
-
-                  Gtk.ToggleButton shuffle_button {
-                    icon-name: "media-playlist-shuffle-symbolic";
-                    accessibility {
-                      label: _("Shuffle");
-                    }
-
-                    action-name: "player.shuffle";
-                    valign: center;
-
-                    styles [
-                      "flat",
-                      "circular",
-                    ]
-                  }
-
-                  Gtk.MenuButton shuffle_options {
-                    icon-name: "pan-down-symbolic";
-                    tooltip-text: _("Shuffle Options");
-                    valign: center;
-                    direction: up;
-
-                    styles [
-                      "flat",
-                      "options-arrow",
-                    ]
-                  }
-                }
-
-                Gtk.Button {
-                  icon-name: "media-skip-backward-symbolic";
-                  accessibility {
-                    label: _("Previous");
-                  }
-
-                  action-name: "player.previous";
-                  valign: center;
-
-                  styles [
-                    "flat",
-                    "circular",
-                  ]
-                }
-
-                Gtk.Button play_button {
-                  icon-name: "media-playback-start-symbolic";
-                  accessibility {
-                    label: _("Play");
-                  }
-
-                  action-name: "player.play-pause";
-
-                  styles [
-                    "circular",
-                    "suggested-action",
-                    "play-button",
-                  ]
-                }
-
-                Gtk.Button {
-                  icon-name: "media-skip-forward-symbolic";
-                  accessibility {
-                    label: _("Next");
-                  }
-
-                  action-name: "player.next";
-                  valign: center;
-
-                  styles [
-                    "flat",
-                    "circular",
-                  ]
-                }
-
-                // Repeat cycles; the arrow picks a mode directly.
-                Gtk.Box {
-                  valign: center;
-
-                  Gtk.Button repeat_button {
-                    icon-name: "media-playlist-consecutive-symbolic";
-                    accessibility {
-                      label: _("Repeat: Off");
-                    }
-
-                    action-name: "player.repeat";
-                    valign: center;
-
-                    styles [
-                      "flat",
-                      "circular",
-                    ]
-                  }
-
-                  Gtk.MenuButton repeat_options {
-                    icon-name: "pan-down-symbolic";
-                    tooltip-text: _("Repeat Options");
-                    valign: center;
-                    direction: up;
-
-                    styles [
-                      "flat",
-                      "options-arrow",
-                    ]
-                  }
-                }
-              };
-
-              end-widget: Gtk.Box pane_end {
-                spacing: 6;
-                valign: center;
-
-                Gtk.ToggleButton queue_button {
-                  tooltip-text: _("Queue (Ctrl+U)");
-
-                  child: Adw.ButtonContent queue_content {
-                    icon-name: "view-list-symbolic";
-                    label: _("Queue");
-                  };
-
-                  styles [
-                    "flat",
-                  ]
-                }
-              };
-            }
+              }
+            };
           }
-        };
+        }
+      };
+    }
+
+    // The grip on top, like the one on the side panels' edge: drag the
+    // player down, or click it, to hide it (the bottom sheet's own
+    // handle can't be clicked).
+    [overlay]
+    Gtk.Button {
+      action-name: "win.close-player";
+      halign: center;
+      valign: start;
+
+      accessibility {
+        label: _("Hide Player");
       }
 
-      // The grip on top, like the one on the side panels' edge: drag the
-      // player down, or click it, to hide it (the bottom sheet's own
-      // handle can't be clicked).
-      [overlay]
-      Gtk.Button {
-        action-name: "win.close-player";
+      child: Gtk.Box {
         halign: center;
-        valign: start;
-
-        accessibility {
-          label: _("Hide Player");
-        }
-
-        child: Gtk.Box {
-          halign: center;
-          valign: center;
-
-          styles [
-            "grip",
-          ]
-        };
+        valign: center;
 
         styles [
-          "sheet-close-handle",
+          "grip",
         ]
-      }
-    };
+      };
+
+      styles [
+        "sheet-close-handle",
+      ]
+    }
   };
 }

@@ -120,8 +120,6 @@ mod imp {
     #[template(resource = "/io/github/sobakah/Jewelcase/ui/player_view.ui")]
     pub struct PlayerView {
         #[template_child]
-        pub breakpoint_bin: TemplateChild<adw::BreakpointBin>,
-        #[template_child]
         pub overlay: TemplateChild<gtk::Overlay>,
         #[template_child]
         pub backdrop: TemplateChild<gtk::Picture>,
