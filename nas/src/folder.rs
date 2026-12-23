@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -105,14 +106,16 @@ fn walk_into(
                 unread.push(relative);
                 continue;
             };
-            found.insert(
-                relative,
-                LocalFile {
-                    size: meta.len(),
-                    modified: modified_ms(&meta),
-                },
-            );
+            found.insert(relative, local_file(&meta));
         }
+    }
+}
+
+fn local_file(meta: &fs::Metadata) -> LocalFile {
+    LocalFile {
+        size: meta.len(),
+        modified: modified_ms(meta),
+        changed: meta.ctime() * 1_000_000_000 + meta.ctime_nsec(),
     }
 }
 
@@ -178,10 +181,7 @@ impl PullTarget for FolderTarget {
         if meta.is_dir() {
             return None;
         }
-        Some(LocalFile {
-            size: meta.len(),
-            modified: modified_ms(&meta),
-        })
+        Some(local_file(&meta))
     }
 
     fn part_size(&self, path: &str) -> u64 {

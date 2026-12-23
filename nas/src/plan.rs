@@ -20,6 +20,9 @@ pub struct LocalFile {
     pub size: u64,
     /// Unix ms.
     pub modified: i64,
+    /// When the file or its attributes last changed (ctime), Unix ns: unlike
+    /// `modified`, no program can set it back.
+    pub changed: i64,
 }
 
 /// What the pull wrote: the NAS's size and date of the file then.
@@ -27,6 +30,9 @@ pub struct LocalFile {
 pub struct Pulled {
     pub size: u64,
     pub modified: i64,
+    /// The copy's [`LocalFile::changed`] once it was in place (`None`: in
+    /// older records, and for a part).
+    pub changed: Option<i64>,
 }
 
 impl Pulled {
@@ -46,6 +52,7 @@ impl From<&RemoteFile> for Pulled {
         Self {
             size: file.size,
             modified: file.modified,
+            changed: None,
         }
     }
 }
@@ -151,7 +158,19 @@ mod tests {
     }
 
     fn local(size: u64, modified: i64) -> LocalFile {
-        LocalFile { size, modified }
+        LocalFile {
+            size,
+            modified,
+            changed: 0,
+        }
+    }
+
+    fn copy(size: u64, modified: i64) -> Pulled {
+        Pulled {
+            size,
+            modified,
+            changed: None,
+        }
     }
 
     #[test]
@@ -163,20 +182,8 @@ mod tests {
         ];
         let here = HashMap::from([("changed.flac".to_owned(), local(20, 1_500))]);
         let pulled = HashMap::from([
-            (
-                "changed.flac".to_owned(),
-                Pulled {
-                    size: 20,
-                    modified: 1_500,
-                },
-            ),
-            (
-                "lost.flac".to_owned(),
-                Pulled {
-                    size: 5,
-                    modified: 50,
-                },
-            ),
+            ("changed.flac".to_owned(), copy(20, 1_500)),
+            ("lost.flac".to_owned(), copy(5, 50)),
         ]);
         let plan = PullPlan::of(&nas, &here, &pulled, &[]);
         let names: Vec<_> = plan.download.iter().map(|f| f.path.as_str()).collect();
@@ -189,13 +196,7 @@ mod tests {
     fn pulled_files_with_the_same_size_and_date_are_up_to_date() {
         let nas = [remote("a.flac", 10, 100)];
         let here = HashMap::from([("a.flac".to_owned(), local(10, 999))]);
-        let pulled = HashMap::from([(
-            "a.flac".to_owned(),
-            Pulled {
-                size: 10,
-                modified: 100,
-            },
-        )]);
+        let pulled = HashMap::from([("a.flac".to_owned(), copy(10, 100))]);
         let plan = PullPlan::of(&nas, &here, &pulled, &[]);
         assert_eq!(plan.up_to_date, 1);
         assert!(plan.nothing_to_do());
@@ -206,13 +207,7 @@ mod tests {
     fn the_same_file_over_webdav_and_from_the_share_is_one_version() {
         let (share, webdav) = (1_796_292_000_123, 1_796_292_000_000);
         for (pulled_as, listed_as) in [(share, webdav), (webdav, share)] {
-            let pulled = HashMap::from([(
-                "a.flac".to_owned(),
-                Pulled {
-                    size: 10,
-                    modified: pulled_as,
-                },
-            )]);
+            let pulled = HashMap::from([("a.flac".to_owned(), copy(10, pulled_as))]);
             // Lyrics embedded here since.
             let here = HashMap::from([("a.flac".to_owned(), local(14, pulled_as + 5_000))]);
             let nas = [remote("a.flac", 10, listed_as)];
@@ -229,13 +224,7 @@ mod tests {
     /// copy changed here stays while the NAS's file is the one pulled.
     #[test]
     fn a_pulled_copy_changed_here_stays_until_the_nas_file_changes() {
-        let pulled = HashMap::from([(
-            "a.flac".to_owned(),
-            Pulled {
-                size: 10,
-                modified: 100,
-            },
-        )]);
+        let pulled = HashMap::from([("a.flac".to_owned(), copy(10, 100))]);
         let here = HashMap::from([("a.flac".to_owned(), local(14, 500))]);
         let plan = PullPlan::of(&[remote("a.flac", 10, 100)], &here, &pulled, &[]);
         assert_eq!(plan.up_to_date, 1);
@@ -271,27 +260,9 @@ mod tests {
             ("mine.flac".to_owned(), local(1, 1)),
         ]);
         let pulled = HashMap::from([
-            (
-                "kept.flac".to_owned(),
-                Pulled {
-                    size: 1,
-                    modified: 1,
-                },
-            ),
-            (
-                "gone.flac".to_owned(),
-                Pulled {
-                    size: 1,
-                    modified: 1,
-                },
-            ),
-            (
-                "forgotten.flac".to_owned(),
-                Pulled {
-                    size: 1,
-                    modified: 1,
-                },
-            ),
+            ("kept.flac".to_owned(), copy(1, 1)),
+            ("gone.flac".to_owned(), copy(1, 1)),
+            ("forgotten.flac".to_owned(), copy(1, 1)),
         ]);
         let plan = PullPlan::of(&nas, &here, &pulled, &[]);
         // mine.flac was never pulled: never offered.
@@ -302,10 +273,7 @@ mod tests {
 
     #[test]
     fn what_couldnt_be_read_on_the_nas_isnt_gone() {
-        let copy = Pulled {
-            size: 1,
-            modified: 1,
-        };
+        let copy = copy(1, 1);
         let paths = ["A/1.flac", "AB/2.flac", "A/B/3.flac", "4.flac"];
         let pulled: HashMap<_, _> = paths.iter().map(|p| (p.to_string(), copy)).collect();
         let here: HashMap<_, _> = paths[..3]

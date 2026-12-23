@@ -734,6 +734,44 @@ fn a_file_changed_here_goes_to_the_trash_before_it_is_replaced() {
     );
 }
 
+/// A tag editor may keep a file's date, and new tags fit into a FLAC's
+/// padding: size and date say nothing then.
+#[test]
+fn a_copy_edited_with_its_date_kept_goes_to_the_trash_too() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "a.flac", &data(900, 1), DEC_3);
+    let here = Here::new();
+    let puller = here.puller(&nas, "");
+    pull(&puller);
+    let copy = here.music().join("a.flac");
+    let before = fs::metadata(&copy).unwrap().modified().unwrap();
+    fs::write(&copy, data(900, 2)).unwrap();
+    let file = fs::File::options().write(true).open(&copy).unwrap();
+    file.set_modified(before).unwrap();
+    put(&nas.root, "a.flac", &data(950, 3), DEC_3 + 60);
+    assert_eq!(pull(&puller).downloaded, 1);
+    assert_eq!(fs::read(&copy).unwrap(), data(950, 3));
+    assert_eq!(here.trashed(), [data(900, 2)]);
+}
+
+/// Records from before the change time was kept: not known to be unchanged.
+#[test]
+fn a_copy_from_an_older_record_goes_to_the_trash() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "a.flac", &data(900, 1), DEC_3);
+    let here = Here::new();
+    let puller = here.puller(&nas, "");
+    pull(&puller);
+    let record = PulledFiles::new(here.record.clone(), &here.music());
+    let mut old = record.load();
+    old.files.get_mut("a.flac").unwrap().changed = None;
+    record.save(&old).unwrap();
+    assert!(puller.plan().unwrap().nothing_to_do());
+    put(&nas.root, "a.flac", &data(950, 3), DEC_3 + 60);
+    pull(&puller);
+    assert_eq!(here.trashed(), [data(900, 1)]);
+}
+
 /// Without a trash (a disk that has none), a file here isn't replaced.
 #[test]
 fn a_file_that_cant_go_to_the_trash_stays() {

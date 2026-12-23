@@ -113,7 +113,13 @@ impl PulledFiles {
                         .filter_map(|(path, pair)| {
                             let size = pair.get(0)?.as_u64()?;
                             let modified = pair.get(1)?.as_i64()?;
-                            Some((path.clone(), Pulled { size, modified }))
+                            let changed = pair.get(2).and_then(Value::as_i64);
+                            let pulled = Pulled {
+                                size,
+                                modified,
+                                changed,
+                            };
+                            Some((path.clone(), pulled))
                         })
                         .collect()
                 })
@@ -132,7 +138,11 @@ impl PulledFiles {
             paths.sort();
             for path in paths {
                 let p = files[path];
-                map.insert(path.clone(), json!([p.size, p.modified]));
+                let value = match p.changed {
+                    Some(changed) => json!([p.size, p.modified, changed]),
+                    None => json!([p.size, p.modified]),
+                };
+                map.insert(path.clone(), value);
             }
             Value::Object(map)
         };
@@ -201,14 +211,14 @@ impl From<io::Error> for PullError {
     }
 }
 
-/// The file here is the pull's copy as it wrote it: the size and the NAS's
-/// date it was given then.
+/// The file here is the pull's copy as it wrote it. Size and date alone
+/// don't say so: a tag editor may keep both.
 fn is_own_copy(record: &Record, path: &str, here: &LocalFile) -> bool {
-    record.files.get(path)
-        == Some(&Pulled {
-            size: here.size,
-            modified: here.modified,
-        })
+    record.files.get(path).is_some_and(|copy| {
+        copy.size == here.size
+            && copy.modified == here.modified
+            && copy.changed == Some(here.changed)
+    })
 }
 
 /// Room kept free besides the pull.
@@ -315,7 +325,7 @@ impl Puller {
         self.check_room(plan)?;
         let mut record = self.record.load();
         for file in &plan.adopt {
-            record.files.insert(file.path.clone(), Pulled::from(file));
+            record.files.insert(file.path.clone(), self.copy_of(file));
         }
         for path in &plan.forget {
             record.files.remove(path);
@@ -407,6 +417,14 @@ impl Puller {
         Ok(failed)
     }
 
+    /// `file` with its copy here, for the record.
+    fn copy_of(&self, file: &RemoteFile) -> Pulled {
+        Pulled {
+            changed: self.target.local(&file.path).map(|here| here.changed),
+            ..Pulled::from(file)
+        }
+    }
+
     /// Downloads `file` into place and records it.
     fn fetch(
         &self,
@@ -485,7 +503,7 @@ impl Puller {
         }
         self.target.commit(&file.path, file.modified)?;
         record.parts.remove(&file.path);
-        record.files.insert(file.path.clone(), version);
+        record.files.insert(file.path.clone(), self.copy_of(file));
         self.record.save(record)?;
         Ok(())
     }

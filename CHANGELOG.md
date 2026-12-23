@@ -131,6 +131,8 @@ All notable changes to Jewelcase are documented here. The format follows
   always in the same spelling, and keeps the chosen one marked.
 - **The pull from a NAS** no longer copies everything again when it changes between the
   mounted folder and WebDAV. Copies you edited here stay.
+- **The pull from a NAS** moves a copy you edited to the trash before it replaces it,
+  also when the tag editor kept the file's date.
 
 ## [1.4.2] — 2026-12-16
 
