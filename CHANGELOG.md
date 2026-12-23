@@ -19,6 +19,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - The pull from a NAS ends when the NAS stops answering, instead of waiting up to 15
   seconds for each remaining file.
 - Songs with very long file names can be pulled from a NAS.
+- Copies from a folder of the mounted NAS that can't be read at the moment aren't
+  offered for removal.
 
 ## [1.4.2] — 2026-12-16
 

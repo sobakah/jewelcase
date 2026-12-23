@@ -20,11 +20,19 @@ use crate::webdav::DavError;
 /// Where the pull's files come from: WebDAV, a mounted share, or a fake.
 pub trait RemoteLibrary: Send + Sync {
     /// Every file of the music folder.
-    fn files(&self) -> io::Result<Vec<RemoteFile>>;
+    fn files(&self) -> io::Result<RemoteListing>;
 
     /// `file` from byte `from` on; `partial` false when it starts at 0
     /// instead (the file changed since it was listed).
     fn open(&self, file: &RemoteFile, from: u64) -> io::Result<Opened>;
+}
+
+/// The NAS's files, and the folders (or files) that couldn't be read:
+/// nothing is known of what's in them.
+#[derive(Debug, Default)]
+pub struct RemoteListing {
+    pub files: Vec<RemoteFile>,
+    pub unread: Vec<String>,
 }
 
 pub struct Opened {
@@ -257,11 +265,16 @@ impl Puller {
         let (nas, here) = (nas?, here?);
         tracing::debug!(
             "NAS pull: {} files there, {} here, listed in {} ms",
-            nas.len(),
+            nas.files.len(),
             here.len(),
             start.elapsed().as_millis()
         );
-        Ok(PullPlan::of(&nas, &here, &self.record.load().files))
+        Ok(PullPlan::of(
+            &nas.files,
+            &here,
+            &self.record.load().files,
+            &nas.unread,
+        ))
     }
 
     /// `NoRoom` before anything is written when there isn't room for `plan`.

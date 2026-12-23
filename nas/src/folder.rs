@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use crate::plan::{LocalFile, RemoteFile};
-use crate::pull::{Opened, PullTarget, RemoteLibrary};
+use crate::pull::{Opened, PullTarget, RemoteLibrary, RemoteListing};
 use crate::webdav::WebDav;
 
 /// The prefix of a part file, beside its place: hidden, so the scan and the
@@ -52,35 +52,59 @@ pub fn is_safe_path(path: &str) -> bool {
 
 /// Every file below `root` (relative, `/`-separated), as the scan sees
 /// them: hidden names, symlinks and names that aren't UTF-8 left out.
-pub fn walk(root: &Path) -> io::Result<HashMap<String, LocalFile>> {
+///
+/// Also the folders and files that couldn't be read (the root as "").
+pub fn walk(root: &Path) -> io::Result<(HashMap<String, LocalFile>, Vec<String>)> {
     let mut found = HashMap::new();
+    let mut unread = Vec::new();
     // The root itself must be there: an unmounted share lists as nothing.
     fs::read_dir(root)?;
-    walk_into(root, "", &mut found);
-    Ok(found)
+    walk_into(root, "", &mut found, &mut unread);
+    Ok((found, unread))
 }
 
-fn walk_into(dir: &Path, prefix: &str, found: &mut HashMap<String, LocalFile>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        tracing::warn!("Cannot read {}", dir.display());
-        return;
+fn walk_into(
+    dir: &Path,
+    prefix: &str,
+    found: &mut HashMap<String, LocalFile>,
+    unread: &mut Vec<String>,
+) {
+    let this = || prefix.trim_end_matches('/').to_owned();
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) => {
+            tracing::warn!("Cannot read {}: {err}", dir.display());
+            unread.push(this());
+            return;
+        }
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(err) => {
+                tracing::warn!("Cannot read all of {}: {err}", dir.display());
+                unread.push(this());
+                continue;
+            }
+        };
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
         if name.starts_with('.') {
             continue;
         }
+        let relative = format!("{prefix}{name}");
         let Ok(kind) = entry.file_type() else {
+            unread.push(relative);
             continue;
         };
-        let relative = format!("{prefix}{name}");
         if kind.is_dir() {
-            walk_into(&entry.path(), &format!("{relative}/"), found);
-        } else if kind.is_file()
-            && let Ok(meta) = entry.metadata()
-        {
+            walk_into(&entry.path(), &format!("{relative}/"), found, unread);
+        } else if kind.is_file() {
+            let Ok(meta) = entry.metadata() else {
+                unread.push(relative);
+                continue;
+            };
             found.insert(
                 relative,
                 LocalFile {
@@ -145,7 +169,7 @@ impl FolderTarget {
 
 impl PullTarget for FolderTarget {
     fn files(&self) -> io::Result<HashMap<String, LocalFile>> {
-        walk(&self.root)
+        Ok(walk(&self.root)?.0)
     }
 
     fn local(&self, path: &str) -> Option<LocalFile> {
@@ -255,8 +279,8 @@ impl DavLibrary {
 }
 
 impl RemoteLibrary for DavLibrary {
-    fn files(&self) -> io::Result<Vec<RemoteFile>> {
-        Ok(self
+    fn files(&self) -> io::Result<RemoteListing> {
+        let files = self
             .dav
             .walk(&self.folder)?
             .into_iter()
@@ -272,7 +296,11 @@ impl RemoteLibrary for DavLibrary {
                 size: e.size,
                 modified: e.modified,
             })
-            .collect())
+            .collect();
+        Ok(RemoteListing {
+            files,
+            unread: Vec::new(),
+        })
     }
 
     fn open(&self, file: &RemoteFile, from: u64) -> io::Result<Opened> {
@@ -298,8 +326,8 @@ impl MountedLibrary {
 }
 
 impl RemoteLibrary for MountedLibrary {
-    fn files(&self) -> io::Result<Vec<RemoteFile>> {
-        let files = walk(&self.root)?;
+    fn files(&self) -> io::Result<RemoteListing> {
+        let (files, unread) = walk(&self.root)?;
         if files.is_empty() {
             // An unmounted share is an empty folder: never a reason to
             // offer the whole library as gone.
@@ -308,14 +336,15 @@ impl RemoteLibrary for MountedLibrary {
                 format!("{} is empty: is the NAS mounted?", self.root.display()),
             ));
         }
-        Ok(files
+        let files = files
             .into_iter()
             .map(|(path, f)| RemoteFile {
                 path,
                 size: f.size,
                 modified: f.modified,
             })
-            .collect())
+            .collect();
+        Ok(RemoteListing { files, unread })
     }
 
     fn open(&self, file: &RemoteFile, from: u64) -> io::Result<Opened> {
@@ -545,7 +574,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("a.flac"), b"0123456789").unwrap();
         let library = MountedLibrary::new(dir.path().to_path_buf());
-        let file = library.files().unwrap().remove(0);
+        let file = library.files().unwrap().files.remove(0);
         let mut rest = String::new();
         let mut opened = library.open(&file, 4).unwrap();
         assert!(opened.partial);

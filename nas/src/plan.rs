@@ -56,11 +56,22 @@ pub struct PullPlan {
     pub up_to_date: usize,
 }
 
+/// `path` is `folder` or something in it (the empty one: the music folder).
+fn is_below(path: &str, folder: &str) -> bool {
+    folder.is_empty()
+        || path
+            .strip_prefix(folder)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 impl PullPlan {
+    /// `unread`: folders or files the NAS has but that couldn't be read. What
+    /// was pulled from them isn't gone.
     pub fn of(
         remote: &[RemoteFile],
         local: &HashMap<String, LocalFile>,
         pulled: &HashMap<String, Pulled>,
+        unread: &[String],
     ) -> Self {
         let mut plan = Self::default();
         for file in remote {
@@ -84,6 +95,7 @@ impl PullPlan {
         let mut missing: Vec<&String> = pulled
             .keys()
             .filter(|p| !on_nas.contains(p.as_str()))
+            .filter(|p| !unread.iter().any(|folder| is_below(p, folder)))
             .collect();
         missing.sort();
         for path in missing {
@@ -151,7 +163,7 @@ mod tests {
                 },
             ),
         ]);
-        let plan = PullPlan::of(&nas, &here, &pulled);
+        let plan = PullPlan::of(&nas, &here, &pulled, &[]);
         let names: Vec<_> = plan.download.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(names, ["new.flac", "changed.flac", "lost.flac"]);
         assert_eq!(plan.bytes(), 35);
@@ -169,7 +181,7 @@ mod tests {
                 modified: 100,
             },
         )]);
-        let plan = PullPlan::of(&nas, &here, &pulled);
+        let plan = PullPlan::of(&nas, &here, &pulled, &[]);
         assert_eq!(plan.up_to_date, 1);
         assert!(plan.nothing_to_do());
     }
@@ -186,10 +198,10 @@ mod tests {
             },
         )]);
         let here = HashMap::from([("a.flac".to_owned(), local(14, 500))]);
-        let plan = PullPlan::of(&[remote("a.flac", 10, 100)], &here, &pulled);
+        let plan = PullPlan::of(&[remote("a.flac", 10, 100)], &here, &pulled, &[]);
         assert_eq!(plan.up_to_date, 1);
         assert!(plan.download.is_empty());
-        let plan = PullPlan::of(&[remote("a.flac", 12, 200)], &here, &pulled);
+        let plan = PullPlan::of(&[remote("a.flac", 12, 200)], &here, &pulled, &[]);
         assert_eq!(plan.download, [remote("a.flac", 12, 200)]);
     }
 
@@ -205,7 +217,7 @@ mod tests {
             ("older.flac".to_owned(), local(10, 99)),
             ("other.flac".to_owned(), local(11, 200)),
         ]);
-        let plan = PullPlan::of(&nas, &here, &HashMap::new());
+        let plan = PullPlan::of(&nas, &here, &HashMap::new(), &[]);
         assert_eq!(plan.adopt, [remote("same.flac", 10, 100)]);
         let names: Vec<_> = plan.download.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(names, ["older.flac", "other.flac"]);
@@ -242,10 +254,36 @@ mod tests {
                 },
             ),
         ]);
-        let plan = PullPlan::of(&nas, &here, &pulled);
+        let plan = PullPlan::of(&nas, &here, &pulled, &[]);
         // mine.flac was never pulled: never offered.
         assert_eq!(plan.gone, ["gone.flac"]);
         assert_eq!(plan.forget, ["forgotten.flac"]);
         assert!(!plan.nothing_to_do());
+    }
+
+    #[test]
+    fn what_couldnt_be_read_on_the_nas_isnt_gone() {
+        let copy = Pulled {
+            size: 1,
+            modified: 1,
+        };
+        let paths = ["A/1.flac", "AB/2.flac", "A/B/3.flac", "4.flac"];
+        let pulled: HashMap<_, _> = paths.iter().map(|p| (p.to_string(), copy)).collect();
+        let here: HashMap<_, _> = paths[..3]
+            .iter()
+            .map(|p| (p.to_string(), local(1, 1)))
+            .collect();
+        let gone = |unread: &[&str]| {
+            let unread: Vec<String> = unread.iter().map(|u| u.to_string()).collect();
+            let plan = PullPlan::of(&[], &here, &pulled, &unread);
+            (plan.gone, plan.forget)
+        };
+        let owned = |paths: &[&str]| paths.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+        assert_eq!(gone(&["A"]), (owned(&["AB/2.flac"]), owned(&["4.flac"])));
+        assert_eq!(
+            gone(&["4.flac"]),
+            (owned(&["A/1.flac", "A/B/3.flac", "AB/2.flac"]), vec![])
+        );
+        assert_eq!(gone(&[""]), (vec![], vec![]));
     }
 }

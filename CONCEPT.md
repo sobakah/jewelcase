@@ -176,7 +176,8 @@ Copies the NAS's music folder into a local one, for when the NAS is out of reach
 - **The plan is made before anything is written.** A file is up to date when the record (`nas-pulled.json`) has the NAS's size and date, whatever was changed here since. So lyrics embedded here stay until the NAS's file changes.
 - **A file here without a record** counts as pulled if it has the same size and isn't older.
 - **Each file goes into a hidden part file**, is resumed after a stop, checked for its size and renamed into place. A file in its place that isn't the pull's own unchanged copy goes to the trash first. Without a trash, it isn't replaced.
-- **Only recorded copies are ever removed**, and only after asking.
+- **Only recorded copies are ever removed**, and only after asking. A folder on the NAS that can't be read isn't gone, and an answer about another folder is refused.
+- **Two files in a row without an answer end the pull**, as does a refused login.
 - There must be room for everything plus 1 GB, else nothing is copied.
 
 ## 7. Shuffle, repeat and transitions

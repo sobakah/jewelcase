@@ -805,6 +805,37 @@ fn the_mounted_share_is_copied_the_same_way() {
     assert!(puller.plan().unwrap().nothing_to_do());
 }
 
+/// A folder of the mounted share that can't be read is not a deleted one.
+#[test]
+fn an_unreadable_folder_of_the_share_isnt_gone() {
+    use std::os::unix::fs::PermissionsExt;
+    let share = tempfile::tempdir().unwrap();
+    for name in ["A/1.flac", "B/2.flac"] {
+        let file = share.path().join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, data(500, 1)).unwrap();
+    }
+    let here = Here::new();
+    let mut puller = Puller::new(
+        Box::new(MountedLibrary::new(share.path().to_path_buf())),
+        Box::new(here.target()),
+        PulledFiles::new(here.record.clone(), &here.music()),
+        Arc::new(AtomicBool::new(false)),
+    );
+    puller.reserve = 0;
+    pull(&puller);
+    let folder = share.path().join("B");
+    // Not to be opened; and to be listed, but not its files looked at.
+    for mode in [0o000, 0o444] {
+        fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
+        let plan = puller.plan();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+        let plan = plan.unwrap();
+        assert_eq!(plan.gone, Vec::<String>::new());
+        assert_eq!(plan.forget, Vec::<String>::new());
+    }
+}
+
 #[test]
 fn a_stopped_pull_keeps_its_part() {
     let nas = stand_in(Behaviour::default(), false);
