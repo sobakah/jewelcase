@@ -400,16 +400,21 @@ impl Spotify {
             }
             Err(err) => {
                 tracing::warn!("Cannot reach Spotify: {err}");
-                // Offline at start: try again later with the same login,
-                // refreshed if it was.
+                // The stored login stays, refreshed if it was: offline at
+                // start, it's tried again later.
                 if !fresh_login && let Some(tokens) = unsaved.take() {
                     save_login(tokens).await;
                 }
                 self.set_status(Status::Disconnected);
                 if fresh_login {
                     self.message(&gettext("Couldn't connect to Spotify"));
-                } else {
+                } else if err.is_temporary() {
                     self.retry_start_later();
+                } else {
+                    // Asking again wouldn't change it (the client ID is
+                    // gone, the account may not use it); the login stays
+                    // for the next start.
+                    self.message(&sync::answer_error(&err));
                 }
                 return;
             }
