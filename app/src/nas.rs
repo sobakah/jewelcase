@@ -184,6 +184,8 @@ mod imp {
         /// Files the pull wrote and the NAS no longer has (from the last
         /// check or pull).
         pub gone: RefCell<Vec<String>>,
+        /// The music folder that `state` and `gone` are about.
+        pub target: RefCell<PathBuf>,
         pub busy: Cell<bool>,
         pub stop: RefCell<Option<Arc<AtomicBool>>>,
         pub settings: OnceLock<gio::Settings>,
@@ -224,9 +226,34 @@ impl Default for NasPull {
 
 impl NasPull {
     fn settings(&self) -> &gio::Settings {
-        self.imp()
-            .settings
-            .get_or_init(|| gio::Settings::new(APP_ID))
+        self.imp().settings.get_or_init(|| {
+            let settings = gio::Settings::new(APP_ID);
+            settings.connect_changed(
+                Some("library-folders"),
+                glib::clone!(
+                    #[weak(rename_to = nas)]
+                    self,
+                    move |_, _| nas.forget_other_folder()
+                ),
+            );
+            settings
+        })
+    }
+
+    /// Once the pull goes into another music folder, what was found out about
+    /// the one before is no longer shown, nor its gone files offered.
+    fn forget_other_folder(&self) {
+        if self.is_busy() {
+            return; // looked at again when it's done
+        }
+        let imp = self.imp();
+        if self
+            .setup()
+            .is_ok_and(|setup| setup.target != *imp.target.borrow())
+        {
+            imp.gone.take();
+            self.set_state(State::Idle);
+        }
     }
 
     pub fn state(&self) -> State {
@@ -328,6 +355,7 @@ impl NasPull {
             }
         };
         self.imp().busy.set(true);
+        self.imp().target.replace(setup.target.clone());
         self.set_state(first);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = nas)]
@@ -350,6 +378,7 @@ impl NasPull {
                 nas.imp().stop.replace(None);
                 nas.imp().busy.set(false);
                 nas.emit_by_name::<()>("changed", &[]);
+                nas.forget_other_folder();
             }
         ));
     }

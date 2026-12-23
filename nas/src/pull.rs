@@ -412,6 +412,7 @@ impl Puller {
     /// paths that couldn't be removed, with why.
     pub fn remove_gone(&self, paths: &[String]) -> Result<Vec<(String, String)>, PullError> {
         let mut record = self.record.load();
+        let mut removed = false;
         let mut failed = Vec::new();
         for path in paths {
             if !record.files.contains_key(path) {
@@ -420,14 +421,19 @@ impl Puller {
             match self.target.remove(path) {
                 Ok(()) => {
                     record.files.remove(path);
+                    removed = true;
                 }
                 Err(err) if err.kind() == io::ErrorKind::NotFound => {
                     record.files.remove(path);
+                    removed = true;
                 }
                 Err(err) => failed.push((path.clone(), err.to_string())),
             }
         }
-        self.record.save(&record)?;
+        // Not a record of another music folder: that would replace the old one's.
+        if removed {
+            self.record.save(&record)?;
+        }
         Ok(failed)
     }
 

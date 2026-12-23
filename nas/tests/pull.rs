@@ -957,6 +957,18 @@ fn a_record_of_another_folder_counts_as_none() {
     fs::write(other.join("b.flac"), b"b").unwrap();
     let record = PulledFiles::new(here.record.clone(), &other);
     assert!(record.load().files.is_empty());
+    // Removing what an earlier check found gone, now in the other folder:
+    // nothing to remove there, and the old folder's record stays.
+    let dav = WebDav::new(&nas.address, USER, PASSWORD, "").unwrap();
+    let puller = Puller::new(
+        Box::new(DavLibrary::new(dav, "Music")),
+        Box::new(FolderTarget::new(other)),
+        record,
+        Arc::new(AtomicBool::new(false)),
+    );
+    puller.remove_gone(&["a.flac".to_owned()]).unwrap();
+    let old = PulledFiles::new(here.record.clone(), &here.music());
+    assert_eq!(old.load().files.len(), 1);
 }
 
 /// The NAS stops answering: the pull ends instead of trying every file.
