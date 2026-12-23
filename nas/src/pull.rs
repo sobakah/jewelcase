@@ -473,7 +473,6 @@ impl Puller {
             .parts
             .get(&file.path)
             .is_some_and(|part| part.same_version(&version));
-        let have = if same && part < file.size { part } else { 0 };
         if !same {
             if part > 0 {
                 // Emptied before the record names the new version for it: the
@@ -483,6 +482,38 @@ impl Puller {
             record.parts.insert(file.path.clone(), version);
             self.record.save(record)?;
         }
+        // All there already: what came after it failed (no trash to move the
+        // file here to).
+        if !(same && part > 0 && part == file.size) {
+            let have = if same && part < file.size { part } else { 0 };
+            self.download(file, have, copied)?;
+        }
+        // Only the pull's own unchanged copy is replaced as it is: a file
+        // copied by hand, or a copy changed here since (lyrics embedded,
+        // tags edited), goes to the trash first; without a trash, it stays.
+        if let Some(here) = self.target.local(&file.path)
+            && !is_own_copy(record, &file.path, &here)
+        {
+            self.target.set_aside(&file.path).map_err(|err| {
+                PullError::Failed(format!(
+                    "the file here couldn't be moved to the trash: {err}"
+                ))
+            })?;
+        }
+        self.target.commit(&file.path, file.modified)?;
+        record.parts.remove(&file.path);
+        record.files.insert(file.path.clone(), self.copy_of(file));
+        self.record.save(record)?;
+        Ok(())
+    }
+
+    /// Downloads `file` into its part file, from byte `have` on.
+    fn download(
+        &self,
+        file: &RemoteFile,
+        have: u64,
+        copied: &mut dyn FnMut(u64),
+    ) -> Result<(), PullError> {
         let opened = self.remote.open(file, have)?;
         let from = if opened.partial { have } else { 0 };
         if have > 0 {
@@ -528,22 +559,6 @@ impl Puller {
                 size, file.size
             )));
         }
-        // Only the pull's own unchanged copy is replaced as it is: a file
-        // copied by hand, or a copy changed here since (lyrics embedded,
-        // tags edited), goes to the trash first; without a trash, it stays.
-        if let Some(here) = self.target.local(&file.path)
-            && !is_own_copy(record, &file.path, &here)
-        {
-            self.target.set_aside(&file.path).map_err(|err| {
-                PullError::Failed(format!(
-                    "the file here couldn't be moved to the trash: {err}"
-                ))
-            })?;
-        }
-        self.target.commit(&file.path, file.modified)?;
-        record.parts.remove(&file.path);
-        record.files.insert(file.path.clone(), self.copy_of(file));
-        self.record.save(record)?;
         Ok(())
     }
 }

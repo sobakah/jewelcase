@@ -876,6 +876,10 @@ fn a_file_that_cant_go_to_the_trash_stays() {
         fs::read(here.music().join("hand.flac")).unwrap(),
         b"my own version"
     );
+    // Tried again at the next pull, but not downloaded again.
+    assert_eq!(pull(&puller).failed.len(), 1);
+    let gets = nas.seen.lock().unwrap();
+    assert_eq!(gets.iter().filter(|s| s.0 == "GET").count(), 1);
 }
 
 #[test]
