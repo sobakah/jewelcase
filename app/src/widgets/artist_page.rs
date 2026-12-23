@@ -212,11 +212,14 @@ mod imp {
             let status = spotify.connect_status_notify(glib::clone!(
                 #[weak]
                 obj,
-                move |_| {
+                move |spotify| {
                     obj.update_follow_button();
                     obj.check_followed();
                     if obj.spotify_artist_id().is_none() {
                         obj.fill_sections();
+                    } else if spotify.is_connected() {
+                        // It may have been opened before the login.
+                        obj.refresh_spotify();
                     }
                 }
             ));
