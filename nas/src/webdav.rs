@@ -469,12 +469,18 @@ pub fn parse_http_date(text: &str) -> i64 {
 
 /// (href, entry) for each `response` of a 207 Multi-Status. quick-xml
 /// reads no DTD and loads no external entities.
+///
+/// A listing that broke off is an error, as the files missing from it would
+/// look deleted. Go's server (rclone's) has sent its 207 by the time reading
+/// a folder fails: it closes the XML and writes the error's text after it.
 pub fn parse_multistatus(xml: &[u8]) -> Result<Vec<(String, DavEntry)>, DavError> {
     const DAV: ResolveResult = ResolveResult::Bound(Namespace(b"DAV:"));
     let mut reader = quick_xml::NsReader::from_reader(xml);
     let mut buf = Vec::new();
     let mut found = Vec::new();
+    let broke_off = || DavError::Unreachable("the listing broke off".to_owned());
     let mut seen_multistatus = false;
+    let mut complete = false;
     // Inside a response: its href, whether it's a collection, size, date.
     let mut current: Option<(String, bool, u64, i64)> = None;
     let mut element: Vec<u8> = Vec::new();
@@ -512,6 +518,9 @@ pub fn parse_multistatus(xml: &[u8]) -> Result<Vec<(String, DavEntry)>, DavError
             }
             Event::Text(text) => {
                 if let Ok(text) = text.decode() {
+                    if complete && !text.trim().is_empty() {
+                        return Err(broke_off());
+                    }
                     value.push_str(&text);
                 }
             }
@@ -536,6 +545,9 @@ pub fn parse_multistatus(xml: &[u8]) -> Result<Vec<(String, DavEntry)>, DavError
             }
             Event::End(end) => {
                 let name = end.local_name();
+                if in_dav && name.as_ref() == b"multistatus" {
+                    complete = true;
+                }
                 if in_dav && let Some(c) = current.as_mut() {
                     let text = value.trim();
                     match name.as_ref() {
@@ -570,6 +582,9 @@ pub fn parse_multistatus(xml: &[u8]) -> Result<Vec<(String, DavEntry)>, DavError
     }
     if !seen_multistatus {
         return Err(DavError::Answer("no multistatus".to_owned()));
+    }
+    if !complete {
+        return Err(broke_off());
     }
     Ok(found)
 }
@@ -649,6 +664,20 @@ mod tests {
             "/Music/AC & DC/01 Song.flac"
         );
         assert!(parse_multistatus(b"<html>nope</html>").is_err());
+    }
+
+    #[test]
+    fn a_listing_that_broke_off_is_refused() {
+        let start = r#"<D:multistatus xmlns:D="DAV:"><D:response><D:href>/Music/a.flac</D:href></D:response>"#;
+        let read = |end: &str| parse_multistatus(format!("{start}{end}").as_bytes());
+        assert_eq!(read("</D:multistatus>\n").unwrap().len(), 1);
+        for end in ["", "<D:response>", "</D:multistatus>Internal Server Error"] {
+            let refused = read(end);
+            assert!(
+                matches!(refused, Err(DavError::Unreachable(_))),
+                "{end}: {refused:?}"
+            );
+        }
     }
 
     #[test]

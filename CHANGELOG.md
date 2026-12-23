@@ -135,6 +135,8 @@ All notable changes to Jewelcase are documented here. The format follows
   also when the tag editor kept the file's date.
 - **The pull from a NAS** no longer offers to remove all copies when the music folder on
   the NAS is empty, for example because its disk is missing.
+- **The pull from a NAS** no longer takes files for deleted when the NAS's list of files
+  breaks off.
 
 ## [1.4.2] — 2026-12-16
 
