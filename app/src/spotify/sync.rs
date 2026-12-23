@@ -439,6 +439,18 @@ impl Op {
     }
 }
 
+/// The snapshot to keep while changes still wait: the latest, if their
+/// positions hold for it. Not when Spotify's entries had to be read
+/// (`current`): the changes were placed by song for sending only, and are
+/// stored with their old positions. The old snapshot stays then, so they're
+/// placed again.
+fn snapshot_for_waiting<'a>(
+    latest: &'a Option<String>,
+    current: &Option<Vec<String>>,
+) -> Option<&'a String> {
+    latest.as_ref().filter(|_| current.is_none())
+}
+
 /// Where an addition goes in `current`: after the entry it followed (the
 /// copy nearest its old place), else at its old place, else at the end.
 fn locate(current: &[String], position: Option<u32>, after: Option<&str>) -> usize {
@@ -1179,7 +1191,7 @@ impl Spotify {
                 Err(err) if err.is_temporary() || !refused_change(&err) => {
                     tracing::info!("Spotify is unreachable, changes wait: {err}");
                     if let Some(mut db) = library.db() {
-                        if let Some(snapshot) = &snapshot {
+                        if let Some(snapshot) = snapshot_for_waiting(&snapshot, &current) {
                             let _ = db.set_snapshot(id, snapshot);
                         }
                         // It may have arrived without the answer: checked
@@ -1228,7 +1240,9 @@ impl Spotify {
                 .any(|(op_id, _)| *op_id > last_op)
         });
         if newer {
-            if let (Some(mut db), Some(snapshot)) = (library.db(), &snapshot) {
+            if let (Some(mut db), Some(snapshot)) =
+                (library.db(), snapshot_for_waiting(&snapshot, &current))
+            {
                 let _ = db.set_snapshot(id, snapshot);
             }
             library.reload_playlists();
@@ -2277,6 +2291,19 @@ mod tests {
         // The song is gone, or already there: nothing to send.
         assert!(placed(Op::moved(3, 1, &list("a d b c")), &list("a b c")).is_none());
         assert!(placed(Op::moved(3, 1, &list("a d b c")), &list("a d b c")).is_none());
+    }
+
+    /// A move placed by song couldn't be sent: stored with the new snapshot,
+    /// its old position went out at the retry and moved another song.
+    #[test]
+    fn a_change_that_waits_again_is_placed_again() {
+        let latest = Some("new".to_owned());
+        assert_eq!(snapshot_for_waiting(&latest, &Some(list("z a b"))), None);
+        // Nothing changed elsewhere: the positions are those of the latest.
+        assert_eq!(
+            snapshot_for_waiting(&latest, &None).map(String::as_str),
+            Some("new")
+        );
     }
 
     #[test]

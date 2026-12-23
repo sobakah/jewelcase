@@ -95,6 +95,8 @@ All notable changes to Jewelcase are documented here. The format follows
   read, such as lost+found.
 - Jewelcase no longer freezes at the start, or when a drive is mounted, while it looks
   through a slow music folder.
+- Changing a Spotify playlist's order could move another song if the playlist was also
+  changed elsewhere and the connection failed while the change was sent.
 
 ## [1.4.2] — 2026-12-16
 
