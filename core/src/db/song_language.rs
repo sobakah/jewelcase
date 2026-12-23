@@ -46,6 +46,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_moved_files_language_goes_with_it() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.set_song_language("file:/m/old.flac", Some("yue"), 100)
+            .unwrap();
+        db.move_tracks(&[("/m/old.flac".into(), "/m/new.flac".into())])
+            .unwrap();
+        let language = db.song_language("file:/m/new.flac").unwrap();
+        assert_eq!(language.as_deref(), Some("yue"));
+        assert_eq!(db.song_language("file:/m/old.flac").unwrap(), None);
+    }
+
+    #[test]
     fn a_songs_language_is_kept_changed_and_dropped() {
         let mut db = Database::open_in_memory().unwrap();
         let song = "spotify:track:abc";

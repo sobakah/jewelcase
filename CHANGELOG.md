@@ -46,6 +46,8 @@ All notable changes to Jewelcase are documented here. The format follows
   songs.
 - A song added on the phone to a playlist shared with Spotify could get lost when
   Jewelcase read the playlist from Spotify in between.
+- The choice of Mandarin or Cantonese for a song's lyrics stays when its file is renamed
+  or moved.
 
 ## [1.4.2] — 2026-12-16
 

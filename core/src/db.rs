@@ -416,13 +416,19 @@ impl Database {
     }
 
     /// Files that moved: their songs keep their ID (play history, queue,
-    /// playlists, Spotify matches, when they were added).
+    /// playlists, Spotify matches, when they were added), and the language
+    /// chosen for their lyrics, kept by path.
     pub fn move_tracks(&mut self, moves: &[(PathBuf, PathBuf)]) -> Result<()> {
         let tx = self.conn.transaction()?;
         {
             let mut stmt = tx.prepare_cached("UPDATE track SET path = ?2 WHERE path = ?1")?;
+            let mut language = tx.prepare_cached(
+                "UPDATE OR REPLACE song_language SET song = 'file:' || ?2
+                 WHERE song = 'file:' || ?1",
+            )?;
             for (from, to) in moves {
                 stmt.execute(params![path_str(from), path_str(to)])?;
+                language.execute(params![path_str(from), path_str(to)])?;
             }
         }
         tx.commit()?;
