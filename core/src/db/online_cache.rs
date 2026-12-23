@@ -9,7 +9,8 @@ use super::{Database, Result};
 /// What Preferences → *Kept on This Computer* clears, each kind on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CacheKind {
-    /// Discographies, albums' songs, songs' links, artists found by name,
+    /// Discographies, albums' songs, songs' links, library songs' versions
+    /// on Spotify, artists found by name,
     /// and Spotify artists that aren't followed.
     Spotify,
     /// Popular songs and their Spotify matches.
@@ -74,6 +75,7 @@ const fn part(table: &'static str, counted: bool, dated: Dated) -> Part {
 const SPOTIFY: &[Part] = &[
     part("spotify_album_tracks", true, Dated::Column("read")),
     part("spotify_track_links", true, Dated::Column("read")),
+    part("spotify_track", true, Dated::Column("checked")),
     part("spotify_artist_match", true, Dated::Column("checked")),
     part("spotify_discography_read", true, Dated::Column("read")),
     part(
@@ -411,6 +413,34 @@ mod tests {
             db.stream_track_for_uri("spotify:track:x").unwrap(),
             Some(id)
         );
+    }
+
+    #[test]
+    fn a_songs_spotify_version_is_cleared_with_the_rest() {
+        use crate::db::spotify::SpotifyVersion;
+        use crate::db::tests::file;
+        use crate::matching::Confidence;
+        let mut db = Database::open_in_memory().unwrap();
+        db.upsert_tracks(&[file("/m/25/1.flac", "25", "Hello", 1)], 1)
+            .unwrap();
+        let song = db.all_tracks().unwrap()[0].id;
+        db.set_spotify_version(
+            song,
+            &SpotifyVersion {
+                uri: Some("spotify:track:hello".into()),
+                confidence: Some(Confidence::Sure),
+                title: Some("Hello".into()),
+                artist: Some("Adele".into()),
+                checked: 5,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            db.cache_amount(CacheKind::Spotify, None).unwrap().entries,
+            1
+        );
+        db.clear_cache(CacheKind::Spotify, None).unwrap();
+        assert_eq!(db.spotify_version(song).unwrap(), None);
     }
 
     /// Clearing Spotify's answers keeps what's the user's: saved albums and

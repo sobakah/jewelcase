@@ -26,6 +26,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - Names with accented letters are found in any case ("BJÖRK", "Björk") also in imported
   playlists, new releases, the sync with Jewelcase Mobile, and searches of one or two
   letters.
+- The Spotify versions found for your songs count under *Kept on This Computer*, and go
+  with Spotify's other data.
 
 ## [1.4.2] — 2026-12-16
 

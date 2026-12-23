@@ -292,6 +292,7 @@ Answers that don't change soon are kept, so they aren't asked for again.
 | An artist's releases | a week |
 | A Spotify album's songs | 90 days |
 | A song's album and artists, an artist found by name | for good; not found: a month |
+| A library song found on Spotify | for good; not found: a month |
 | A Deezer song found on Spotify | for good |
 | Deezer's top songs | a day |
 | LRCLIB's lyrics | for good; not found: a month |
