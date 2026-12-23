@@ -189,6 +189,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - Searching Spotify for one kind of result no longer uses more memory with every search.
 - Choosing an artist's image no longer keeps its pictures in memory after the dialog
   closes.
+- A popular song that takes a while to find on Spotify no longer interrupts what you
+  started meanwhile.
 
 ## [1.4.2] — 2026-12-16
 

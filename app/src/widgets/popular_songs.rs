@@ -7,7 +7,7 @@
 //! found on Spotify only when it's played (its ISRC from Deezer, then one
 //! search), so a page costs no Spotify requests.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -21,6 +21,7 @@ use crate::application::JewelcaseApplication;
 use crate::config::APP_ID;
 use crate::format;
 use crate::objects::TrackObject;
+use crate::player::Player;
 
 /// The `popular-songs` setting's values, in the order of Preferences' row.
 pub const POPULAR_CHOICES: [&str; 3] = ["off", "local", "deezer"];
@@ -416,13 +417,29 @@ fn deezer_column(songs: Vec<DeezerTrack>) -> gtk::Widget {
     for (url, cover, key) in downloads {
         crate::spotify::fetch_covers(vec![url], move || cover.set_cover(key.as_deref()));
     }
+    // Finding a song can take seconds: it doesn't interrupt what was
+    // started meanwhile, here or elsewhere.
+    let last_click = Rc::new(Cell::new(0_u64));
     list.connect_row_activated(move |_, row| {
         let Some(entry) = entries.get(row.index() as usize).cloned() else {
             return;
         };
+        let player = JewelcaseApplication::get().player();
+        let playing = |player: &Player| player.current_track().map(|t| t.id());
+        let before = playing(&player);
+        let click = last_click.get() + 1;
+        last_click.set(click);
+        let last_click = last_click.clone();
         glib::spawn_future_local(async move {
-            if let Some(track) = entry.track().await {
-                JewelcaseApplication::get().player().play_now(track);
+            let known = entry.track.borrow().is_some();
+            entry.row.set_sensitive(known);
+            let track = entry.track().await;
+            entry.row.set_sensitive(true);
+            if let Some(track) = track
+                && last_click.get() == click
+                && playing(&player) == before
+            {
+                player.play_now(track);
             }
         });
     });
