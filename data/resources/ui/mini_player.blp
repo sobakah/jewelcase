@@ -254,6 +254,8 @@ template $JewelcaseMiniPlayer: Adw.Bin {
         adjustment: Gtk.Adjustment seek_adjustment {
           lower: 0;
           upper: 1;
+          step-increment: 5000;
+          page-increment: 30000;
         };
 
         styles [
