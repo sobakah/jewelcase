@@ -10,6 +10,9 @@ All notable changes to Jewelcase are documented here. The format follows
 
 - Spotify songs you only looked at are forgotten at the next start, which keeps the
   library database small.
+- Playing long Spotify playlists, opening Spotify albums and syncing with the phone
+  start quicker, as changes to the library database no longer wait for the disk each
+  time.
 
 ### Fixed
 

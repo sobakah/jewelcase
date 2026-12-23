@@ -337,6 +337,9 @@ impl Database {
 
     fn setup(mut conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "journal_mode", "WAL")?;
+        // Commits don't wait for the disk (FULL does). With WAL that is safe:
+        // a power cut can undo the last ones, but not damage the file.
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         // SQLite's lower() changes only ASCII letters ("BJÖRK" to "bjÖrk").
         // Not as lower() itself: an index (016) is built on that one.
