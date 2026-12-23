@@ -1580,8 +1580,7 @@ impl Spotify {
 
     /// A song from elsewhere (an artist's popular songs on Deezer) on
     /// Spotify, ready to stream (kept like an album's streamed songs);
-    /// `None` if Spotify can't be asked or has no version that agrees.
-    /// One search with an ISRC (more without, or when that finds none).
+    /// `None` if it has no version that agrees. One search with an ISRC (more without, or when that finds none).
     pub async fn find_song(
         &self,
         title: String,
@@ -1589,10 +1588,7 @@ impl Spotify {
         album: Option<String>,
         duration_ms: u64,
         isrc: Option<String>,
-    ) -> Option<crate::objects::TrackObject> {
-        if !self.is_connected() {
-            return None;
-        }
+    ) -> Result<Option<crate::objects::TrackObject>, Error> {
         let local = LocalTrack {
             track_id: 0,
             title,
@@ -1603,13 +1599,16 @@ impl Spotify {
             isrcs: isrc.into_iter().collect(),
             format: String::new(),
         };
-        let (_, track) = self.search_spotify(local).await.ok()??;
+        let Some((_, track)) = self.search_spotify(local).await? else {
+            return Ok(None);
+        };
         let library = JewelcaseApplication::get().library();
-        let id = library.db()?.stream_track_id(&stream_info(&track)).ok()?;
-        library
-            .tracks(&[id])
-            .remove(&id)
-            .map(crate::objects::TrackObject::new)
+        let id = library
+            .db()
+            .and_then(|mut db| db.stream_track_id(&stream_info(&track)).ok());
+        Ok(id
+            .and_then(|id| library.tracks(&[id]).remove(&id))
+            .map(crate::objects::TrackObject::new))
     }
 
     /// Library songs in a linked playlist get their Spotify version: sure

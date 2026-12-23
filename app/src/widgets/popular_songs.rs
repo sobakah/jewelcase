@@ -236,12 +236,6 @@ impl DeezerSong {
         }
         let app = JewelcaseApplication::get();
         let song = &self.song;
-        let not_found = || {
-            app.spotify().message(
-                // Translators: {} is a song title.
-                &gettext("“{}” wasn’t found on Spotify").replace("{}", &song.title),
-            )
-        };
         if let Some(track) = kept_match(song.id) {
             self.track.replace(Some(track.clone()));
             self.set_menu(Some(&track));
@@ -258,8 +252,15 @@ impl DeezerSong {
                 isrc,
             )
             .await;
-        // Kept once found (a miss isn't: it may only mean Spotify couldn't
-        // be asked).
+        let found = match found {
+            Ok(found) => found,
+            Err(_) => {
+                app.spotify()
+                    .message(&gettext("Spotify can’t be asked right now"));
+                return None;
+            }
+        };
+        // Kept once found (a miss isn't: Spotify may get the song).
         if let Some(uri) = found
             .as_ref()
             .and_then(|t| app.spotify().stand_in_uri(t.id()))
@@ -274,7 +275,10 @@ impl DeezerSong {
                 self.track.replace(Some(track.clone()));
                 self.set_menu(Some(track));
             }
-            None => not_found(),
+            None => app.spotify().message(
+                // Translators: {} is a song title.
+                &gettext("“{}” wasn’t found on Spotify").replace("{}", &song.title),
+            ),
         }
         found
     }

@@ -191,6 +191,8 @@ All notable changes to Jewelcase are documented here. The format follows
   closes.
 - A popular song that takes a while to find on Spotify no longer interrupts what you
   started meanwhile.
+- A popular song that can't be looked up, for example offline, is no longer reported as
+  missing on Spotify.
 
 ## [1.4.2] — 2026-12-16
 
