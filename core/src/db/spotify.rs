@@ -621,10 +621,12 @@ impl Database {
                 continue;
             }
             // Only if it's still as read: the reload after a scan matches on
-            // another connection, and the user may have chosen meanwhile.
+            // another connection, and the user may have chosen meanwhile. A
+            // chosen file that is gone takes the choice's time along, so the
+            // sync can apply the choice again once the file is back.
             tx.execute(
                 "UPDATE playlist_item SET match_state = ?2, local_track_id = ?3,
-                   suggested_track_id = ?4
+                   suggested_track_id = ?4, choice_at = NULL
                  WHERE id = ?1 AND match_state = ?5 AND local_track_id IS ?6",
                 params![item, new_state, new_local, suggested, state, local],
             )?;
@@ -1532,6 +1534,26 @@ mod tests {
         // Deleting the playlist on Spotify deletes the mirror.
         db.forget_spotify_playlists(&[]).unwrap();
         assert!(db.playlist(id).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_choice_goes_with_its_file() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.upsert_tracks(&[file("/m/25/1.flac", "25", "Hello", 1)], 1)
+            .unwrap();
+        rebuild(&mut db);
+        let track = db.match_tracks().unwrap()[0].track_id;
+        let empty = MatchIndex::new(Vec::new(), &Aliases::default());
+        let id = db.upsert_spotify_playlist(&info("sp1"), 1).unwrap();
+        let entries = [remote("spotify:track:h", "Another Title", 180)];
+        db.set_spotify_items(id, &entries, &empty, "s", 2).unwrap();
+        let item = db.playlist_items(id).unwrap()[0].id;
+        db.choose_local_match(item, Some(track)).unwrap();
+        assert!(choice_times(&db, id)[0].is_some());
+        db.delete_tracks(&["/m/25/1.flac".into()]).unwrap();
+        db.rematch_spotify_items(&empty).unwrap();
+        assert_eq!(states(&db, id)[0].1, "spotify_only");
+        assert_eq!(choice_times(&db, id), [None]);
     }
 
     #[test]
