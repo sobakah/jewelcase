@@ -888,9 +888,7 @@ impl Tools {
     /// lyrembed's FetchLyrics. It only searches inside the music folder;
     /// elsewhere the program does it, when Jewelcase sees it.
     fn fetch_lyrics_over_dbus(&self, dir: PathBuf, program: Option<PathBuf>) {
-        let options = glib::VariantDict::new(None).end();
-        let args =
-            glib::Variant::tuple_from_iter([dir.to_string_lossy().as_ref().to_variant(), options]);
+        let args = fetch_lyrics_args(&dir);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = tools)]
             self,
@@ -2076,6 +2074,13 @@ fn cdport_library_of(config: &cdport::Config, folders: &[PathBuf]) -> Option<Pat
     cdport::library_arg(config, &folders).map(Path::to_path_buf)
 }
 
+/// What lyrembed's FetchLyrics is called with for the album in `dir`.
+fn fetch_lyrics_args(dir: &Path) -> glib::Variant {
+    let folder = host_path(dir).to_string_lossy().into_owned();
+    let options = glib::VariantDict::new(None).end();
+    glib::Variant::tuple_from_iter([folder.to_variant(), options])
+}
+
 /// Where the host has `path`: a folder chosen in a Flatpak through the
 /// folder chooser comes as a document portal path
 /// (`/run/flatpak/doc/<id>/Musik/…`), which exists only in the sandbox.
@@ -2218,6 +2223,15 @@ mod tests {
             )
         };
         assert_eq!(done, 0, "user xattrs in {}", path.display());
+    }
+
+    #[test]
+    fn lyrembed_gets_the_hosts_path_for_a_flatpaks_portal_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        set_host_path(dir.path(), "/home/u/Musik/Album");
+        let args = fetch_lyrics_args(dir.path());
+        assert_eq!(args.type_().as_str(), "(sa{sv})");
+        assert_eq!(args.child_value(0).str(), Some("/home/u/Musik/Album"));
     }
 
     #[test]

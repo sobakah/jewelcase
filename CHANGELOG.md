@@ -153,6 +153,8 @@ All notable changes to Jewelcase are documented here. The format follows
   folder for good.
 - Jewelcase crashed when a phone was unplugged while “Sync with Jewelcase Mobile on …?”
   was shown.
+- In the Flatpak, searching an album's lyrics automatically failed when the music folder
+  had been added with the folder chooser.
 
 ## [1.4.2] — 2026-12-16
 
