@@ -1,6 +1,8 @@
 //! "Add to Playlist…" and the name dialog for new or renamed playlists.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use gettextrs::{gettext, ngettext};
@@ -208,7 +210,7 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
         keys.push((n > 0, info.name.clone(), info.modified));
         rows.push((playlist.id(), row));
     }
-    let rows = std::rc::Rc::new(rows);
+    let rows = Rc::new(rows);
 
     // The playlists that have some of the songs first (choosing one that
     // has them all removes them), each group in the chosen order.
@@ -236,59 +238,12 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
     let settings = gtk::gio::Settings::new(crate::config::APP_ID);
     let sort = settings.string(SORT_KEY);
     arrange(&sort);
-    let (by, reversed) = match sort.strip_suffix("-reversed") {
-        Some(by) => (by.to_owned(), true),
-        None => (sort.to_string(), false),
-    };
     // The sort menu, as the playlist panel's: by what, and reversed.
-    let by_action =
-        gtk::gio::SimpleAction::new_stateful("by", Some(glib::VariantTy::STRING), &by.to_variant());
-    let reversed_action =
-        gtk::gio::SimpleAction::new_stateful("reversed", None, &reversed.to_variant());
-    let apply = {
-        let settings = settings.clone();
-        let by_action = by_action.clone();
-        let reversed_action = reversed_action.clone();
-        move || {
-            let by = by_action
-                .state()
-                .and_then(|s| s.get::<String>())
-                .unwrap_or_default();
-            let reversed = reversed_action
-                .state()
-                .and_then(|s| s.get::<bool>())
-                .unwrap_or(false);
-            let sort = if reversed {
-                format!("{by}-reversed")
-            } else {
-                by
-            };
-            // Remembered for the next time.
-            let _ = settings.set_string(SORT_KEY, &sort);
-            arrange(&sort);
-        }
-    };
-    let apply = std::rc::Rc::new(apply);
-    by_action.connect_activate({
-        let apply = apply.clone();
-        move |action, target| {
-            if let Some(target) = target {
-                action.set_state(target);
-                apply();
-            }
-        }
+    let actions = sort_actions(&sort, move |sort| {
+        // Remembered for the next time.
+        let _ = settings.set_string(SORT_KEY, sort);
+        arrange(sort);
     });
-    reversed_action.connect_activate(move |action, _| {
-        let reversed = action
-            .state()
-            .and_then(|s| s.get::<bool>())
-            .unwrap_or(false);
-        action.set_state(&(!reversed).to_variant());
-        apply();
-    });
-    let actions = gtk::gio::SimpleActionGroup::new();
-    actions.add_action(&by_action);
-    actions.add_action(&reversed_action);
     let sort_menu = gtk::gio::Menu::new();
     let by_section = gtk::gio::Menu::new();
     for (label, target) in [
@@ -389,6 +344,47 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
     popover.popup();
 }
 
+/// The sort menu's actions, "by" and "reversed", showing `sort` (a value
+/// of the setting); `changed` gets the new one. The actions don't hold
+/// each other: a cycle would keep the picker's whole list with them.
+fn sort_actions(sort: &str, changed: impl Fn(&str) + 'static) -> gtk::gio::SimpleActionGroup {
+    let (by, reversed) = match sort.strip_suffix("-reversed") {
+        Some(by) => (by.to_owned(), true),
+        None => (sort.to_owned(), false),
+    };
+    let by_action =
+        gtk::gio::SimpleAction::new_stateful("by", Some(glib::VariantTy::STRING), &by.to_variant());
+    let reversed_action =
+        gtk::gio::SimpleAction::new_stateful("reversed", None, &reversed.to_variant());
+    let sort = Rc::new(RefCell::new((by, reversed)));
+    let changed = Rc::new(move |(by, reversed): &(String, bool)| {
+        changed(&format!("{by}{}", if *reversed { "-reversed" } else { "" }));
+    });
+    by_action.connect_activate(glib::clone!(
+        #[strong]
+        sort,
+        #[strong]
+        changed,
+        move |action, target| {
+            if let Some(by) = target.and_then(|t| t.get::<String>()) {
+                action.set_state(&by.to_variant());
+                sort.borrow_mut().0 = by;
+                changed(&sort.borrow());
+            }
+        }
+    ));
+    reversed_action.connect_activate(move |action, _| {
+        let reversed = !sort.borrow().1;
+        action.set_state(&reversed.to_variant());
+        sort.borrow_mut().1 = reversed;
+        changed(&sort.borrow());
+    });
+    let actions = gtk::gio::SimpleActionGroup::new();
+    actions.add_action(&by_action);
+    actions.add_action(&reversed_action);
+    actions
+}
+
 /// Hangs `popover` on `parent` until it's closed, or until `parent` leaves
 /// the window: a song's row goes when its playlist or the queue changes,
 /// and a popover still on it would be left with a parent that is freed.
@@ -424,6 +420,24 @@ fn hang_on(popover: &gtk::Popover, parent: &gtk::Widget) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each picker opened stayed in memory, with a row per playlist: its
+    /// sort actions held each other.
+    #[test]
+    fn the_sort_actions_are_freed_with_their_picker() {
+        let sorts = Rc::new(RefCell::new(Vec::new()));
+        let actions = sort_actions("name-reversed", {
+            let sorts = sorts.clone();
+            move |sort: &str| sorts.borrow_mut().push(sort.to_owned())
+        });
+        actions.activate_action("by", Some(&"changed".to_variant()));
+        actions.activate_action("reversed", None);
+        actions.activate_action("by", Some(&"name".to_variant()));
+        assert_eq!(*sorts.borrow(), ["changed-reversed", "changed", "name"]);
+        assert_eq!(actions.action_state("by"), Some("name".to_variant()));
+        drop(actions);
+        assert_eq!(Rc::strong_count(&sorts), 1);
+    }
 
     /// A song's row that goes while the picker hangs on it takes the
     /// picker along (it stayed, on a parent that was freed).
