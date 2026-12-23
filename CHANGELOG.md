@@ -119,6 +119,7 @@ All notable changes to Jewelcase are documented here. The format follows
   deleted when you press Enter a second time.
 - When the library can't be opened, for example after going back to an older version,
   Jewelcase says why; before, it looked empty and could close on *Rescan Library*.
+- A search you close without opening a result is now kept under *Recent Searches*.
 
 ## [1.4.2] — 2026-12-16
 

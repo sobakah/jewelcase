@@ -1355,8 +1355,9 @@ impl JewelcaseWindow {
                     if bar.is_search_mode() {
                         imp.search_entry.grab_focus();
                     } else {
-                        // Searched, then closed: a recent search.
-                        imp.search_view.remember(&imp.search_entry.text());
+                        // Searched, then closed: a recent search. (The bar
+                        // has emptied the field by now.)
+                        imp.search_view.remember();
                     }
                     window.search_changed(&imp.search_entry.text());
                 }

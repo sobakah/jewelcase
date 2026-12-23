@@ -463,6 +463,7 @@ impl SearchView {
     /// The last searches, for an empty field; false if there are none.
     pub fn show_recent(&self) -> bool {
         self.clear();
+        self.imp().last_query.take();
         self.imp().filters.set_visible(false);
         let recent = self.settings().strv("recent-searches");
         if recent.is_empty() {
@@ -522,10 +523,10 @@ impl SearchView {
         true
     }
 
-    /// A search that was used (a result opened, or the search closed with
+    /// The search was used (a result opened, or the search closed with
     /// it): first in "Recent Searches".
-    pub fn remember(&self, query: &str) {
-        let query = query.trim();
+    pub fn remember(&self) {
+        let query = self.imp().last_query.borrow().clone();
         if query.chars().count() < 2 {
             return;
         }
@@ -536,7 +537,7 @@ impl SearchView {
             .map(|q| q.to_string())
             .filter(|q| q.to_lowercase() != query.to_lowercase())
             .collect();
-        recent.insert(0, query.to_owned());
+        recent.insert(0, query);
         recent.truncate(RECENT);
         let _ = self.settings().set_strv("recent-searches", recent);
     }
@@ -553,10 +554,7 @@ impl SearchView {
             list.connect_row_activated(glib::clone!(
                 #[weak(rename_to = view)]
                 self,
-                move |_, _| {
-                    let query = view.imp().last_query.borrow().clone();
-                    view.remember(&query);
-                }
+                move |_, _| view.remember()
             ));
             let container = gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
