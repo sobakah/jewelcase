@@ -193,6 +193,7 @@ All notable changes to Jewelcase are documented here. The format follows
   started meanwhile.
 - A popular song that can't be looked up, for example offline, is no longer reported as
   missing on Spotify.
+- “And … more songs” no longer shows above the queue of a Spotify device.
 
 ## [1.4.2] — 2026-12-16
 

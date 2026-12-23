@@ -240,7 +240,7 @@ impl QueueView {
             let player = values[0].get::<Player>().ok()?;
             list.invalidate_headers();
             let count = player.queue_more();
-            more.set_visible(count > 0);
+            more.set_visible(count > 0 && !player.is_remote());
             // Translators: {} is a number of songs after those shown.
             more.set_label(
                 &ngettext("And {} more song", "And {} more songs", count as u32)
@@ -310,6 +310,7 @@ impl QueueView {
                 }
                 imp.history_box
                     .set_visible(local && !imp.history_tracks.borrow().is_empty());
+                imp.more.set_visible(local && player.queue_more() > 0);
                 imp.remote_list.set_visible(!local);
                 remote_note.set_visible(!local);
             }
