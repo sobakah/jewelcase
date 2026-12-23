@@ -889,6 +889,41 @@ fn the_mounted_share_is_copied_the_same_way() {
     assert!(puller.plan().unwrap().nothing_to_do());
 }
 
+/// The share is there, its music folder isn't (a disk of its own, renamed):
+/// the share's other files aren't the music.
+#[test]
+fn a_share_without_its_music_folder_isnt_pulled() {
+    let share = tempfile::tempdir().unwrap();
+    for name in ["Music/A/1.flac", "Photos/2.jpg"] {
+        let file = share.path().join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, data(500, 1)).unwrap();
+    }
+    let here = Here::new();
+    let puller = |folder: &Path, missing: Option<PathBuf>| {
+        let mut puller = Puller::new(
+            Box::new(MountedLibrary::new(folder.to_path_buf())),
+            Box::new(here.target()),
+            PulledFiles::new(here.record.clone(), &here.music()),
+            Arc::new(AtomicBool::new(false)),
+        );
+        puller.reserve = 0;
+        puller.missing = missing;
+        puller
+    };
+    let music = share.path().join("Music");
+    pull(&puller(&music, None));
+    fs::remove_dir_all(&music).unwrap();
+    assert_eq!(
+        puller(share.path(), Some(music.clone())).plan(),
+        Err(PullError::NoMusicFolder(music.clone()))
+    );
+    // Nothing pulled yet: the folder chosen may well be the music.
+    fs::remove_file(&here.record).unwrap();
+    let plan = puller(share.path(), Some(music)).plan().unwrap();
+    assert_eq!(plan.download.len(), 1);
+}
+
 /// A folder of the mounted share that can't be read is not a deleted one.
 #[test]
 fn an_unreadable_folder_of_the_share_isnt_gone() {

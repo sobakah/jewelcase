@@ -56,6 +56,9 @@ pub enum NotOffered {
 pub struct Setup {
     pub source: Source,
     pub target: PathBuf,
+    /// The music folder looked for in the mounted share and not found there;
+    /// the source is the share itself then.
+    pub missing: Option<PathBuf>,
 }
 
 /// What the pull needs to know of real folders (a stand-in in tests).
@@ -130,14 +133,19 @@ pub fn plan_setup(
     let Some(target) = target else {
         return Err(NotOffered::OnTheNas);
     };
+    let mut missing = None;
     let source = match (mounted, webdav) {
         (Some(mounted), _) if real.is_mounted(&mounted) => {
             let music = mounted.join(music_folder);
-            Source::Mounted(if !music_folder.is_empty() && real.is_folder(&music) {
-                music
+            if !music_folder.is_empty() && real.is_folder(&music) {
+                Source::Mounted(music)
             } else {
-                mounted
-            })
+                // Unless the music folder itself was chosen.
+                if !mounted_host.is_some_and(|m| m.ends_with(music_folder)) {
+                    missing = Some(music);
+                }
+                Source::Mounted(mounted)
+            }
         }
         (_, Some(webdav)) => webdav,
         (Some(mounted), None) => return Err(NotOffered::NotMounted(mounted)),
@@ -146,6 +154,7 @@ pub fn plan_setup(
     Ok(Setup {
         source,
         target: target.clone(),
+        missing,
     })
 }
 
@@ -331,10 +340,9 @@ impl NasPull {
             &setup.target,
         );
         let stop = Arc::new(AtomicBool::new(false));
-        Ok((
-            Puller::new(remote, Box::new(target), record, stop.clone()),
-            stop,
-        ))
+        let mut puller = Puller::new(remote, Box::new(target), record, stop.clone());
+        puller.missing = setup.missing.clone();
+        Ok((puller, stop))
     }
 
     /// Starts `work` on a thread with a fresh puller; its messages come back
@@ -503,6 +511,15 @@ impl NasPull {
             PullError::Nas(err) => {
                 tracing::warn!("NAS pull: {err}");
                 State::Failed(nas_error_text(&err))
+            }
+            PullError::NoMusicFolder(folder) => {
+                let folder = crate::tools::host_path(&folder);
+                tracing::warn!("NAS pull: {} isn't there", folder.display());
+                // Translators: {} is a folder.
+                State::Failed(
+                    gettext("The NAS’s music folder {} isn’t there")
+                        .replace("{}", &folder.display().to_string()),
+                )
             }
             PullError::Failed(why) => {
                 tracing::warn!("NAS pull: {why}");
@@ -846,6 +863,7 @@ mod tests {
             found.source,
             Source::Mounted(PathBuf::from("/mnt/nas/share/Music"))
         );
+        assert_eq!(found.missing, None);
         // The music folder itself chosen: it's the source.
         let fake = Fake {
             mounted: true,
@@ -856,6 +874,14 @@ mod tests {
             found.source,
             Source::Mounted(PathBuf::from("/mnt/nas/share/Music"))
         );
+        assert_eq!(found.missing, None);
+        // Neither: the share is taken for the music, and the folder named.
+        let found = setup_with(&["/home/u/Music"], "", "/mnt/nas/share", &fake).unwrap();
+        assert_eq!(
+            found.source,
+            Source::Mounted(PathBuf::from("/mnt/nas/share"))
+        );
+        assert_eq!(found.missing, Some(PathBuf::from("/mnt/nas/share/Music")));
     }
 
     /// In the Flatpak each folder from the chooser has its own portal path:

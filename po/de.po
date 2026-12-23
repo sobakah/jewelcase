@@ -203,6 +203,11 @@ msgid_plural "{} files couldn’t be moved to the trash"
 msgstr[0] "{} Datei konnte nicht in den Papierkorb verschoben werden"
 msgstr[1] "{} Dateien konnten nicht in den Papierkorb verschoben werden"
 
+#. Translators: {} is a folder.
+#: app/src/nas.rs:520
+msgid "The NAS’s music folder {} isn’t there"
+msgstr "Der Musikordner des NAS, {}, ist nicht da"
+
 #: app/src/nas.rs:503
 msgid "“{}” isn’t an https:// address"
 msgstr "„{}“ ist keine https://-Adresse"

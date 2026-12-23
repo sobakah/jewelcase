@@ -141,6 +141,8 @@ All notable changes to Jewelcase are documented here. The format follows
   folder. It moved their files to the trash and copied them again each time.
 - After you change the music folder, Preferences no longer offers files of the old one
   for the trash.
+- **The pull from a NAS** no longer copies everything on the mounted share when its
+  music folder is missing for the moment.
 
 ## [1.4.2] — 2026-12-16
 

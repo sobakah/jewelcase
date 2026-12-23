@@ -193,6 +193,8 @@ pub enum PullError {
     Stopped,
     /// The NAS refused or doesn't answer.
     Nas(DavError),
+    /// The music folder isn't on the share, which has other files.
+    NoMusicFolder(PathBuf),
     /// Listing or writing failed.
     Failed(String),
 }
@@ -203,6 +205,7 @@ impl fmt::Display for PullError {
             Self::NoRoom { needed, free } => write!(f, "needs {needed} bytes, {free} free"),
             Self::Stopped => write!(f, "stopped"),
             Self::Nas(err) => write!(f, "{err}"),
+            Self::NoMusicFolder(folder) => write!(f, "{} isn't there", folder.display()),
             Self::Failed(why) => write!(f, "{why}"),
         }
     }
@@ -240,6 +243,9 @@ pub struct Puller {
     target: Box<dyn PullTarget>,
     record: PulledFiles,
     pub reserve: u64,
+    /// The music folder that isn't on the mounted share, whose files are
+    /// taken for the music instead.
+    pub missing: Option<PathBuf>,
     stop: Arc<AtomicBool>,
 }
 
@@ -255,6 +261,7 @@ impl Puller {
             target,
             record,
             reserve: RESERVE,
+            missing: None,
             stop,
         }
     }
@@ -287,18 +294,22 @@ impl Puller {
             here.files.len(),
             start.elapsed().as_millis()
         );
+        let pulled = self.record.load().files;
+        // Pulled before, and now nothing of it: the music folder is missing
+        // for the moment, and these are the share's other files.
+        if let Some(folder) = &self.missing
+            && !pulled.is_empty()
+            && !nas.files.iter().any(|file| pulled.contains_key(&file.path))
+        {
+            return Err(PullError::NoMusicFolder(folder.clone()));
+        }
         if !here.links.is_empty() {
             tracing::info!("NAS pull: leaving out the symlinks {:?}", here.links);
             nas.files
                 .retain(|file| !here.links.iter().any(|link| is_below(&file.path, link)));
             nas.unread.extend(here.links);
         }
-        Ok(PullPlan::of(
-            &nas.files,
-            &here.files,
-            &self.record.load().files,
-            &nas.unread,
-        ))
+        Ok(PullPlan::of(&nas.files, &here.files, &pulled, &nas.unread))
     }
 
     /// `NoRoom` before anything is written when there isn't room for `plan`.
