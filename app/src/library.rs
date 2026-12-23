@@ -125,6 +125,38 @@ fn scan_banner_due(scanning: bool, working: bool, running: Duration) -> Option<D
     Some(SCAN_BANNER_DELAY.saturating_sub(running))
 }
 
+/// Whether two genres differ at most in upper and lower case.
+pub fn same_genre(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
+/// Each genre once, the most frequent first, in its most frequent spelling
+/// ("K-Pop" or "K-POP"). Ties go by name: the order must not depend on the
+/// order they come in, which changes at every load.
+fn merge_genres<'a>(genres: impl Iterator<Item = &'a String>) -> Vec<String> {
+    // Lower case → spelling → count.
+    let mut counts: HashMap<String, HashMap<&str, u32>> = HashMap::new();
+    for genre in genres {
+        *counts
+            .entry(genre.to_lowercase())
+            .or_default()
+            .entry(genre)
+            .or_default() += 1;
+    }
+    let mut merged: Vec<(u32, &str)> = counts
+        .into_values()
+        .filter_map(|spellings| {
+            let count = spellings.values().sum();
+            let (spelling, _) = spellings
+                .into_iter()
+                .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))?;
+            Some((count, spelling))
+        })
+        .collect();
+    merged.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+    merged.into_iter().map(|(_, g)| g.to_owned()).collect()
+}
+
 /// How many of the files a scan couldn't read to tell the user about: all
 /// after "Rescan Library" (`asked`), else those not told before. A scan
 /// tries them again each time, and most scans start by themselves.
@@ -504,7 +536,7 @@ impl Library {
         let mut genres: Vec<String> = Vec::new();
         for version in album.versions() {
             for genre in all.get(&version.id).into_iter().flatten() {
-                if !genres.iter().any(|g| g.eq_ignore_ascii_case(genre)) {
+                if !genres.iter().any(|g| same_genre(g, genre)) {
                     genres.push(genre.clone());
                 }
             }
@@ -514,19 +546,7 @@ impl Library {
 
     /// All genres in the library, by how many albums have them.
     pub fn all_genres(&self) -> Vec<String> {
-        let all = self.imp().album_genres.borrow();
-        let mut counts: Vec<(String, u32)> = Vec::new();
-        for genre in all.values().flatten() {
-            match counts
-                .iter_mut()
-                .find(|(g, _)| g.eq_ignore_ascii_case(genre))
-            {
-                Some((_, count)) => *count += 1,
-                None => counts.push((genre.clone(), 1)),
-            }
-        }
-        counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        counts.into_iter().map(|(g, _)| g).collect()
+        merge_genres(self.imp().album_genres.borrow().values().flatten())
     }
 
     /// The library indexed for matching Spotify songs (§9.5): built once
@@ -2062,6 +2082,21 @@ mod tests {
         let entry = &db.playlist_items(playlist).unwrap()[0];
         assert_eq!(entry.match_state, "matched");
         assert!(entry.track.is_some());
+    }
+
+    #[test]
+    fn genres_merge_in_their_most_frequent_spelling() {
+        let genres = |names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+            merge_genres(names.iter())
+        };
+        assert_eq!(
+            genres(&["K-POP", "Pop", "K-Pop", "K-Pop"]),
+            ["K-Pop", "Pop"]
+        );
+        // A tie: the same whichever comes first.
+        assert_eq!(genres(&["K-Pop", "K-POP"]), genres(&["K-POP", "K-Pop"]));
+        assert_eq!(genres(&["CHANSON FRANÇAISE", "Chanson Française"]).len(), 1);
     }
 
     #[test]

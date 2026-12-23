@@ -8,6 +8,7 @@ use gtk::{gio, glib};
 
 use crate::application::JewelcaseApplication;
 use crate::config::{self, APP_ID};
+use crate::library::same_genre;
 use crate::objects::PlaylistObject;
 use crate::objects::{AlbumObject, ArtistObject};
 use crate::widgets::{
@@ -515,7 +516,7 @@ impl JewelcaseWindow {
                     .library()
                     .genres_of(album)
                     .iter()
-                    .any(|g| g.eq_ignore_ascii_case(&genre))
+                    .any(|g| same_genre(g, &genre))
             }
         ));
         let filtered = gtk::FilterListModel::new(Some(sorted), Some(filter.clone()));
@@ -2057,18 +2058,19 @@ impl JewelcaseWindow {
             genres.append_item(&item);
         }
         menu.append_section(None, &genres);
-        // A filtered genre that's gone: show everything again.
+        // The filtered genre as the menu spells it now (the choice is
+        // marked by its text). If it's gone: show everything again.
         let current = imp.genre_filter.borrow().clone();
-        if let Some(current) = current
-            && !library_genres
-                .iter()
-                .any(|g| g.eq_ignore_ascii_case(&current))
-        {
-            gio::prelude::ActionGroupExt::change_action_state(
-                self,
-                "album-genre",
-                &"".to_variant(),
-            );
+        if let Some(current) = current {
+            let shown = library_genres.iter().find(|g| same_genre(g, &current));
+            let shown = shown.cloned().unwrap_or_default();
+            if shown != current {
+                gio::prelude::ActionGroupExt::change_action_state(
+                    self,
+                    "album-genre",
+                    &shown.to_variant(),
+                );
+            }
         }
     }
 

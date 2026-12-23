@@ -127,6 +127,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - Ctrl+Q quits also when a dialog is open over another one.
 - Ctrl+, and Ctrl+? no longer open Preferences or the keyboard shortcuts a second time
   over the open ones.
+- The genre filter lists a genre once however its letters are cased (also "É" and "é"),
+  always in the same spelling, and keeps the chosen one marked.
 
 ## [1.4.2] — 2026-12-16
 
