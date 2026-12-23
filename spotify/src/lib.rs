@@ -35,7 +35,7 @@ fn api_base() -> String {
 }
 const MAX_JSON_BYTES: u64 = 8 * 1024 * 1024;
 /// Spotify's limit for adding or removing items in one call.
-pub const MAX_ITEMS_PER_CALL: usize = 100;
+const MAX_ITEMS_PER_CALL: usize = 100;
 /// Since 2026, a search returns at most 10 results (§9.1).
 pub const MAX_SEARCH_RESULTS: u32 = 10;
 /// The page size every list accepts.
@@ -1100,7 +1100,7 @@ impl Client {
 /// Of albums a search found, the one of exactly `title` with an artist
 /// named `artist`, ignoring case; else one that's the same in letters and
 /// digits (never one without any, as "+" and "=").
-pub fn pick_album(found: Vec<Album>, title: &str, artist: &str) -> Option<Album> {
+fn pick_album(found: Vec<Album>, title: &str, artist: &str) -> Option<Album> {
     let key = |text: &str| -> String {
         text.chars()
             .filter(|c| c.is_alphanumeric())

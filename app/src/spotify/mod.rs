@@ -634,13 +634,13 @@ pub(crate) fn open_in_browser(url: &str) {
     });
 }
 
-/// Unix seconds of a time (0 before 1970).
 async fn save_login(tokens: Tokens) {
     if let Err(err) = keyring::save(tokens).await {
         tracing::warn!("Cannot store the Spotify login: {err}");
     }
 }
 
+/// Unix seconds of a time (0 before 1970).
 fn unix_seconds(time: std::time::SystemTime) -> i64 {
     time.duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)

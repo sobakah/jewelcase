@@ -1613,9 +1613,8 @@ impl Spotify {
     }
 
     /// Library songs in a linked playlist get their Spotify version: sure
-    /// ones are added on Spotify, likely ones are suggested. Returns how
-    /// many aren't on Spotify.
-    async fn resolve_entries(&self, id: i64, announce: bool) -> usize {
+    /// ones are added on Spotify, likely ones are suggested.
+    async fn resolve_entries(&self, id: i64, announce: bool) {
         let library = JewelcaseApplication::get().library();
         let entries = library
             .db()
@@ -1686,7 +1685,6 @@ impl Spotify {
                 .replace("{}", &missing.to_string()),
             );
         }
-        missing
     }
 
     /// "Create on Spotify" (§9.6): finds the songs, shows what will be

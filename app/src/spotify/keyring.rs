@@ -68,11 +68,7 @@ async fn once<T, E>(
 }
 
 fn mark_own_entry(kind: &str) {
-    let marker = own_entry_marker(kind);
-    if let Some(dir) = marker.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(marker, b"");
+    mark(&own_entry_marker(kind));
 }
 
 const LOGIN: &str = "spotify-login";

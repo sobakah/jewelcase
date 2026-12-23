@@ -28,8 +28,6 @@ pub struct Device {
     pub kind: String,
     pub is_active: bool,
     pub is_restricted: bool,
-    pub volume_percent: Option<u8>,
-    pub supports_volume: bool,
 }
 
 impl Device {
@@ -40,8 +38,6 @@ impl Device {
             kind: string(&value["type"]).unwrap_or_default(),
             is_active: value["is_active"].as_bool().unwrap_or(false),
             is_restricted: value["is_restricted"].as_bool().unwrap_or(false),
-            volume_percent: value["volume_percent"].as_u64().map(|v| v.min(100) as u8),
-            supports_volume: value["supports_volume"].as_bool().unwrap_or(true),
         })
     }
 
@@ -119,13 +115,6 @@ impl Track {
     pub fn artist_line(&self) -> String {
         self.artists.join(", ")
     }
-
-    /// The web page of the track.
-    pub fn web_url(&self) -> Option<String> {
-        self.id
-            .as_ref()
-            .map(|id| format!("https://open.spotify.com/track/{id}"))
-    }
 }
 
 /// An album as lists show it: saved albums, an artist's releases.
@@ -179,14 +168,6 @@ impl Album {
             .collect::<Vec<_>>()
             .join(", ")
     }
-
-    pub fn uri(&self) -> String {
-        format!("spotify:album:{}", self.id)
-    }
-
-    pub fn web_url(&self) -> String {
-        format!("https://open.spotify.com/album/{}", self.id)
-    }
 }
 
 /// A song of an album, in album order.
@@ -219,10 +200,6 @@ impl Artist {
                 .unwrap_or_default(),
         })
     }
-
-    pub fn web_url(&self) -> String {
-        format!("https://open.spotify.com/artist/{}", self.id)
-    }
 }
 
 /// One of the user's playlists (`GET /me/playlists`).
@@ -230,11 +207,9 @@ impl Artist {
 pub struct PlaylistSummary {
     pub id: String,
     pub name: String,
-    pub description: Option<String>,
     pub owner_id: Option<String>,
     pub owner_name: Option<String>,
     pub collaborative: bool,
-    pub public: Option<bool>,
     pub snapshot_id: String,
     /// `None` when Spotify doesn't show the entries: in Development Mode,
     /// playlists the user neither owns nor collaborates on (§9.5).
@@ -254,11 +229,9 @@ impl PlaylistSummary {
         Some(Self {
             id: value["id"].as_str()?.to_owned(),
             name: string(&value["name"]).unwrap_or_default(),
-            description: string(&value["description"]).filter(|d| !d.is_empty()),
             owner_id: string(&owner["id"]),
             owner_name: string(&owner["display_name"]).or_else(|| string(&owner["id"])),
             collaborative: value["collaborative"].as_bool().unwrap_or(false),
-            public: value["public"].as_bool(),
             snapshot_id: string(&value["snapshot_id"]).unwrap_or_default(),
             total: items["total"].as_u64().map(|t| t as u32),
             image_url: image(&value["images"]),
@@ -268,10 +241,6 @@ impl PlaylistSummary {
     /// The user may change it: theirs, or collaborative (§9.6).
     pub fn editable_by(&self, user_id: &str) -> bool {
         self.collaborative || self.owner_id.as_deref() == Some(user_id)
-    }
-
-    pub fn uri(&self) -> String {
-        format!("spotify:playlist:{}", self.id)
     }
 }
 
@@ -367,7 +336,6 @@ pub struct PlaybackState {
     /// "off", "track" or "context".
     pub repeat: String,
     pub track: Option<Track>,
-    pub context_uri: Option<String>,
 }
 
 impl PlaybackState {
@@ -379,7 +347,6 @@ impl PlaybackState {
             shuffle: value["shuffle_state"].as_bool().unwrap_or(false),
             repeat: string(&value["repeat_state"]).unwrap_or_else(|| "off".into()),
             track: Track::parse(&value["item"]),
-            context_uri: string(&value["context"]["uri"]),
         }
     }
 }
@@ -586,6 +553,5 @@ mod tests {
         assert_eq!(state.device.unwrap().icon_name(), "audio-speakers-symbolic");
         assert_eq!(state.repeat, "context");
         assert_eq!(state.track.unwrap().duration_ms, 199053);
-        assert_eq!(state.context_uri.as_deref(), Some("spotify:playlist:p1"));
     }
 }
