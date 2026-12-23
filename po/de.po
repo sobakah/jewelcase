@@ -367,6 +367,12 @@ msgstr ""
 "Über Spotify lassen sich gerade keine Titel streamen; Jewelcase hat "
 "angehalten"
 
+#: app/src/player.rs:1867
+msgid "Several songs in a row can't be played; Jewelcase stopped"
+msgstr ""
+"Mehrere Titel hintereinander lassen sich nicht abspielen; Jewelcase hat "
+"angehalten"
+
 #. Translators: {} is a song title.
 #: app/src/player.rs:1830
 msgid "“{}” can't be played"

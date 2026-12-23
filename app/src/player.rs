@@ -29,8 +29,36 @@ const SAVE_DELAY: Duration = Duration::from_secs(2);
 /// A song counts as played (for the history) after half of it, or this long.
 const HISTORY_MIN_MS: u64 = 30_000;
 
-/// After this many streamed songs fail in a row, playback stops.
-const STREAM_FAILURES_TO_STOP: u32 = 3;
+/// After this many songs fail in a row, playback stops.
+const FAILURES_TO_STOP: u32 = 3;
+
+/// Songs that couldn't be played, in a row.
+#[derive(Debug, Default)]
+pub struct Failures {
+    count: u32,
+    /// The queue entry of the first one.
+    first: Option<u64>,
+}
+
+impl Failures {
+    /// The entry `uid` can't be played. After too many in a row the first
+    /// one's entry, to stop there: it isn't the songs (the music folder's
+    /// drive is gone, streaming fails), and the whole queue would be
+    /// raced through.
+    fn failed(&mut self, uid: u64) -> Option<u64> {
+        self.count += 1;
+        let first = *self.first.get_or_insert(uid);
+        (self.count >= FAILURES_TO_STOP).then(|| {
+            *self = Self::default();
+            first
+        })
+    }
+
+    /// A song really plays.
+    fn played(&mut self) {
+        *self = Self::default();
+    }
+}
 
 /// A smart crossfade lasts at least this long (abrupt endings).
 const SMART_FADE_MIN_MS: u64 = 800;
@@ -142,8 +170,7 @@ mod imp {
         pub remote: RefCell<Option<RemoteHandler>>,
         /// The current song plays from the Spotify stream (§9.4).
         pub streaming: Cell<bool>,
-        /// Streamed songs that failed in a row.
-        pub stream_failures: Cell<u32>,
+        pub failures: RefCell<Failures>,
         /// The local position, kept while remote.
         pub local_position: Cell<u64>,
         /// The queue entry that was current when remote mode began: if
@@ -1487,7 +1514,7 @@ impl Player {
         }
         match note {
             StreamNote::Playing => {
-                imp.stream_failures.set(0);
+                imp.failures.borrow_mut().played();
                 if imp.state.get() != State::Playing {
                     self.set_state(State::Playing);
                 }
@@ -1498,25 +1525,10 @@ impl Player {
                 }
             }
             StreamNote::Ended => {
-                imp.stream_failures.set(0);
+                imp.failures.borrow_mut().played();
                 self.handle_event(PlayerEvent::EndOfStream);
             }
             StreamNote::Unavailable => {
-                // Several in a row: streaming itself fails; stop instead of
-                // racing through the queue.
-                let failures = imp.stream_failures.get() + 1;
-                imp.stream_failures.set(failures);
-                if failures >= STREAM_FAILURES_TO_STOP {
-                    imp.stream_failures.set(0);
-                    self.stop();
-                    self.emit_by_name::<()>(
-                        "message",
-                        &[&gettext(
-                            "Spotify streaming can't play songs right now; Jewelcase stopped",
-                        )],
-                    );
-                    return;
-                }
                 self.handle_event(PlayerEvent::Error("Spotify can't play this song".into()))
             }
         }
@@ -1757,6 +1769,7 @@ impl Player {
             PlayerEvent::NextQueued(uid) => imp.pending_next.set(Some(uid)),
             PlayerEvent::StreamStarted => {
                 if let Some(uid) = imp.pending_next.take() {
+                    imp.failures.borrow_mut().played();
                     let found = imp.queue.borrow_mut().start_handed_over(uid);
                     if !found {
                         // The song GStreamer took was removed meanwhile:
@@ -1808,14 +1821,17 @@ impl Player {
                 let was_playing = imp.state.get() == State::Playing;
                 // A gapless next song that fails: that one is meant, not
                 // the one that just played.
-                let failed = imp.pending_next.take().and_then(|uid| {
-                    let mut queue = imp.queue.borrow_mut();
-                    queue
-                        .start_handed_over(uid)
-                        .then(|| queue.current().map(|i| i.track_id))?
-                });
+                if let Some(uid) = imp.pending_next.take() {
+                    imp.queue.borrow_mut().start_handed_over(uid);
+                }
+                let failed = imp.queue.borrow().current().copied();
+                let first = failed.and_then(|item| imp.failures.borrow_mut().failed(item.uid));
+                if let Some(first) = first {
+                    self.stop_after_failures(first);
+                    return;
+                }
                 let title = failed
-                    .and_then(|id| self.track(id))
+                    .and_then(|item| self.track(item.track_id))
                     .or_else(|| self.current_track())
                     .map(|t| t.title())
                     .unwrap_or_default();
@@ -1831,8 +1847,36 @@ impl Player {
                     self.stop();
                 }
             }
-            PlayerEvent::AsyncDone | PlayerEvent::DurationChanged => self.learn_duration(),
+            PlayerEvent::AsyncDone => {
+                // Its first samples are decoded: this one plays.
+                imp.failures.borrow_mut().played();
+                self.learn_duration();
+            }
+            PlayerEvent::DurationChanged => self.learn_duration(),
         }
+    }
+
+    /// Several songs in a row failed: stops at the first one's entry
+    /// (`uid`), so Play tries again from there.
+    fn stop_after_failures(&self, uid: u64) {
+        let imp = self.imp();
+        let text = if imp.streaming.get() {
+            gettext("Spotify streaming can't play songs right now; Jewelcase stopped")
+        } else {
+            gettext("Several songs in a row can't be played; Jewelcase stopped")
+        };
+        self.stop();
+        {
+            let mut queue = imp.queue.borrow_mut();
+            let index = queue.items().iter().position(|i| i.uid == uid);
+            if let Some(index) = index {
+                queue.jump(index);
+            }
+        }
+        let current = imp.queue.borrow().current().copied();
+        self.set_current_track_from(current.and_then(|i| self.track(i.track_id)), true);
+        self.queue_changed();
+        self.emit_by_name::<()>("message", &[&text]);
     }
 
     /// A local song the library has no length for (its file doesn't
@@ -2147,7 +2191,24 @@ impl Player {
 
 #[cfg(test)]
 mod tests {
-    use super::queue_splices;
+    use super::{Failures, queue_splices};
+
+    /// The music folder's drive is gone: playback stops after three songs,
+    /// at the first of them, instead of going through the whole queue.
+    #[test]
+    fn songs_failing_in_a_row_stop_at_the_first() {
+        let mut failures = Failures::default();
+        assert_eq!(failures.failed(4), None);
+        assert_eq!(failures.failed(5), None);
+        assert_eq!(failures.failed(6), Some(4));
+        // Played again: counted anew.
+        assert_eq!(failures.failed(4), None);
+        // A song in between that plays: they're single broken files.
+        failures.played();
+        assert_eq!(failures.failed(6), None);
+        assert_eq!(failures.failed(7), None);
+        assert_eq!(failures.failed(8), Some(6));
+    }
 
     fn apply(shown: &[char], wanted: &[char]) -> (Vec<char>, usize) {
         let mut list = shown.to_vec();

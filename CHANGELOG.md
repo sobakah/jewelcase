@@ -202,6 +202,8 @@ All notable changes to Jewelcase are documented here. The format follows
   while.
 - **A file that's missing or broken** no longer takes up to five good songs after it
   with it.
+- When the music folder isn't available, playback **stops after three songs that can't
+  be played**, back on the first of them, instead of racing through the queue.
 
 ## [1.4.2] — 2026-12-16
 
