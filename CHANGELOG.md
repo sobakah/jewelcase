@@ -159,6 +159,9 @@ All notable changes to Jewelcase are documented here. The format follows
   also those with Undo.
 - An update couldn't be downloaded over a slow connection: it was given up after 30
   seconds.
+- Dragging a song in a playlist that shows only the songs in your library no longer
+  moves another song, and *Change Order on Spotify* works for sorted playlists with that
+  filter.
 
 ## [1.4.2] — 2026-12-16
 

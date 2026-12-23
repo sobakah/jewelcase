@@ -1329,9 +1329,7 @@ impl PlaylistPanel {
             entries.retain(|e| e.track.is_some());
         }
         self.show_library_only(offered, chosen_only, library_only);
-        let sort_changed =
-            *imp.sort.borrow() != sort || imp.library_only.replace(library_only) != library_only;
-        imp.sort.replace(sort);
+        let sort_changed = list_as(&imp.sort, &imp.library_only, sort, library_only);
         let hidden = !info.readable;
         imp.hidden.set_visible(hidden);
         imp.empty.set_visible(entries.is_empty() && !hidden);
@@ -2181,6 +2179,21 @@ impl PlaylistPanel {
     }
 }
 
+/// Keeps how the playlist is listed now; whether the sort or the filter is
+/// another. Both are always taken over (they can change together, and the
+/// rows can be dragged only in the playlist's own order, all shown).
+fn list_as(
+    shown_sort: &RefCell<(String, bool)>,
+    shown_library_only: &std::cell::Cell<bool>,
+    sort: (String, bool),
+    library_only: bool,
+) -> bool {
+    let filter_changed = shown_library_only.replace(library_only) != library_only;
+    let sort_changed = *shown_sort.borrow() != sort;
+    shown_sort.replace(sort);
+    sort_changed || filter_changed
+}
+
 /// Sorts entries for the view: by "title", "artist", "album", "added"
 /// or "duration" ("custom": the playlist's order), ties in the playlist's
 /// order; `reversed` turns the result around.
@@ -2905,6 +2918,22 @@ mod tests {
             image_url: None,
             added: None,
         }
+    }
+
+    /// The sort and the filter change together (another playlist, or
+    /// "Change Order on Spotify"): the filter kept its old value, and a
+    /// drag in the filtered list moved another song.
+    #[test]
+    fn the_filter_is_taken_over_when_the_sort_changes_too() {
+        let sort = RefCell::new(("title".to_owned(), false));
+        let library_only = std::cell::Cell::new(false);
+        let own = ("custom".to_owned(), false);
+        assert!(list_as(&sort, &library_only, own.clone(), true));
+        assert!(library_only.get());
+        assert_eq!(*sort.borrow(), own);
+        assert!(!list_as(&sort, &library_only, own.clone(), true));
+        assert!(list_as(&sort, &library_only, own, false));
+        assert!(!library_only.get());
     }
 
     /// Spotify's local files without a copy here were counted as "only on
