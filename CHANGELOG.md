@@ -163,6 +163,8 @@ All notable changes to Jewelcase are documented here. The format follows
   moves another song, and *Change Order on Spotify* works for sorted playlists with that
   filter.
 - Removing a song from the open playlist with *Add to Playlist…* could crash Jewelcase.
+- *Add to Playlist…* recognises a playlist that has all the songs, also when one of them
+  was chosen twice.
 
 ## [1.4.2] — 2026-12-16
 

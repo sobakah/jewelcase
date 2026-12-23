@@ -1,7 +1,7 @@
 //! "Add to Playlist…" and the name dialog for new or renamed playlists.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -143,19 +143,15 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
     // The songs' entries in each playlist (as themselves, or as their
     // Spotify versions), and which songs those are.
     let mut entries: HashMap<i64, Vec<i64>> = HashMap::new();
-    let mut has: HashMap<i64, Vec<i64>> = HashMap::new();
+    let mut has: HashMap<i64, HashSet<i64>> = HashMap::new();
     if let Some(db) = library.db() {
         for track in &tracks {
             for (playlist, entry) in db.song_entries(*track, None).unwrap_or_default() {
                 entries.entry(playlist).or_default().push(entry);
-                let songs = has.entry(playlist).or_default();
-                if !songs.contains(track) {
-                    songs.push(*track);
-                }
+                has.entry(playlist).or_default().insert(*track);
             }
         }
     }
-    let has_all = |playlist: i64| has.get(&playlist).is_some_and(|s| s.len() >= tracks.len());
     let playlists: Vec<PlaylistObject> = {
         let store = library.playlists();
         (0..store.n_items())
@@ -176,10 +172,11 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
             .build();
         row.set_title(&info.name);
         let count = crate::format::song_count(info.item_count);
-        let n = has.get(&playlist.id()).map_or(0, Vec::len);
+        let had = has.get(&playlist.id());
+        let n = had.map_or(0, HashSet::len);
         let subtitle = if n == 0 {
             count
-        } else if has_all(playlist.id()) {
+        } else if missing_from(had, &tracks).is_empty() {
             let (note, tooltip) = if tracks.len() == 1 {
                 (
                     gettext("Has this song"),
@@ -322,18 +319,13 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
                         .find(|(_, r)| r.upcast_ref::<gtk::ListBoxRow>() == row)
                         .map(|(id, _)| *id)
                     {
-                        let had = has.get(&id).cloned().unwrap_or_default();
-                        if had.len() >= tracks.len() {
+                        let missing = missing_from(has.get(&id), &tracks);
+                        if missing.is_empty() {
                             // All there: chosen again, they're removed.
                             let items = entries.get(&id).cloned().unwrap_or_default();
                             library.remove_playlist_items(id, &items);
                         } else {
                             // Only those it doesn't have yet.
-                            let missing: Vec<i64> = tracks
-                                .iter()
-                                .copied()
-                                .filter(|t| !had.contains(t))
-                                .collect();
                             library.add_to_playlist(id, &missing, true);
                         }
                     }
@@ -342,6 +334,16 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
         }
     ));
     popover.popup();
+}
+
+/// Those of `tracks` that a playlist with the songs `had` doesn't have
+/// yet; one that is among `tracks` twice counts for both.
+fn missing_from(had: Option<&HashSet<i64>>, tracks: &[i64]) -> Vec<i64> {
+    tracks
+        .iter()
+        .copied()
+        .filter(|track| had.is_none_or(|had| !had.contains(track)))
+        .collect()
 }
 
 /// The sort menu's actions, "by" and "reversed", showing `sort` (a value
@@ -420,6 +422,16 @@ fn hang_on(popover: &gtk::Popover, parent: &gtk::Widget) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A playlist with all the songs has them all also when one is chosen
+    /// twice: it said "Has 2 of these songs", and "Added" for none.
+    #[test]
+    fn a_song_chosen_twice_isnt_missing() {
+        let had = HashSet::from([1, 2]);
+        assert!(missing_from(Some(&had), &[1, 2, 1]).is_empty());
+        assert_eq!(missing_from(Some(&had), &[1, 3, 2, 3]), [3, 3]);
+        assert_eq!(missing_from(None, &[1, 1]), [1, 1]);
+    }
 
     /// Each picker opened stayed in memory, with a row per playlist: its
     /// sort actions held each other.
