@@ -162,6 +162,7 @@ All notable changes to Jewelcase are documented here. The format follows
 - Dragging a song in a playlist that shows only the songs in your library no longer
   moves another song, and *Change Order on Spotify* works for sorted playlists with that
   filter.
+- Removing a song from the open playlist with *Add to Playlist…* could crash Jewelcase.
 
 ## [1.4.2] — 2026-12-16
 

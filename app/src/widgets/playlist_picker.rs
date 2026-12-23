@@ -338,21 +338,18 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
             .build(),
     );
     let popover = gtk::Popover::builder().child(&content).build();
-    popover.set_parent(parent);
-    popover.connect_closed(|popover| {
-        // Not while it's still closing.
-        let popover = popover.clone();
-        glib::idle_add_local_once(move || popover.unparent());
-    });
+    hang_on(&popover, parent.upcast_ref());
 
     list.connect_row_activated(glib::clone!(
         #[weak]
         popover,
         move |_, row| {
+            // Before the playlist changes: its panel may drop the row the
+            // popover hangs on.
+            popover.popdown();
             let library = JewelcaseApplication::get().library();
             match row.index() {
                 0 => {
-                    popover.popdown();
                     let tracks = tracks.clone();
                     let window = window.clone();
                     glib::spawn_future_local(async move {
@@ -385,10 +382,68 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
                             library.add_to_playlist(id, &missing, true);
                         }
                     }
-                    popover.popdown();
                 }
             }
         }
     ));
     popover.popup();
+}
+
+/// Hangs `popover` on `parent` until it's closed, or until `parent` leaves
+/// the window: a song's row goes when its playlist or the queue changes,
+/// and a popover still on it would be left with a parent that is freed.
+fn hang_on(popover: &gtk::Popover, parent: &gtk::Widget) {
+    popover.set_parent(parent);
+    let gone = std::cell::Cell::new(Some(parent.connect_root_notify(glib::clone!(
+        #[weak]
+        popover,
+        move |parent| {
+            if parent.root().is_none() && popover.parent().is_some() {
+                popover.unparent();
+            }
+        }
+    ))));
+    popover.connect_closed(glib::clone!(
+        #[weak]
+        parent,
+        move |popover| {
+            if let Some(gone) = gone.take() {
+                parent.disconnect(gone);
+            }
+            // Not while it's still closing.
+            let popover = popover.clone();
+            glib::idle_add_local_once(move || {
+                if popover.parent().is_some() {
+                    popover.unparent();
+                }
+            });
+        }
+    ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A song's row that goes while the picker hangs on it takes the
+    /// picker along (it stayed, on a parent that was freed).
+    #[test]
+    fn the_picker_goes_with_its_row() {
+        crate::gtk_test::run(|| {
+            let window = gtk::Window::new();
+            let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            window.set_child(Some(&rows));
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let button = gtk::Button::new();
+            row.append(&button);
+            rows.append(&row);
+            let popover = gtk::Popover::new();
+            hang_on(&popover, button.upcast_ref());
+            let left = popover.downgrade();
+            drop(popover);
+            assert!(left.upgrade().is_some());
+            rows.remove(&row);
+            assert!(left.upgrade().is_none());
+        });
+    }
 }
