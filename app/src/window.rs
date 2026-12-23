@@ -77,8 +77,6 @@ mod imp {
         pub album_sort: RefCell<String>,
         pub artist_sort: RefCell<String>,
         pub artist_sorter: OnceCell<gtk::CustomSorter>,
-        /// Watches the settings that show new releases.
-        pub shelf_settings: RefCell<Option<gio::Settings>>,
         /// What the new releases feed lists.
         pub new_releases: RefCell<Vec<jewelcase_core::db::NewRelease>>,
         #[template_child]
@@ -1049,9 +1047,8 @@ impl JewelcaseWindow {
         ));
         let app = JewelcaseApplication::get();
         let spotify = app.spotify();
-        let settings = gio::Settings::new(APP_ID);
         for key in ["new-releases", "online-metadata"] {
-            settings.connect_changed(
+            self.settings().connect_changed(
                 Some(key),
                 glib::clone!(
                     #[weak(rename_to = window)]
@@ -1065,7 +1062,6 @@ impl JewelcaseWindow {
                 ),
             );
         }
-        imp.shelf_settings.replace(Some(settings));
         spotify.connect_local(
             "library-changed",
             false,
@@ -1209,12 +1205,10 @@ impl JewelcaseWindow {
         let app = JewelcaseApplication::get();
         let spotify = app.spotify();
         let library = app.library();
+        let settings = self.settings();
         let shown = spotify.is_connected()
-            && imp
-                .shelf_settings
-                .borrow()
-                .as_ref()
-                .is_some_and(|s| s.boolean("online-metadata") && s.boolean("new-releases"));
+            && settings.boolean("online-metadata")
+            && settings.boolean("new-releases");
         let releases: Vec<_> = if shown {
             spotify.new_releases()
         } else {

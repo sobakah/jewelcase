@@ -189,9 +189,6 @@ mod imp {
         pub scan_working: Cell<bool>,
         /// The files the last scan couldn't read.
         pub unread: RefCell<HashSet<PathBuf>>,
-        /// True if the library has no albums.
-        #[property(get)]
-        pub empty: Cell<bool>,
 
         pub albums: OnceCell<gio::ListStore>,
         pub artists: OnceCell<gio::ListStore>,
@@ -281,7 +278,6 @@ mod imp {
 
         fn constructed(&self) {
             self.parent_constructed();
-            self.empty.set(true);
             self.albums
                 .set(gio::ListStore::new::<AlbumObject>())
                 .expect("set once");
@@ -432,7 +428,6 @@ impl Library {
         })
     }
 
-    /// Reads the albums from the database into the list model.
     /// Reads the library and shows it (on start, where nothing else runs).
     fn reload(&self) {
         let aliases = self.aliases().clone();
@@ -521,10 +516,6 @@ impl Library {
         self.reload_playlists();
         let store = self.albums();
         store.splice(0, store.n_items(), &objects);
-        let empty = objects.is_empty();
-        if self.imp().empty.replace(empty) != empty {
-            self.notify_empty();
-        }
         self.emit_by_name::<()>("reloaded", &[]);
     }
 
@@ -1800,13 +1791,13 @@ impl Library {
             .unwrap_or_default()
     }
 
-    /// Starts an incremental scan, or queues one if a scan is running.
     /// "Rescan Library": everything regrouped, also if no file changed.
     pub fn rescan_all(&self) {
         self.imp().force_rescan.set(true);
         self.rescan();
     }
 
+    /// Starts an incremental scan, or queues one if a scan is running.
     pub fn rescan(&self) {
         let imp = self.imp();
         // The database couldn't be opened (the user was told).

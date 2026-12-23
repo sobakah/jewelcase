@@ -49,7 +49,7 @@ static SYSTEM_LANGUAGE: OnceLock<Option<OsString>> = OnceLock::new();
 
 /// The system's locale and the translations; called first thing in main.
 pub fn init() {
-    // Done here: GTK would set it again when it starts, and undo `choose`.
+    // Done here: GTK would set it again when it starts, and undo `apply_choice`.
     gtk::disable_setlocale();
     // SAFETY: called first thing in main, before any other thread exists.
     unsafe {

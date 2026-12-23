@@ -14,9 +14,9 @@ use crate::library_folders;
 const REPLAYGAIN_MODES: [&str; 4] = ["off", "auto", "track", "album"];
 /// The `tag-editor` setting values, in the order of the combo row.
 const TAG_EDITORS: [&str; 5] = ["cdport", "eartag", "kid3", "picard", "custom"];
-/// The `lyrics-layout` setting values, in the order of the combo row.
 /// "analysis-mode" values, in the order of the Analyze Songs row.
 const ANALYSIS_MODES: [&str; 3] = ["off", "background", "full"];
+/// The `lyrics-layout` setting values, in the order of the combo row.
 const LYRICS_LAYOUTS: [&str; 3] = ["original-top", "romanization-top", "original-only"];
 /// The "start-view" choices, in the row's order.
 const START_VIEWS: [&str; 4] = ["last", "albums", "artists", "playlists"];
@@ -265,18 +265,12 @@ mod imp {
                 .build();
             bind_choice(&settings, "lyrics-pane", &self.lyrics_pane_row, &PANE_MODES);
             bind_choice(&settings, "queue-pane", &self.queue_pane_row, &PANE_MODES);
-            settings
-                .bind("lyrics-layout", &*self.lyrics_layout_row, "selected")
-                .mapping(|value, _| {
-                    let layout = value.get::<String>()?;
-                    let index = LYRICS_LAYOUTS.iter().position(|l| *l == layout)?;
-                    Some((index as u32).to_value())
-                })
-                .set_mapping(|value, _| {
-                    let index = value.get::<u32>().ok()? as usize;
-                    LYRICS_LAYOUTS.get(index).map(|l| l.to_variant())
-                })
-                .build();
+            bind_choice(
+                &settings,
+                "lyrics-layout",
+                &self.lyrics_layout_row,
+                &LYRICS_LAYOUTS,
+            );
             settings
                 .bind("online-metadata", &*self.online_row, "active")
                 .build();
@@ -311,18 +305,12 @@ mod imp {
                     let _ = settings.set_boolean("online-metadata-asked", true);
                 }
             ));
-            settings
-                .bind("replaygain", &*self.replaygain_row, "selected")
-                .mapping(|value, _| {
-                    let mode = value.get::<String>()?;
-                    let index = REPLAYGAIN_MODES.iter().position(|m| *m == mode)?;
-                    Some((index as u32).to_value())
-                })
-                .set_mapping(|value, _| {
-                    let index = value.get::<u32>().ok()? as usize;
-                    REPLAYGAIN_MODES.get(index).map(|m| m.to_variant())
-                })
-                .build();
+            bind_choice(
+                &settings,
+                "replaygain",
+                &self.replaygain_row,
+                &REPLAYGAIN_MODES,
+            );
             settings
                 .bind("crossfade", &*self.crossfade_row, "value")
                 .build();
@@ -452,20 +440,12 @@ mod imp {
 
         /// Song analysis: on/off, progress, pause (§7).
         fn setup_analysis(&self, settings: &gio::Settings) {
-            settings
-                .bind("analysis-mode", &*self.analysis_row, "selected")
-                .mapping(|value, _| {
-                    let index = ANALYSIS_MODES
-                        .iter()
-                        .position(|m| Some(*m) == value.str())
-                        .unwrap_or(0);
-                    Some((index as u32).to_value())
-                })
-                .set_mapping(|value, _| {
-                    let index = value.get::<u32>().ok()? as usize;
-                    ANALYSIS_MODES.get(index).map(|m| m.to_variant())
-                })
-                .build();
+            bind_choice(
+                settings,
+                "analysis-mode",
+                &self.analysis_row,
+                &ANALYSIS_MODES,
+            );
             let analyzer = crate::application::JewelcaseApplication::get().analyzer();
             let row = self.analysis_progress_row.get();
             let bar = self.analysis_bar.get();
@@ -1426,8 +1406,6 @@ fn folder_error_message(err: &FolderError) -> String {
     }
 }
 
-/// A string setting with choices shown as a combo row (`values` in the
-/// row's order).
 /// Each page's content as wide as the dialog allows (content-width in
 /// the template): libadwaita keeps a preferences page to about 600 px, and
 /// rows with a choice at their end cut their text short there.
@@ -1446,6 +1424,8 @@ fn widen_pages(widget: &gtk::Widget) {
     }
 }
 
+/// A string setting with choices shown as a combo row (`values` in the
+/// row's order).
 fn bind_choice(
     settings: &gio::Settings,
     key: &str,
