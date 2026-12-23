@@ -93,6 +93,8 @@ All notable changes to Jewelcase are documented here. The format follows
   Spotify copy, and the statistics count the right artists.
 - New songs show up at once again when the music folder holds a folder that can't be
   read, such as lost+found.
+- Jewelcase no longer freezes at the start, or when a drive is mounted, while it looks
+  through a slow music folder.
 
 ## [1.4.2] — 2026-12-16
 

@@ -182,6 +182,8 @@ mod imp {
         /// next reload makes their objects (and tiles) anew.
         pub playlist_pictures_changed: Cell<bool>,
         pub watcher: RefCell<Option<WatcherHandle>>,
+        /// Counts the watchers started; an older one is dropped.
+        pub watch_generation: Cell<u64>,
         /// Drives coming and going (a library folder on a USB drive or a
         /// network share mounted later).
         pub volumes: std::cell::OnceCell<gio::VolumeMonitor>,
@@ -1925,26 +1927,41 @@ impl Library {
         }
     }
 
+    /// Watches the library folders. Setting it up reads every folder in
+    /// them, so it's done in the background; a rescan afterwards finds what
+    /// changed meanwhile.
     fn watch_folders(&self) {
         let imp = self.imp();
         imp.watcher.replace(None);
+        let generation = imp.watch_generation.get() + 1;
+        imp.watch_generation.set(generation);
+        let folders = self.folders();
         let (tx, rx) = async_channel::unbounded::<()>();
-        let watcher = LibraryWatcher::new(&self.folders(), move || {
-            let _ = tx.try_send(());
-        });
-        match watcher {
-            Ok(watcher) => {
-                imp.watcher.replace(Some(imp::WatcherHandle(watcher)));
-            }
-            Err(err) => {
-                tracing::warn!("Cannot watch the library folders: {err}");
-                return;
-            }
-        }
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = library)]
             self,
             async move {
+                let watcher = gio::spawn_blocking(move || {
+                    LibraryWatcher::new(&folders, move || {
+                        let _ = tx.try_send(());
+                    })
+                })
+                .await;
+                let imp = library.imp();
+                if imp.watch_generation.get() != generation {
+                    return;
+                }
+                match watcher {
+                    Ok(Ok(watcher)) => {
+                        imp.watcher.replace(Some(imp::WatcherHandle(watcher)));
+                    }
+                    Ok(Err(err)) => {
+                        tracing::warn!("Cannot watch the library folders: {err}");
+                        return;
+                    }
+                    Err(_) => return,
+                }
+                library.schedule_rescan();
                 while rx.recv().await.is_ok() {
                     library.schedule_rescan();
                 }
