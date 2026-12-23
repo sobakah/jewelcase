@@ -170,16 +170,16 @@ impl Database {
     /// Adds a Spotify playlist's mirror, or updates its details. Returns
     /// its ID. The name isn't overwritten while a rename waits to be sent.
     pub fn upsert_spotify_playlist(&mut self, info: &SpotifyPlaylistInfo, now: i64) -> Result<i64> {
-        let existing: Option<i64> = self
+        let existing: Option<(i64, String)> = self
             .conn
             .query_row(
-                "SELECT id FROM playlist WHERE spotify_id = ?1",
+                "SELECT id, name FROM playlist WHERE spotify_id = ?1",
                 [&info.spotify_id],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?;
         let id = match existing {
-            Some(id) => {
+            Some((id, _)) => {
                 let renaming: bool = self.conn.query_row(
                     "SELECT EXISTS(SELECT 1 FROM spotify_outbox
                        WHERE playlist_id = ?1 AND op LIKE '%\"op\":\"rename\"%')",
@@ -229,7 +229,10 @@ impl Database {
                 .query_row("SELECT name FROM playlist WHERE id = ?1", [id], |row| {
                     row.get(0)
                 })?;
-        self.index_playlist(id, &name)?;
+        // Every playlist comes by here at every sync.
+        if existing.is_none_or(|(_, before)| before != name) {
+            self.index_playlist(id, &name)?;
+        }
         Ok(id)
     }
 
@@ -1982,6 +1985,20 @@ mod tests {
         assert!(ops[0].1.contains("rename"));
         db.remove_spotify_op(ops[0].0).unwrap();
         assert_eq!(db.playlists_with_ops().unwrap(), [id]);
+    }
+
+    #[test]
+    fn a_listed_playlist_is_indexed_only_for_a_new_name() {
+        let mut db = Database::open_in_memory().unwrap();
+        let id = db.upsert_spotify_playlist(&info("sp1"), 1).unwrap();
+        let writes = db.conn.total_changes();
+        db.upsert_spotify_playlist(&info("sp1"), 2).unwrap();
+        assert_eq!(db.conn.total_changes(), writes + 1);
+        let mut renamed = info("sp1");
+        renamed.name = "Evening".into();
+        db.upsert_spotify_playlist(&renamed, 3).unwrap();
+        assert_eq!(db.search("evening", 5).unwrap().playlists, [id]);
+        assert!(db.search("spotify", 5).unwrap().playlists.is_empty());
     }
 
     #[test]
