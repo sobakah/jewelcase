@@ -1097,8 +1097,9 @@ impl Client {
     }
 }
 
-/// Of albums a search found, the one of exactly `title` (letters and
-/// digits, ignoring case) with an artist named `artist`.
+/// Of albums a search found, the one of exactly `title` with an artist
+/// named `artist`, ignoring case; else one that's the same in letters and
+/// digits (never one without any, as "+" and "=").
 pub fn pick_album(found: Vec<Album>, title: &str, artist: &str) -> Option<Album> {
     let key = |text: &str| -> String {
         text.chars()
@@ -1106,10 +1107,18 @@ pub fn pick_album(found: Vec<Album>, title: &str, artist: &str) -> Option<Album>
             .flat_map(char::to_lowercase)
             .collect()
     };
-    let (title, artist) = (key(title), key(artist));
-    found.into_iter().find(|album| {
-        key(&album.name) == title && album.artists.iter().any(|(_, name)| key(name) == artist)
-    })
+    let exact = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
+    let close = |a: &str, b: &str| exact(a, b) || (!key(a).is_empty() && key(a) == key(b));
+    let by_artist = |album: &Album| album.artists.iter().any(|(_, name)| close(name, artist));
+    let index = found
+        .iter()
+        .position(|album| exact(&album.name, title) && by_artist(album))
+        .or_else(|| {
+            found
+                .iter()
+                .position(|album| close(&album.name, title) && by_artist(album))
+        })?;
+    found.into_iter().nth(index)
 }
 
 /// What a search found on Spotify, each kind in Spotify's order.
@@ -1344,6 +1353,24 @@ mod tests {
             Some("3".into())
         );
         assert_eq!(pick_album(found(), "Echo!", "Nobody").map(|a| a.id), None);
+    }
+
+    /// Titles of symbols have no letters or digits to compare: the first
+    /// of them was taken for any other.
+    #[test]
+    fn albums_named_with_a_symbol_are_told_apart() {
+        let album = |name: &str| Album {
+            id: name.to_owned(),
+            name: name.to_owned(),
+            artists: vec![(None, "The Band".into())],
+            ..Default::default()
+        };
+        let found = || vec![album("+"), album("="), album("Echo (Live)")];
+        let picked = |title| pick_album(found(), title, "The Band").map(|a| a.id);
+        assert_eq!(picked("=").as_deref(), Some("="));
+        assert_eq!(picked("÷"), None);
+        assert_eq!(picked("Echo Live").as_deref(), Some("Echo (Live)"));
+        assert!(pick_album(found(), "=", "!!!").is_none());
     }
 
     #[test]

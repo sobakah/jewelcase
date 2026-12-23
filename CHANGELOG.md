@@ -113,6 +113,8 @@ All notable changes to Jewelcase are documented here. The format follows
   every minute.
 - Create on Spotify works again for a playlist whose creation was cut short by a
   disconnect.
+- New releases named with only a symbol, such as “=”, no longer open another album on
+  Spotify.
 
 ## [1.4.2] — 2026-12-16
 
