@@ -29,6 +29,18 @@ pub struct Pulled {
     pub modified: i64,
 }
 
+impl Pulled {
+    /// The same version of the NAS's file. By the second: WebDAV gives no
+    /// more, a mounted share does, and the pull changes between the two.
+    pub fn same_version(&self, other: &Self) -> bool {
+        self.size == other.size && seconds(self.modified) == seconds(other.modified)
+    }
+}
+
+fn seconds(ms: i64) -> i64 {
+    ms.div_euclid(1000)
+}
+
 impl From<&RemoteFile> for Pulled {
     fn from(file: &RemoteFile) -> Self {
         Self {
@@ -82,10 +94,13 @@ impl PullPlan {
                 // when it was changed here since (lyrics embedded, tags
                 // edited). It's replaced, after going to the trash, only once
                 // the NAS's file changes.
-                (Some(_), Some(record)) if *record == Pulled::from(file) => {
+                (Some(_), Some(record)) if record.same_version(&Pulled::from(file)) => {
                     plan.up_to_date += 1;
                 }
-                (Some(here), None) if here.size == file.size && here.modified >= file.modified => {
+                (Some(here), None)
+                    if here.size == file.size
+                        && seconds(here.modified) >= seconds(file.modified) =>
+                {
                     plan.adopt.push(file.clone());
                 }
                 _ => plan.download.push(file.clone()),
@@ -143,16 +158,16 @@ mod tests {
     fn new_changed_and_missing_files_are_downloaded() {
         let nas = [
             remote("new.flac", 10, 100),
-            remote("changed.flac", 20, 200),
+            remote("changed.flac", 20, 2_000),
             remote("lost.flac", 5, 50),
         ];
-        let here = HashMap::from([("changed.flac".to_owned(), local(20, 150))]);
+        let here = HashMap::from([("changed.flac".to_owned(), local(20, 1_500))]);
         let pulled = HashMap::from([
             (
                 "changed.flac".to_owned(),
                 Pulled {
                     size: 20,
-                    modified: 150,
+                    modified: 1_500,
                 },
             ),
             (
@@ -186,6 +201,30 @@ mod tests {
         assert!(plan.nothing_to_do());
     }
 
+    /// The mounted share gives dates to the millisecond, WebDAV to the second.
+    #[test]
+    fn the_same_file_over_webdav_and_from_the_share_is_one_version() {
+        let (share, webdav) = (1_796_292_000_123, 1_796_292_000_000);
+        for (pulled_as, listed_as) in [(share, webdav), (webdav, share)] {
+            let pulled = HashMap::from([(
+                "a.flac".to_owned(),
+                Pulled {
+                    size: 10,
+                    modified: pulled_as,
+                },
+            )]);
+            // Lyrics embedded here since.
+            let here = HashMap::from([("a.flac".to_owned(), local(14, pulled_as + 5_000))]);
+            let nas = [remote("a.flac", 10, listed_as)];
+            let plan = PullPlan::of(&nas, &here, &pulled, &[]);
+            assert_eq!((plan.up_to_date, plan.download.len()), (1, 0));
+            // Copied by hand: not older either.
+            let here = HashMap::from([("a.flac".to_owned(), local(10, pulled_as))]);
+            let plan = PullPlan::of(&nas, &here, &HashMap::new(), &[]);
+            assert_eq!((plan.adopt.len(), plan.download.len()), (1, 0));
+        }
+    }
+
     /// A desktop's files change in place (lyrembed, a tag editor): a pulled
     /// copy changed here stays while the NAS's file is the one pulled.
     #[test]
@@ -208,17 +247,17 @@ mod tests {
     #[test]
     fn a_copy_made_by_hand_is_adopted_when_its_size_matches_and_it_is_not_older() {
         let nas = [
-            remote("same.flac", 10, 100),
-            remote("older.flac", 10, 100),
-            remote("other.flac", 10, 100),
+            remote("same.flac", 10, 2_000),
+            remote("older.flac", 10, 2_000),
+            remote("other.flac", 10, 2_000),
         ];
         let here = HashMap::from([
-            ("same.flac".to_owned(), local(10, 100)),
-            ("older.flac".to_owned(), local(10, 99)),
+            ("same.flac".to_owned(), local(10, 2_000)),
+            ("older.flac".to_owned(), local(10, 1_999)),
             ("other.flac".to_owned(), local(11, 200)),
         ]);
         let plan = PullPlan::of(&nas, &here, &HashMap::new(), &[]);
-        assert_eq!(plan.adopt, [remote("same.flac", 10, 100)]);
+        assert_eq!(plan.adopt, [remote("same.flac", 10, 2_000)]);
         let names: Vec<_> = plan.download.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(names, ["older.flac", "other.flac"]);
     }

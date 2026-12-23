@@ -417,13 +417,12 @@ impl Puller {
         let version = Pulled::from(file);
         // A part of another version (the NAS's file changed since) would mix two files.
         let part = self.target.part_size(&file.path);
-        let have = if part > 0 && part < file.size && record.parts.get(&file.path) == Some(&version)
-        {
-            part
-        } else {
-            0
-        };
-        if have == 0 && record.parts.get(&file.path) != Some(&version) {
+        let same = record
+            .parts
+            .get(&file.path)
+            .is_some_and(|part| part.same_version(&version));
+        let have = if same && part < file.size { part } else { 0 };
+        if !same {
             record.parts.insert(file.path.clone(), version);
             self.record.save(record)?;
         }

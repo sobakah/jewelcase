@@ -129,6 +129,8 @@ All notable changes to Jewelcase are documented here. The format follows
   over the open ones.
 - The genre filter lists a genre once however its letters are cased (also "É" and "é"),
   always in the same spelling, and keeps the chosen one marked.
+- **The pull from a NAS** no longer copies everything again when it changes between the
+  mounted folder and WebDAV. Copies you edited here stay.
 
 ## [1.4.2] — 2026-12-16
 
