@@ -185,6 +185,7 @@ All notable changes to Jewelcase are documented here. The format follows
   reading.
 - “Check & Edit in lyrembed…” no longer shows under the lyrics of Spotify songs, which
   have no file to edit.
+- Changing the lyrics layout while paused keeps the current line highlighted.
 
 ## [1.4.2] — 2026-12-16
 

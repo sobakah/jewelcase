@@ -255,6 +255,7 @@ impl LyricsView {
                 self,
                 move |_, _| {
                     view.rebuild();
+                    view.set_position(JewelcaseApplication::get().player().position());
                     // From "original only": the romanization may be missing.
                     if let Some(LyricsState::Lyrics(lyrics)) = view.imp().state.borrow().clone() {
                         view.show_reading(&view.with_chosen(lyrics.clone()));
