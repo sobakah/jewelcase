@@ -228,7 +228,7 @@ impl JewelcaseApplication {
             .build();
         let preferences = gio::ActionEntry::builder("preferences")
             .activate(|app: &Self, _, _| {
-                PreferencesDialog::new().present(app.active_window().as_ref());
+                app.show_preferences(None);
             })
             .build();
         let shortcuts = gio::ActionEntry::builder("shortcuts")
@@ -296,11 +296,7 @@ impl JewelcaseApplication {
             .build();
         // Preferences › Integrations: how to install and set up the tools.
         let show_integrations = gio::ActionEntry::builder("show-integrations")
-            .activate(|app: &Self, _, _| {
-                let dialog = PreferencesDialog::new();
-                dialog.set_visible_page_name("integrations");
-                dialog.present(app.active_window().as_ref());
-            })
+            .activate(|app: &Self, _, _| app.show_preferences(Some("integrations")))
             .build();
         self.add_action_entries([
             quit,
@@ -364,13 +360,31 @@ impl JewelcaseApplication {
         }
     }
 
+    /// Opens Preferences, or raises the open one.
+    fn show_preferences(&self, page: Option<&str>) {
+        let window = self.active_window();
+        let dialog: PreferencesDialog = window.as_ref().and_then(open_dialog).unwrap_or_default();
+        if let Some(page) = page {
+            dialog.set_visible_page_name(page);
+        }
+        dialog.present(window.as_ref());
+    }
+
     fn show_shortcuts(&self) {
+        let window = self.active_window();
+        if let Some(dialog) = window
+            .as_ref()
+            .and_then(open_dialog::<adw::ShortcutsDialog>)
+        {
+            dialog.present(window.as_ref());
+            return;
+        }
         let builder =
             gtk::Builder::from_resource(&format!("{RESOURCE_BASE_PATH}ui/shortcuts_dialog.ui"));
         let dialog: adw::Dialog = builder
             .object("shortcuts_dialog")
             .expect("shortcuts_dialog.ui defines shortcuts_dialog");
-        dialog.present(self.active_window().as_ref());
+        dialog.present(window.as_ref());
     }
 
     fn show_about(&self) {
@@ -394,6 +408,14 @@ fn open_dialogs(window: &gtk::Window) -> Vec<adw::Dialog> {
         .downcast_ref::<adw::ApplicationWindow>()
         .map(|window| window.dialogs().iter().flatten().collect())
         .unwrap_or_default()
+}
+
+/// The window's open dialog of a type: the shortcuts also work while a
+/// dialog is open, and a second copy would lie on the first.
+fn open_dialog<T: IsA<adw::Dialog>>(window: &gtk::Window) -> Option<T> {
+    open_dialogs(window)
+        .into_iter()
+        .find_map(|dialog| dialog.downcast().ok())
 }
 
 impl Default for JewelcaseApplication {
