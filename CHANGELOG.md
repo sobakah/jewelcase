@@ -174,6 +174,8 @@ All notable changes to Jewelcase are documented here. The format follows
   cache.
 - Songs of an open playlist that only Spotify has no longer stay greyed out after
   streaming is turned on.
+- An album's songs no longer repeat its artist when only the case of a letter such as
+  "Ö" differs.
 
 ## [1.4.2] — 2026-12-16
 

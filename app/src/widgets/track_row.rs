@@ -114,7 +114,7 @@ impl TrackRow {
             .tags
             .artist
             .clone()
-            .filter(|a| !a.eq_ignore_ascii_case(album_artist));
+            .filter(|artist| !same_name(artist, album_artist));
         imp.dot.add_css_class("playlist-dot");
         imp.dot.set_valign(gtk::Align::Center);
         imp.dot.set_visible(false);
@@ -291,5 +291,24 @@ impl TrackRow {
         details.append(&grid);
         details.append(&actions);
         details.upcast()
+    }
+}
+
+/// Whether two artists' names differ in upper and lower case at most.
+fn same_name(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Beyond A to Z the case counted: "BJÖRK" stood under every song of
+    /// an album by "Björk".
+    #[test]
+    fn names_are_the_same_in_any_case() {
+        assert!(same_name("BJÖRK", "Björk"));
+        assert!(same_name("YEONJUN", "Yeonjun"));
+        assert!(!same_name("Bjork", "Björk"));
     }
 }
