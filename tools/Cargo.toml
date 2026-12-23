@@ -10,7 +10,6 @@ repository.workspace = true
 [dependencies]
 serde_json.workspace = true
 ureq.workspace = true
-tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

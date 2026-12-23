@@ -30,7 +30,6 @@ bliss-audio = { version = "0.13", default-features = false, features = ["analysi
 glycin = { version = "4", default-features = false, features = ["async-io"] }
 gst = { package = "gstreamer", version = "0.25", features = ["v1_28"] }
 gst-app = { package = "gstreamer-app", version = "0.25", features = ["v1_28"] }
-gst-audio = { package = "gstreamer-audio", version = "0.25", features = ["v1_28"] }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 futures-lite = "2"
 # HTTP dates for WebDAV (If-Range), already in the lock through ureq.
