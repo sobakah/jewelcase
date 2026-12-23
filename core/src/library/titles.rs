@@ -3,6 +3,7 @@
 //! Tags are never changed: these functions only decide what is shown and how
 //! albums are grouped.
 
+use std::ops::Range;
 use std::time::Duration;
 
 /// Release type of an album, used for filters and artist-page sections.
@@ -93,6 +94,43 @@ pub fn split_edition(title: &str) -> (&str, Option<String>) {
     }
     editions.reverse();
     (rest, Some(editions.join(", ")))
+}
+
+/// The first bracketed part of a text that starts with one of `opening`:
+/// where it is, and what's inside. Brackets in it belong to it:
+/// "(feat. (G)I-DLE)" is one part. Without a last closing bracket it ends
+/// at the first one.
+pub(crate) fn first_bracketed<'a>(
+    text: &'a str,
+    opening: &[char],
+) -> Option<(Range<usize>, &'a str)> {
+    const PAIRS: [(char, char); 5] = [
+        ('(', ')'),
+        ('[', ']'),
+        ('{', '}'),
+        ('（', '）'),
+        ('【', '】'),
+    ];
+    let start = text.find(opening)?;
+    let mut depth = 0;
+    let mut first_close = None;
+    let mut close = None;
+    for (index, ch) in text[start..].char_indices() {
+        if opening.contains(&ch) {
+            depth += 1;
+        } else if PAIRS.iter().any(|(o, c)| *c == ch && opening.contains(o)) {
+            depth -= 1;
+            let here = (start + index, ch.len_utf8());
+            first_close.get_or_insert(here);
+            if depth == 0 {
+                close = Some(here);
+                break;
+            }
+        }
+    }
+    let (close, close_len) = close.or(first_close)?;
+    let inside = start + text[start..].chars().next()?.len_utf8();
+    Some((start..close + close_len, &text[inside..close]))
 }
 
 /// For "Title (inner)" or "Title [inner]" returns ("Title", "inner").
@@ -195,6 +233,16 @@ pub fn sort_key(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn brackets_in_brackets() {
+        let first = |text| first_bracketed(text, &['(', '[']);
+        assert_eq!(first("A (b (c) [d]) (e)"), Some((2..13, "b (c) [d]")));
+        // One that is never closed.
+        assert_eq!(first("A :( (b)"), Some((3..8, " (b")));
+        assert_eq!(first("A (b"), None);
+        assert_eq!(first("A {b} （c）"), None);
+    }
 
     #[test]
     fn edition_suffixes_from_the_library() {

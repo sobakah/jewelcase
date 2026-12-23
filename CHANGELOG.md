@@ -89,6 +89,8 @@ All notable changes to Jewelcase are documented here. The format follows
   changed.
 - Spotify albums and new releases are no longer hidden because an album you have shares
   one word with their title.
+- Songs whose title or artist names someone like (G)I-DLE in brackets match their
+  Spotify copy, and the statistics count the right artists.
 
 ## [1.4.2] — 2026-12-16
 

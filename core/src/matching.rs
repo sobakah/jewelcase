@@ -8,6 +8,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::library::artists::{Aliases, track_artist_names};
+use crate::library::titles::first_bracketed;
 
 /// A track from Spotify (or another source), as far as matching cares.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -205,18 +206,9 @@ impl Title {
         let mut rest = title.to_lowercase();
         let mut extras = Vec::new();
         // Bracketed parts: "(feat. X)", "[Inst.]", "(Butterfly)".
-        while let Some(open) = rest.find(['(', '[', '{', '（', '【']) {
-            let close = rest[open..]
-                .find([')', ']', '}', '）', '】'])
-                .map(|c| open + c);
-            let Some(close) = close else { break };
-            let close_len = rest[close..].chars().next().map_or(1, char::len_utf8);
-            extras.push(
-                rest[open..close]
-                    .trim_start_matches(['(', '[', '{', '（', '【'])
-                    .to_owned(),
-            );
-            rest.replace_range(open..close + close_len, " ");
+        while let Some((range, inside)) = first_bracketed(&rest, &['(', '[', '{', '（', '【']) {
+            extras.push(inside.to_owned());
+            rest.replace_range(range, " ");
         }
         // Spotify style suffixes: "Song - Live at Wembley", "Song - 2011 Remaster".
         while let Some(dash) = rest.rfind(" - ") {
@@ -308,11 +300,8 @@ fn alternate_title(extra: &str) -> Option<String> {
 /// featured artists and quotes ("Wildflower (with youjeen)" → "Wildflower").
 pub fn search_title(title: &str) -> String {
     let mut rest = title.to_owned();
-    while let Some(open) = rest.find(['(', '[']) {
-        let Some(close) = rest[open..].find([')', ']']).map(|c| open + c) else {
-            break;
-        };
-        rest.replace_range(open..=close, " ");
+    while let Some((range, _)) = first_bracketed(&rest, &['(', '[']) {
+        rest.replace_range(range, " ");
     }
     if let Some(dash) = rest.find(" - ") {
         rest.truncate(dash);
@@ -576,6 +565,7 @@ mod tests {
         assert_eq!(Title::parse("DYNAMITE - 2020 Remaster"), plain);
         assert_eq!(Title::parse("Dynamite (Original Version)"), plain);
         assert_eq!(Title::parse("Dynamite feat. X"), plain);
+        assert_eq!(Title::parse("Dynamite (feat. A, (G)I-DLE & B)"), plain);
         assert_ne!(Title::parse("Dynamite (Inst.)"), plain);
         assert_eq!(
             Title::parse("Dynamite (Instrumental)").notes,
@@ -640,6 +630,7 @@ mod tests {
         assert_eq!(search_title("Dynamite - Tropical Remix"), "Dynamite");
         assert_eq!(search_title("Song feat. X"), "Song");
         assert_eq!(search_title("(Intro)"), "(Intro)");
+        assert_eq!(search_title("Song (feat. (G)I-DLE & B)"), "Song");
     }
 
     #[test]

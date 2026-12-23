@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::TrackRecord;
 use super::grouping::AlbumInfo;
-use super::titles;
+use super::titles::{self, first_bracketed};
 
 /// Separators inside joint credits (§3.3). Deliberately not a
 /// plain "x", because of "TOMORROW X TOGETHER".
@@ -444,12 +444,9 @@ pub fn track_artist_names_keeping(artist: &str, known: impl Fn(&str) -> bool) ->
     let mut segments = Vec::new();
     let mut rest = artist.to_owned();
     // Bracketed credits first: "(feat. X)", "[prod. Y]".
-    while let Some(open) = rest.find(['(', '[']) {
-        let close = rest[open..].find([')', ']']).map(|c| open + c);
-        let Some(close) = close else { break };
-        let inner = rest[open + 1..close].to_owned();
-        segments.push(inner);
-        rest.replace_range(open..=close, " ");
+    while let Some((range, inside)) = first_bracketed(&rest, &['(', '[']) {
+        segments.push(inside.to_owned());
+        rest.replace_range(range, " ");
     }
     segments.insert(0, rest);
 
@@ -738,6 +735,10 @@ mod tests {
             ["Bang Chan", "Changbin", "HAN"]
         );
         assert_eq!(track_artist_names("A feat. B & C"), ["A", "B", "C"]);
+        assert_eq!(
+            track_artist_names("K/DA (feat. A, (G)I-DLE & B)"),
+            ["K/DA", "A", "(G)I-DLE", "B"]
+        );
         assert_eq!(
             track_artist_names("TOMORROW X TOGETHER"),
             ["TOMORROW X TOGETHER"]
