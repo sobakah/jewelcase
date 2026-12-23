@@ -133,19 +133,22 @@ pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
         .build();
     group.add(&log);
 
-    let configured_rows: Vec<gtk::Widget> = vec![
-        websocket.clone().upcast(),
-        device.clone().upcast(),
-        output.clone().upcast(),
-        volume.clone().upcast(),
-        key.clone().upcast(),
-        link.clone().upcast(),
-    ];
-    let installed_rows: Vec<gtk::Widget> = vec![
-        service.clone().upcast(),
-        build.clone().upcast(),
-        log.clone().upcast(),
-    ];
+    // Weak: the rows' own handlers hold `refresh`, which holds these.
+    let configured_rows = [
+        websocket.upcast_ref::<gtk::Widget>(),
+        device.upcast_ref(),
+        output.upcast_ref(),
+        volume.upcast_ref(),
+        key.upcast_ref(),
+        link.upcast_ref(),
+    ]
+    .map(|row| row.downgrade());
+    let installed_rows = [
+        service.upcast_ref::<gtk::Widget>(),
+        build.upcast_ref(),
+        log.upcast_ref(),
+    ]
+    .map(|row| row.downgrade());
     // Filling the rows must not count as the user changing them.
     let filling = Rc::new(Cell::new(false));
 
@@ -180,10 +183,10 @@ pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
                 };
                 let present = state.installed || state.config.is_some();
                 missing.set_visible(!present);
-                for row in &installed_rows {
+                for row in installed_rows.iter().filter_map(glib::WeakRef::upgrade) {
                     row.set_visible(present);
                 }
-                for row in &configured_rows {
+                for row in configured_rows.iter().filter_map(glib::WeakRef::upgrade) {
                     row.set_visible(state.config.is_some());
                 }
                 let running = state.service == ServiceState::Running;
