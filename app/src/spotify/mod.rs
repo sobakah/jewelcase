@@ -374,13 +374,18 @@ impl Spotify {
                 }
             }
         });
-        // Connect Again while connected: if the new login fails, the
-        // current one stays in use.
-        let keep_current = fresh_login && self.is_connected();
         let check = client.clone();
         let me = gio::spawn_blocking(move || check.me())
             .await
             .unwrap_or(Err(Error::Cancelled));
+        // The user logged in while the stored login was being checked:
+        // whatever came of it, the newer one stays.
+        if self.imp().login_generation.get() > generation {
+            return;
+        }
+        // Connect Again while connected: if the new login fails, the
+        // current one stays in use.
+        let keep_current = fresh_login && self.is_connected();
         let user = match me {
             Ok(user) => user,
             Err(err) if keep_current => {
@@ -566,13 +571,16 @@ impl Spotify {
         if counted {
             self.count_request(1);
         }
-        let result = gio::spawn_blocking(move || job(&client))
+        let asked = client.clone();
+        let result = gio::spawn_blocking(move || job(&asked))
             .await
             .unwrap_or(Err(Error::Cancelled));
         if counted {
             self.count_request(-1);
         }
-        if matches!(result, Err(Error::LoggedOut)) && self.is_connected() {
+        // Not if another login took over meanwhile (Connect Again).
+        let in_use = self.client().is_some_and(|now| Arc::ptr_eq(&now, &client));
+        if matches!(result, Err(Error::LoggedOut)) && in_use {
             self.logged_out();
         }
         result

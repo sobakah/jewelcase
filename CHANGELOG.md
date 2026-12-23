@@ -108,6 +108,7 @@ All notable changes to Jewelcase are documented here. The format follows
 - Applying one of soloistd's settings no longer resets others you changed but hadn't
   applied.
 - An album saved or an artist followed on Spotify during a sync stays in the grid.
+- A new Spotify login is no longer lost when the old one is refused at the same moment.
 
 ## [1.4.2] — 2026-12-16
 
