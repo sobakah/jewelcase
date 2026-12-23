@@ -1207,17 +1207,22 @@ impl Library {
                     playlist.spotify_cover_key.clone(),
                 );
                 let cover = playlist.custom_cover_key.clone().or(spotify).or_else(|| {
-                    match playlist.cover_keys.len() {
+                    let ready = covers.with_thumbnails(&playlist.cover_keys);
+                    match ready.len() {
                         // Not loaded yet: Spotify's, if there is one.
-                        0 => playlist.spotify_cover_key.clone(),
-                        1 => playlist.cover_keys.first().cloned(),
+                        0 => playlist
+                            .spotify_cover_key
+                            .clone()
+                            .or_else(|| playlist.cover_keys.first().cloned()),
+                        1 => ready.into_iter().next(),
                         _ => {
-                            let mosaic = covers.mosaic_key(&playlist.cover_keys);
+                            let mosaic = covers.mosaic_key(&ready);
                             if covers.has(&mosaic) {
                                 Some(mosaic)
                             } else {
-                                missing_mosaics.push(playlist.cover_keys.clone());
-                                playlist.cover_keys.first().cloned()
+                                let first = ready.first().cloned();
+                                missing_mosaics.push(ready);
+                                first
                             }
                         }
                     }

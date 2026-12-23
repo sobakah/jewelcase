@@ -85,6 +85,8 @@ All notable changes to Jewelcase are documented here. The format follows
   letters in their names.
 - Lyrics embedded in WAV, AIFF, AAC, APE and WavPack files are shown.
 - .oga and .alac files and Opus songs in .ogg files show up in the library.
+- A playlist's cover made of four albums no longer misses an album whose cover had just
+  changed.
 
 ## [1.4.2] — 2026-12-16
 

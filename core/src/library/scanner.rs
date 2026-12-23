@@ -297,7 +297,8 @@ fn clean_covers(db: &mut Database, covers: &CoverCache) -> Result<(), DbError> {
     // changed: its old mosaic goes).
     for playlist in db.playlists()? {
         if playlist.cover_keys.len() > 1 {
-            keep.insert(covers.mosaic_key(&playlist.cover_keys));
+            let shown = covers.with_thumbnails(&playlist.cover_keys);
+            keep.insert(covers.mosaic_key(&shown));
         }
     }
     // Album covers, Spotify images, mosaics, and playlist covers the

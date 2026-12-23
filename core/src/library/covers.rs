@@ -311,8 +311,16 @@ impl CoverCache {
         self.write_thumbnails(key, &image)
     }
 
+    /// Those of a playlist's covers a mosaic can be made of now: a new
+    /// cover's thumbnails come later, and one that can't be decoded never
+    /// has any.
+    pub fn with_thumbnails(&self, keys: &[String]) -> Vec<String> {
+        keys.iter().filter(|k| self.has(k)).cloned().collect()
+    }
+
     /// A 2×2 mosaic of up to four covers (playlists, §4.1), made from their
-    /// panel thumbnails. Fewer covers repeat. Returns the mosaic's key.
+    /// panel thumbnails, which must all be there. Fewer covers repeat.
+    /// Returns the mosaic's key.
     pub fn mosaic(&self, keys: &[String]) -> Result<String, CoverError> {
         let key = self.mosaic_key(keys);
         let keys: Vec<&String> = keys.iter().take(4).collect();
@@ -321,8 +329,9 @@ impl CoverCache {
         }
         let tiles: Vec<DynamicImage> = keys
             .iter()
-            .filter_map(|k| image::open(self.path(k, CoverSize::Panel)).ok())
-            .collect();
+            .map(|k| image::open(self.path(k, CoverSize::Panel)))
+            .collect::<Result<_, _>>()
+            .map_err(|err| CoverError::Decode(format!("a thumbnail for the mosaic: {err}")))?;
         if tiles.is_empty() {
             return Err(CoverError::Decode(
                 "no cover thumbnails for the mosaic".into(),
@@ -835,7 +844,11 @@ mod tests {
         let [r, g, _] = image.get_pixel(image.width() - 10, 10).0;
         assert!(g > 200 && r < 60, "top right is the second cover");
         assert_eq!(cache.mosaic(&keys).unwrap(), mosaic, "cached");
-        assert!(cache.mosaic(&["missing".into()]).is_err());
+        // A cover that isn't ready yet: no mosaic is kept for all three.
+        let more = [keys[0].clone(), "missing".into(), keys[1].clone()];
+        assert!(cache.mosaic(&more).is_err());
+        assert!(!cache.has(&cache.mosaic_key(&more)));
+        assert_eq!(cache.with_thumbnails(&more), keys);
     }
 
     #[test]
