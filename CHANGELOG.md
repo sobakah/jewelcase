@@ -204,6 +204,8 @@ All notable changes to Jewelcase are documented here. The format follows
   with it.
 - When the music folder isn't available, playback **stops after three songs that can't
   be played**, back on the first of them, instead of racing through the queue.
+- Music that the Spotify app plays through Soloist is **no longer silent** after
+  Jewelcase switched from a Spotify song to a file.
 
 ## [1.4.2] — 2026-12-16
 

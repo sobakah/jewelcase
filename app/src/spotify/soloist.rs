@@ -129,8 +129,6 @@ pub struct SoloistState {
     /// Counts reschedules of the end timers; an older timer does nothing
     /// (removing one that already ran would panic).
     end_generation: u64,
-    /// Jewelcase's volume (0 to 1), before the Spotify offset.
-    volume: f64,
     /// Jewelcase's last seek in its playing song: when, and to where (ms).
     last_seek: Option<(std::time::Instant, u64)>,
 }
@@ -391,20 +389,19 @@ impl Spotify {
     /// running one (soloistd's) gets its volume back and stops Jewelcase's
     /// song, so nothing plays on uncontrolled.
     pub fn shutdown_streaming(&self) {
-        let (old, ours, ducked, volume) = {
+        let (old, ours, ducked) = {
             let mut stream = self.imp().stream.borrow_mut();
             let state = &mut stream.soloist;
             (
                 state.soloist.take(),
                 state.wanted.is_some() && !state.receiving,
                 state.ducked,
-                state.volume,
             )
         };
         let Some(old) = old else { return };
         if old.is_attached() {
             if ducked {
-                old.set_volume(self.soloist_percent(volume));
+                old.set_volume(self.soloist_percent(JewelcaseApplication::get().player().volume()));
             }
             if ours {
                 old.pause();
@@ -423,14 +420,10 @@ impl Spotify {
         if self.soloist_receiving() {
             self.end_receiver(false);
         }
-        let (ducked, volume, ours) = {
+        let (ducked, ours) = {
             let state = &self.imp().stream.borrow().soloist;
             // Jewelcase's own song, not one the phone plays through it.
-            (
-                state.ducked,
-                state.volume,
-                state.wanted.is_some() && !state.receiving,
-            )
+            (state.ducked, state.wanted.is_some() && !state.receiving)
         };
         let old = {
             let mut stream = self.imp().stream.borrow_mut();
@@ -450,7 +443,9 @@ impl Spotify {
         if let Some(old) = old {
             if old.is_attached() {
                 if ducked {
-                    old.set_volume(self.soloist_percent(volume));
+                    old.set_volume(
+                        self.soloist_percent(JewelcaseApplication::get().player().volume()),
+                    );
                 }
                 // Someone else's music (soloistd's Soloist, played from the
                 // phone) goes on.
@@ -1198,11 +1193,12 @@ impl Spotify {
         );
     }
 
+    /// Muted no longer: at the volume it is now (it may have been changed
+    /// while a local song played).
     fn restore_volume(&self) {
         let ducked = std::mem::take(&mut self.imp().stream.borrow_mut().soloist.ducked);
         if ducked {
-            let volume = self.imp().stream.borrow().soloist.volume;
-            self.soloist_volume(volume);
+            self.soloist_volume(JewelcaseApplication::get().player().volume());
         }
     }
 
@@ -1389,7 +1385,6 @@ impl Spotify {
     }
 
     pub(super) fn soloist_volume(&self, volume: f64) {
-        self.imp().stream.borrow_mut().soloist.volume = volume;
         if let Some(soloist) = self.soloist() {
             soloist.set_volume(self.soloist_percent(volume));
         }
@@ -1458,6 +1453,8 @@ impl Spotify {
                 .unwrap_or_else(|| own_device_name().to_owned())
         };
         tracing::info!("Soloist plays for someone else: showing it");
+        // Still muted from skipping past a queued song (`consume_queued`).
+        self.restore_volume();
         let weak = self.downgrade();
         player.enter_remote(&name, move |command| {
             if let Some(spotify) = weak.upgrade() {
@@ -1642,6 +1639,8 @@ impl Spotify {
         if !active {
             soloist.activate();
         }
+        // Still muted from skipping past a queued song (`consume_queued`).
+        self.restore_volume();
         soloist.play(Some(uri));
         true
     }
