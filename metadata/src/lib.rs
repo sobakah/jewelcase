@@ -171,8 +171,18 @@ impl Client {
                 Some(mbid) => Identity::Found(mbid.clone()),
                 None => self.identify(query)?,
             };
-            if let Identity::Found(mbid) = info.identity.clone() {
-                self.links_and_bio(&mbid, query, providers, &mut info)?;
+            if let Identity::Found(mbid) = info.identity.clone()
+                && let Err(err) = self.links_and_bio(&mbid, query, providers, &mut info)
+            {
+                if query.mbid.is_none() || !err.is_refused() {
+                    return Err(err);
+                }
+                // A mistyped or deleted artist ID in the tags.
+                tracing::info!("MusicBrainz refused artist {mbid}: {err}");
+                info.identity = self.identify(query)?;
+                if let Identity::Found(mbid) = info.identity.clone() {
+                    self.links_and_bio(&mbid, query, providers, &mut info)?;
+                }
             }
         }
         // Deezer goes by name: also for artists MusicBrainz doesn't know.
