@@ -332,8 +332,11 @@ impl QueueView {
                 #[upgrade_or]
                 None,
                 move |_| {
-                    view.fill_history();
-                    view.scroll_to_now_playing();
+                    // Out of sight it's filled when it's shown.
+                    if view.is_mapped() {
+                        view.fill_history();
+                        view.scroll_to_now_playing();
+                    }
                     None
                 }
             ),
