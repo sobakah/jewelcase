@@ -29,6 +29,8 @@ struct Behaviour {
     break_after: AtomicU64,
     /// Answer a Range with 206 but from the file's start.
     range_from_start: bool,
+    /// Name every path below this folder, as a proxy that rewrites paths.
+    named_below: &'static str,
 }
 
 /// (method, path, depth, range, if-range).
@@ -232,7 +234,8 @@ fn serve(stream: impl Read + Write, root: &Path, seen: &Seen, behaviour: &Behavi
                     .unwrap()
                     .to_owned();
                 let href = format!(
-                    "/{}{}",
+                    "{}/{}{}",
+                    behaviour.named_below,
                     encode(&relative),
                     if meta.is_dir() { "/" } else { "" }
                 );
@@ -491,6 +494,29 @@ fn a_wrong_password_is_refused() {
     let dav = WebDav::new(&nas.address, USER, PASSWORD, "").unwrap();
     assert_eq!(dav.check("Music"), Ok(()));
     assert!(matches!(dav.check("Nope"), Err(DavError::NotFound(_))));
+}
+
+/// A proxy names another folder than the one asked for: no reason to offer
+/// every copy as gone.
+#[test]
+fn an_answer_about_another_folder_is_refused() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "A/1.flac", &data(500, 1), DEC_3);
+    let here = Here::new();
+    pull(&here.puller(&nas, ""));
+    let rewriting = stand_in(
+        Behaviour {
+            named_below: "/dav",
+            ..Default::default()
+        },
+        false,
+    );
+    put(&rewriting.root, "A/1.flac", &data(500, 1), DEC_3);
+    let plan = here.puller(&rewriting, "").plan();
+    assert!(
+        matches!(plan, Err(PullError::Nas(DavError::Answer(_)))),
+        "{plan:?}"
+    );
 }
 
 #[test]

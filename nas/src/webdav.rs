@@ -219,7 +219,20 @@ impl WebDav {
             .read_to_vec()
             .map_err(|e| DavError::Unreachable(e.to_string()))?;
         let prefix = decode(&format!("{}{}", self.base_path, folder_path(folder)));
-        Ok(parse_multistatus(&xml)?
+        let entries = parse_multistatus(&xml)?;
+        // An answer names the folder itself and what's below it. One about
+        // another folder (a proxy that rewrites paths), or about nothing,
+        // says nothing of this one: taken as an empty folder, it would make
+        // every copy here look gone from the NAS.
+        if entries.is_empty() {
+            return Err(DavError::Answer("it names no files".into()));
+        }
+        if let Some((href, _)) = entries.iter().find(|(href, _)| {
+            !format!("{}/", decode(href_path(href)).trim_end_matches('/')).starts_with(&prefix)
+        }) {
+            return Err(DavError::Answer(format!("it names {href}")));
+        }
+        Ok(entries
             .into_iter()
             .filter_map(|(href, entry)| {
                 let path = decode(href_path(&href));

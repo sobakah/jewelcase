@@ -14,6 +14,8 @@ All notable changes to Jewelcase are documented here. The format follows
   albums and the search after the next one.
 - Songs stay in the library when their folder can only be read in part, as when a
   network share drops out during a scan.
+- **The pull from a NAS** no longer offers every copy for removal when a proxy answers
+  about another folder than the one asked for.
 
 ## [1.4.2] — 2026-12-16
 
