@@ -105,6 +105,8 @@ All notable changes to Jewelcase are documented here. The format follows
   connection then failed.
 - Spotify songs no longer played after a change to soloistd's settings failed, although
   Soloist was still running.
+- Applying one of soloistd's settings no longer resets others you changed but hadn't
+  applied.
 
 ## [1.4.2] — 2026-12-16
 

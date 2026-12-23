@@ -2,7 +2,7 @@
 //! (written to its config.json, then the service restarts), updating
 //! Soloist, linking again and the log.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -30,6 +30,15 @@ fn snapshot() -> Snapshot {
         service: soloistd::service_state(),
         soloist: soloistd::soloist_version(),
     }
+}
+
+/// Shows a setting's value in its row, unless the user typed another one
+/// that isn't applied yet. `shown` is the value filled in last.
+fn fill(row: &adw::EntryRow, shown: &RefCell<String>, value: String) {
+    if row.text() == *shown.borrow() {
+        row.set_text(&value);
+    }
+    shown.replace(value);
 }
 
 pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
@@ -151,6 +160,8 @@ pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
     .map(|row| row.downgrade());
     // Filling the rows must not count as the user changing them.
     let filling = Rc::new(Cell::new(false));
+    let shown_device = Rc::new(RefCell::new(String::new()));
+    let shown_output = Rc::new(RefCell::new(String::new()));
 
     let refresh: Rc<dyn Fn()> = Rc::new(glib::clone!(
         #[weak]
@@ -173,10 +184,16 @@ pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
         volume_apply,
         #[strong]
         filling,
+        #[strong]
+        shown_device,
+        #[strong]
+        shown_output,
         move || {
             let configured_rows = configured_rows.clone();
             let installed_rows = installed_rows.clone();
             let filling = filling.clone();
+            let shown_device = shown_device.clone();
+            let shown_output = shown_output.clone();
             glib::spawn_future_local(async move {
                 let Ok(state) = gio::spawn_blocking(snapshot).await else {
                     return;
@@ -235,10 +252,13 @@ pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
                         }
                         None => gettext("Turns on Soloist’s WebSocket API (on this computer only)"),
                     });
-                    device.set_text(&config.device_name().unwrap_or_default());
-                    output.set_text(&config.string("pipewire_device").unwrap_or_default());
-                    volume.set_value(config.number("initial_volume").unwrap_or(100) as f64);
-                    volume_apply.set_visible(false);
+                    let text = |key| config.string(key).unwrap_or_default();
+                    fill(&device, &shown_device, text("device_name"));
+                    fill(&output, &shown_output, text("pipewire_device"));
+                    // Chosen, but not applied yet: it stays.
+                    if !volume_apply.get_visible() {
+                        volume.set_value(config.number("initial_volume").unwrap_or(100) as f64);
+                    }
                     filling.set(false);
                 }
             });
@@ -309,8 +329,12 @@ pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
     device.connect_apply(glib::clone!(
         #[strong]
         apply,
+        #[strong]
+        shown_device,
         move |row| {
             let name = row.text().to_string();
+            // Shown as it's saved, or as it was if that fails.
+            shown_device.replace(name.clone());
             apply(Box::new(move |config| {
                 config.set_string("device_name", Some(&name))
             }));
@@ -319,8 +343,11 @@ pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
     output.connect_apply(glib::clone!(
         #[strong]
         apply,
+        #[strong]
+        shown_output,
         move |row| {
             let node = row.text().to_string();
+            shown_output.replace(node.clone());
             apply(Box::new(move |config| {
                 config.set_string("pipewire_device", Some(&node))
             }));
