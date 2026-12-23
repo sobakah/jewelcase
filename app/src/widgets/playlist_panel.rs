@@ -332,6 +332,21 @@ mod imp {
                 move |_| obj.update_spotify_toggle()
             ));
             crate::widgets::disconnect_with(&*obj, &spotify, status);
+            let removed = spotify.connect_local(
+                "pictures-removed",
+                false,
+                glib::clone!(
+                    #[weak]
+                    obj,
+                    #[upgrade_or]
+                    None,
+                    move |_| {
+                        obj.fetch_spotify_covers();
+                        None
+                    }
+                ),
+            );
+            crate::widgets::disconnect_with(&*obj, &spotify, removed);
             self.arrange_banner.connect_button_clicked(glib::clone!(
                 #[weak]
                 obj,
@@ -1346,7 +1361,6 @@ impl PlaylistPanel {
         }
         // Unchanged (another playlist changed, a sync): keep the rows.
         let rebuild = imp.rebuild.take() || kind_changed;
-        let linked = info.spotify_id.is_some();
         if !sort_changed && !rebuild && same_playlist && *imp.entries.borrow() == entries {
             return;
         }
@@ -1375,9 +1389,7 @@ impl PlaylistPanel {
         }
         self.update_search_status();
         // Also for entries a sync brought in after the playlist opened.
-        if linked {
-            self.fetch_spotify_covers();
-        }
+        self.fetch_spotify_covers();
     }
 
     /// A song's row (the content of its list item); also whether a click

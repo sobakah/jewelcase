@@ -170,6 +170,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - Clicking a Spotify song that can't be played no longer starts the playlist from its
   first song.
 - Adding songs to the queue keeps a Spotify song that is in the playlist more than once.
+- Covers of Spotify songs in local playlists come back after they were removed from the
+  cache.
 
 ## [1.4.2] — 2026-12-16
 

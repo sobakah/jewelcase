@@ -351,6 +351,7 @@ impl Spotify {
     /// Preferences): those the grids show are downloaded again now, not at
     /// the next sync (the playlists' never came back).
     pub fn reload_pictures(&self) {
+        self.emit_by_name::<()>("pictures-removed", &[]);
         let urls: Vec<String> = JewelcaseApplication::get()
             .library()
             .db()

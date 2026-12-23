@@ -124,6 +124,9 @@ mod imp {
                     // Saved albums or followed artists changed, or their
                     // covers arrived (§9.8).
                     Signal::builder("library-changed").build(),
+                    // Spotify's pictures were removed (expired, or cleared
+                    // in Preferences): what shows some fetches them again.
+                    Signal::builder("pictures-removed").build(),
                 ]
             })
         }
