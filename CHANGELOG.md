@@ -91,6 +91,8 @@ All notable changes to Jewelcase are documented here. The format follows
   one word with their title.
 - Songs whose title or artist names someone like (G)I-DLE in brackets match their
   Spotify copy, and the statistics count the right artists.
+- New songs show up at once again when the music folder holds a folder that can't be
+  read, such as lost+found.
 
 ## [1.4.2] — 2026-12-16
 

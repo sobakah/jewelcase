@@ -3,10 +3,11 @@
 //! The watcher only reports that something changed; the caller debounces
 //! and runs an incremental scan, which compares modification times.
 
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use notify::event::{EventKind, ModifyKind};
-use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{Config, ErrorKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 pub struct LibraryWatcher {
     _watcher: RecommendedWatcher,
@@ -15,6 +16,7 @@ pub struct LibraryWatcher {
 impl LibraryWatcher {
     /// Calls `on_change` (from a background thread) when files are created,
     /// changed, moved or removed in `folders`. Missing folders are skipped.
+    /// Reads every folder in them, which can take a while.
     pub fn new(folders: &[PathBuf], on_change: impl Fn() + Send + 'static) -> notify::Result<Self> {
         let mut watcher = RecommendedWatcher::new(
             move |result: notify::Result<notify::Event>| match result {
@@ -24,15 +26,35 @@ impl LibraryWatcher {
             },
             Config::default().with_follow_symlinks(false),
         )?;
-        // One folder that can't be watched (permissions, too many watches)
-        // doesn't stop the others.
         for folder in folders.iter().filter(|f| f.is_dir()) {
-            if let Err(err) = watcher.watch(folder, RecursiveMode::Recursive) {
-                tracing::warn!("Cannot watch {}: {err}", folder.display());
+            if !watch(&mut watcher, folder) {
+                break;
             }
         }
         Ok(Self { _watcher: watcher })
     }
+}
+
+/// Watches a folder with all in it, except for folders that can't be
+/// watched (no permission, as a drive's `lost+found`). False: there are no
+/// watches left.
+fn watch(watcher: &mut RecommendedWatcher, folder: &Path) -> bool {
+    let Err(err) = watcher.watch(folder, RecursiveMode::Recursive) else {
+        return true;
+    };
+    let no_more = matches!(err.kind, ErrorKind::MaxFilesWatch);
+    if no_more || err.paths.iter().any(|path| path == folder) {
+        tracing::warn!("Cannot watch {}: {err}", folder.display());
+        return !no_more;
+    }
+    // It ended at the first such folder further down. This one is watched;
+    // those in it are gone through one by one.
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
+        .all(|entry| watch(watcher, &entry.path()))
 }
 
 /// Hidden files are skipped by the scan; writes into one (the NAS pull's
@@ -69,5 +91,33 @@ mod tests {
         // A rename from the part to the song.
         assert!(!only_hidden(&[part, song]));
         assert!(!only_hidden(&[]));
+    }
+
+    #[test]
+    fn an_unreadable_folder_doesnt_stop_the_others() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        // Several, as the order they are listed in isn't fixed.
+        let albums: Vec<PathBuf> = (0..8)
+            .map(|i| dir.path().join(format!("{i}/Album")))
+            .collect();
+        for album in &albums {
+            fs::create_dir_all(album).unwrap();
+        }
+        let locked = dir.path().join("3/lost+found");
+        fs::create_dir(&locked).unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _watcher = LibraryWatcher::new(&[dir.path().to_path_buf()], move || {
+            let _ = tx.send(());
+        })
+        .unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        for album in &albums {
+            while rx.try_recv().is_ok() {}
+            fs::create_dir(album.join("CD 1")).unwrap();
+            let told = rx.recv_timeout(std::time::Duration::from_secs(5));
+            assert!(told.is_ok(), "{}", album.display());
+        }
     }
 }
