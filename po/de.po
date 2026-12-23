@@ -1512,6 +1512,23 @@ msgstr "Das Verknüpfen hat nicht geklappt; siehe das Protokoll"
 msgid "soloistd Log"
 msgstr "Protokoll von soloistd"
 
+#: app/src/application.rs
+msgid ""
+"A newer version of Jewelcase has used it, and this one can’t read it. Update "
+"Jewelcase to see your music again."
+msgstr ""
+"Eine neuere Version von Jewelcase hat sie benutzt, und diese hier kann sie "
+"nicht lesen. Aktualisiere Jewelcase, um deine Musik wieder zu sehen."
+
+#. Translators: {} is the technical reason, in English.
+#: app/src/application.rs
+msgid "Your music can’t be shown: {}"
+msgstr "Deine Musik kann nicht angezeigt werden: {}"
+
+#: app/src/application.rs
+msgid "The Library Can’t Be Opened"
+msgstr "Die Bibliothek kann nicht geöffnet werden"
+
 #: app/src/spotify/soloistd_prefs.rs:567 app/src/updates.rs:436
 msgid "_Close"
 msgstr "S_chließen"

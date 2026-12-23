@@ -137,6 +137,19 @@ pub enum DbError {
     Io(#[from] std::io::Error),
 }
 
+impl DbError {
+    /// Whether a newer version used the database, which this one can't open.
+    pub fn is_too_new(&self) -> bool {
+        use rusqlite_migration::{Error, MigrationDefinitionError};
+        matches!(
+            self,
+            Self::Migration(Error::MigrationDefinition(
+                MigrationDefinitionError::DatabaseTooFarAhead
+            ))
+        )
+    }
+}
+
 pub type Result<T> = std::result::Result<T, DbError>;
 
 /// An album as shown in the library.
@@ -2767,6 +2780,15 @@ mod tests {
             .unwrap();
         tx.commit().unwrap();
         other.set_app_state("key", "other").unwrap();
+    }
+
+    #[test]
+    fn a_newer_versions_database_is_recognized() {
+        let conn = Connection::open_in_memory().unwrap();
+        let newer = MIGRATIONS.len() + 1;
+        conn.pragma_update(None, "user_version", newer).unwrap();
+        assert!(Database::setup(conn).err().unwrap().is_too_new());
+        assert!(!DbError::from(rusqlite::Error::InvalidQuery).is_too_new());
     }
 
     #[test]

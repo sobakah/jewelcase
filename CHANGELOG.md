@@ -117,6 +117,8 @@ All notable changes to Jewelcase are documented here. The format follows
   Spotify.
 - **Saved passwords and keys** (NAS, lyrembed on a server, Soloist) are no longer
   deleted when you press Enter a second time.
+- When the library can't be opened, for example after going back to an older version,
+  Jewelcase says why; before, it looked empty and could close on *Rescan Library*.
 
 ## [1.4.2] — 2026-12-16
 

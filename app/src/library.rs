@@ -260,9 +260,11 @@ impl Library {
     }
 
     /// Opens the database, shows what's in it and starts a scan.
-    pub fn start(&self) -> Result<(), String> {
+    pub fn start(&self) -> jewelcase_core::db::Result<()> {
         let imp = self.imp();
-        let mut db = Database::open(&config::database_path()).map_err(|e| e.to_string())?;
+        // Also there when the database isn't: others ask for them.
+        let settings = imp.settings.get_or_init(|| gio::Settings::new(APP_ID));
+        let mut db = Database::open(&config::database_path())?;
         move_chosen_covers(&mut db);
         // Here, before the player restores the queue.
         match db.forget_unused_streams() {
@@ -270,9 +272,8 @@ impl Library {
             Ok(gone) => tracing::info!("Forgot {gone} Spotify songs that were only looked at"),
             Err(err) => tracing::warn!("Cannot forget unused Spotify songs: {err}"),
         }
-        imp.db.set(RefCell::new(db)).map_err(|_| "started twice")?;
+        assert!(imp.db.set(RefCell::new(db)).is_ok(), "started once");
 
-        let settings = gio::Settings::new(APP_ID);
         settings.connect_changed(
             Some("library-folders"),
             glib::clone!(
@@ -299,7 +300,6 @@ impl Library {
                 }
             ),
         );
-        imp.settings.set(settings).expect("set once");
 
         let (updates, changes) = async_channel::unbounded::<ArtistChanged>();
         let service = MetadataService::start(updates);
@@ -1776,6 +1776,10 @@ impl Library {
 
     pub fn rescan(&self) {
         let imp = self.imp();
+        // The database couldn't be opened (the user was told).
+        if imp.db.get().is_none() {
+            return;
+        }
         if imp.scanning.get() {
             imp.rescan_pending.set(true);
             return;

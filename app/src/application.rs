@@ -3,7 +3,7 @@ use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 
 use crate::config::{APP_ID, RESOURCE_BASE_PATH, VERSION};
 use crate::library::Library;
@@ -18,6 +18,8 @@ mod imp {
     #[derive(Default)]
     pub struct JewelcaseApplication {
         pub library: OnceCell<Library>,
+        /// Why the library couldn't be opened, until the window says so.
+        pub library_error: RefCell<Option<String>>,
         pub player: OnceCell<Player>,
         pub tools: OnceCell<Tools>,
         pub nas: OnceCell<crate::nas::NasPull>,
@@ -50,6 +52,15 @@ mod imp {
             let library = Library::new();
             if let Err(err) = library.start() {
                 tracing::error!("Cannot open the library database: {err}");
+                let text = if err.is_too_new() {
+                    gettext(
+                        "A newer version of Jewelcase has used it, and this one can’t read it. Update Jewelcase to see your music again.",
+                    )
+                } else {
+                    // Translators: {} is the technical reason, in English.
+                    gettext("Your music can’t be shown: {}").replace("{}", &err.to_string())
+                };
+                self.library_error.replace(Some(text));
             }
             let player = Player::new(&library);
             self.library.set(library).expect("set once");
@@ -136,6 +147,14 @@ mod imp {
                     window.present();
                     // A phone connected over USB with Jewelcase Mobile's sync file.
                     crate::sync::watch_phones();
+                    if let Some(text) = self.library_error.take() {
+                        let dialog = adw::AlertDialog::new(
+                            Some(&gettext("The Library Can’t Be Opened")),
+                            Some(&text),
+                        );
+                        dialog.add_response("close", &gettext("_Close"));
+                        dialog.present(Some(&window));
+                    }
                 }
             }
         }
