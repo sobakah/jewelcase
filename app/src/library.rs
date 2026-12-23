@@ -957,7 +957,7 @@ impl Library {
             Some("partial" | "spotify-later") => online && age > metadata::PARTIAL_AGAIN,
             // (Lookups from before Spotify and Deezer had portraits were
             // made due once by migration 019.)
-            Some("done") => age > metadata::REFRESH_DONE,
+            Some("done") => online && age > metadata::REFRESH_DONE,
             Some(_) => online && age > metadata::REFRESH_FAILED,
         };
         // Queued already (by its tile): an urgent request goes ahead of it.

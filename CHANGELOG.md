@@ -62,6 +62,8 @@ All notable changes to Jewelcase are documented here. The format follows
   analysis stored something at the same moment.
 - New files take over the Spotify songs in your own playlists also when no playlist is
   synced with Spotify.
+- Artists keep their portraits, and the MusicBrainz artist you picked for them, when
+  online information is turned off for longer than a month.
 
 ## [1.4.2] — 2026-12-16
 

@@ -466,8 +466,9 @@ impl Worker {
         }
 
         if !online {
-            meta.lookup_state = Some("offline".into());
+            meta = offline_meta(&artist.meta, meta.portrait_key, now());
         } else {
+            meta.looked_up = Some(now());
             let query = ArtistQuery {
                 name: artist.name.clone(),
                 mbid: artist.mbid.clone(),
@@ -551,18 +552,14 @@ impl Worker {
                 Err(err) => {
                     tracing::info!("Online lookup of {} failed: {err}", artist.name);
                     // Keep what an earlier lookup found, plus a local portrait.
-                    let mut earlier = artist.meta.clone();
-                    if meta.portrait_key.is_some() {
-                        earlier.portrait_key = meta.portrait_key.take();
-                        earlier.portrait_source = meta.portrait_source.take();
-                        earlier.portrait_attribution = None;
-                    }
-                    earlier.lookup_state = Some("error".into());
-                    meta = earlier;
+                    meta = ArtistMeta {
+                        lookup_state: Some("error".into()),
+                        looked_up: meta.looked_up,
+                        ..with_local_portrait(&artist.meta, meta.portrait_key)
+                    };
                 }
             }
         }
-        meta.looked_up = Some(now());
         self.db
             .set_artist_meta(artist_id, &meta)
             .map_err(|e| e.to_string())
@@ -891,6 +888,33 @@ impl Worker {
     }
 }
 
+/// What is known of an artist, with the local portrait if there is one.
+fn with_local_portrait(earlier: &ArtistMeta, local: Option<String>) -> ArtistMeta {
+    let mut meta = earlier.clone();
+    if local.is_some() {
+        meta.portrait_key = local;
+        meta.portrait_source = Some("local".into());
+        meta.portrait_attribution = None;
+    }
+    meta
+}
+
+/// What to store when online information is turned off: what earlier
+/// lookups found stays, and only the local portrait is looked at again.
+fn offline_meta(earlier: &ArtistMeta, local: Option<String>, now: i64) -> ArtistMeta {
+    let mut meta = earlier.clone();
+    if meta.portrait_source.as_deref() == Some("local") {
+        meta.portrait_key = None;
+        meta.portrait_source = None;
+    }
+    let mut meta = with_local_portrait(&meta, local);
+    if matches!(meta.lookup_state.as_deref(), None | Some("offline")) {
+        meta.lookup_state = Some("offline".into());
+        meta.looked_up = Some(now);
+    }
+    meta
+}
+
 /// `artist.*` or `folder.*` in the artist's folder: the folder above the
 /// album folders, if it's named like the artist (Kodi/Jellyfin layout).
 fn local_portrait(track_paths: &[PathBuf], artist: &str) -> Option<PathBuf> {
@@ -986,6 +1010,36 @@ mod tests {
             wikipedia_url: found.then(|| "https://de.wikipedia.org/wiki/A".into()),
             checked,
         }
+    }
+
+    fn looked_up() -> ArtistMeta {
+        ArtistMeta {
+            lookup_state: Some("done".into()),
+            looked_up: Some(1),
+            lookup_mbid: Some("chosen".into()),
+            bio: Some("A band.".into()),
+            portrait_key: Some("o1".into()),
+            portrait_source: Some("deezer".into()),
+            portrait_attribution: Some("Deezer".into()),
+            ..ArtistMeta::default()
+        }
+    }
+
+    #[test]
+    fn turning_online_information_off_keeps_what_was_found() {
+        let earlier = looked_up();
+        assert_eq!(offline_meta(&earlier, None, 9), earlier);
+
+        let local = offline_meta(&earlier, Some("l1".into()), 9);
+        assert_eq!(local.portrait_key.as_deref(), Some("l1"));
+        assert_eq!(local.portrait_source.as_deref(), Some("local"));
+        assert_eq!(local.bio, earlier.bio);
+        // The file is gone again.
+        assert_eq!(offline_meta(&local, None, 9).portrait_key, None);
+
+        let new = offline_meta(&ArtistMeta::default(), None, 9);
+        assert_eq!(new.lookup_state.as_deref(), Some("offline"));
+        assert_eq!(new.looked_up, Some(9));
     }
 
     #[test]
