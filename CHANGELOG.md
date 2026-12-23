@@ -187,6 +187,8 @@ All notable changes to Jewelcase are documented here. The format follows
   have no file to edit.
 - Changing the lyrics layout while paused keeps the current line highlighted.
 - Searching Spotify for one kind of result no longer uses more memory with every search.
+- Choosing an artist's image no longer keeps its pictures in memory after the dialog
+  closes.
 
 ## [1.4.2] — 2026-12-16
 

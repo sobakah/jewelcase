@@ -100,14 +100,19 @@ pub fn show(parent: &impl IsA<gtk::Widget>, artist_id: i64) {
                         avatar.set_tooltip_text(Some(&tooltip));
                         flow.append(&avatar);
                     }
-                    flow.connect_child_activated(move |_, child| {
-                        if let Some((key, _)) = candidates.get(child.index() as usize) {
-                            JewelcaseApplication::get()
-                                .library()
-                                .choose_portrait(artist_id, Some(key));
-                            dialog.close();
+                    // Weak again: the dialog holds the flow box.
+                    flow.connect_child_activated(glib::clone!(
+                        #[weak]
+                        dialog,
+                        move |_, child| {
+                            if let Some((key, _)) = candidates.get(child.index() as usize) {
+                                JewelcaseApplication::get()
+                                    .library()
+                                    .choose_portrait(artist_id, Some(key));
+                                dialog.close();
+                            }
                         }
-                    });
+                    ));
                     stack.set_visible_child_name("results");
                 }
                 Ok(_) => show_status(
