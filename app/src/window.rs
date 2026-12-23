@@ -1824,15 +1824,13 @@ impl JewelcaseWindow {
             return;
         }
         // Translators: {} is a folder path.
-        let toast = adw::Toast::builder()
-            .title(
-                gettextrs::gettext("cdport saves albums to {}")
-                    .replace("{}", &dir.display().to_string()),
-            )
-            .button_label(gettextrs::gettext("_Add as Music Folder"))
-            .action_name("app.add-cdport-folder")
-            .timeout(0)
-            .build();
+        let toast = crate::widgets::plain_toast(
+            &gettextrs::gettext("cdport saves albums to {}")
+                .replace("{}", &dir.display().to_string()),
+        );
+        toast.set_button_label(Some(&gettextrs::gettext("_Add as Music Folder")));
+        toast.set_action_name(Some("app.add-cdport-folder"));
+        toast.set_timeout(0);
         self.imp().toast_overlay.add_toast(toast);
     }
 
@@ -1854,12 +1852,12 @@ impl JewelcaseWindow {
         };
         for album in &new {
             // Translators: {} is an album title.
-            let toast = adw::Toast::builder()
-                .title(gettextrs::gettext("New album: {}").replace("{}", &album.album().title))
-                .button_label(gettextrs::gettext("_Show"))
-                .action_name("win.show-album")
-                .action_target(&album.album().id.to_variant())
-                .build();
+            let toast = crate::widgets::plain_toast(
+                &gettextrs::gettext("New album: {}").replace("{}", &album.album().title),
+            );
+            toast.set_button_label(Some(&gettextrs::gettext("_Show")));
+            toast.set_action_name(Some("win.show-album"));
+            toast.set_action_target_value(Some(&album.album().id.to_variant()));
             self.imp().toast_overlay.add_toast(toast);
         }
         // The import is over: what it added is announced (also when it
@@ -2807,9 +2805,7 @@ impl JewelcaseWindow {
 /// A message toast: short confirmations ("Added to Queue") go quickly,
 /// longer messages stay a bit longer.
 fn imp_toast(window: &JewelcaseWindow, message: &str) {
-    let toast = adw::Toast::new(message);
-    // Song titles like "A & B" are text, not markup.
-    toast.set_use_markup(false);
+    let toast = crate::widgets::plain_toast(message);
     toast.set_timeout(if message.chars().count() <= 40 { 2 } else { 4 });
     window.imp().toast_overlay.add_toast(toast);
 }
@@ -2827,8 +2823,7 @@ pub fn button_toast(message: &str, label: &str, timeout: u32, clicked: impl Fn()
     else {
         return;
     };
-    let toast = adw::Toast::new(message);
-    toast.set_use_markup(false);
+    let toast = crate::widgets::plain_toast(message);
     toast.set_button_label(Some(label));
     toast.set_timeout(timeout);
     toast.connect_button_clicked(move |_| clicked());

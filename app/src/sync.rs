@@ -437,8 +437,9 @@ fn offer(folder: gio::File, name: String, root: String) {
         return;
     }
     // Translators: {} is a phone's name, such as "Pixel 9".
-    let toast = adw::Toast::new(&gettext("Sync with Jewelcase Mobile on {}?").replace("{}", &name));
-    toast.set_use_markup(false);
+    let toast = crate::widgets::plain_toast(
+        &gettext("Sync with Jewelcase Mobile on {}?").replace("{}", &name),
+    );
     toast.set_button_label(Some(&gettext("_Sync")));
     toast.set_timeout(0);
     let to_sync = root.clone();

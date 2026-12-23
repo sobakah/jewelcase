@@ -120,6 +120,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - When the library can't be opened, for example after going back to an older version,
   Jewelcase says why; before, it looked empty and could close on *Rescan Library*.
 - A search you close without opening a result is now kept under *Recent Searches*.
+- Albums, folders and devices with "&" in their name are no longer announced or listed
+  with an empty text (new albums from cdport, the sync folder and its devices).
 
 ## [1.4.2] — 2026-12-16
 

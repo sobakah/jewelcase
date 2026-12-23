@@ -992,6 +992,7 @@ impl PreferencesDialog {
                 subtitle = format!("{subtitle} · {}", &device.id[..device.id.len().min(8)]);
             }
             let row = adw::SwitchRow::builder()
+                .use_markup(false)
                 .title(device.name.as_str())
                 .subtitle(subtitle)
                 .active(device.synced)
@@ -1395,7 +1396,7 @@ impl PreferencesDialog {
     }
 
     fn toast(&self, message: &str) {
-        self.add_toast(adw::Toast::new(message));
+        self.add_toast(crate::widgets::plain_toast(message));
     }
 }
 

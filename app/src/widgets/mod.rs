@@ -225,6 +225,14 @@ pub fn disconnect_with(
     let _ = owner.add_weak_ref_notify_local(move || source.disconnect(id));
 }
 
+/// A toast whose text is shown as it is: a title like "A & B" isn't
+/// markup, and as markup it would show nothing.
+pub fn plain_toast(title: &str) -> adw::Toast {
+    let toast = adw::Toast::new(title);
+    toast.set_use_markup(false);
+    toast
+}
+
 /// The text of an entry row that was applied, and the row emptied (a
 /// password or key is never shown again). Emptied like a user would, the
 /// row offers to apply the empty text, which would delete what was just
@@ -532,6 +540,28 @@ mod tests {
             assert_eq!(*applied.borrow(), [" secret "]);
             assert_eq!(row.text(), "");
             window.destroy();
+        });
+    }
+
+    #[test]
+    fn a_title_with_an_ampersand_shows_in_a_toast() {
+        use adw::prelude::*;
+        crate::gtk_test::run(|| {
+            fn labels(widget: &gtk::Widget, found: &mut Vec<String>) {
+                if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                    found.push(label.text().to_string());
+                }
+                let mut child = widget.first_child();
+                while let Some(widget) = child {
+                    labels(&widget, found);
+                    child = widget.next_sibling();
+                }
+            }
+            let overlay = adw::ToastOverlay::new();
+            overlay.add_toast(super::plain_toast("New album: A & B"));
+            let mut found = Vec::new();
+            labels(overlay.upcast_ref(), &mut found);
+            assert!(found.contains(&"New album: A & B".into()), "{found:?}");
         });
     }
 }
