@@ -122,6 +122,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - A search you close without opening a result is now kept under *Recent Searches*.
 - Albums, folders and devices with "&" in their name are no longer announced or listed
   with an empty text (new albums from cdport, the sync folder and its devices).
+- The message about files that couldn't be read comes once per file, not with every
+  check of the music folders; *Rescan Library* shows it again.
 
 ## [1.4.2] — 2026-12-16
 

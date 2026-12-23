@@ -51,7 +51,7 @@ pub struct ScanSummary {
     /// kept their ID.
     pub moved: usize,
     /// Files whose tags couldn't be read.
-    pub failed: usize,
+    pub unread: Vec<PathBuf>,
     pub symlinks_skipped: usize,
     pub albums: usize,
     pub artists: usize,
@@ -143,12 +143,10 @@ pub fn scan(
         .collect();
 
     summary.moved = find_moves(db, &mut changed, &mut removed, &stamps)?;
-    let mut unread = Vec::new();
     // Folder images hashed while reading aren't read again for the
     // folder covers below.
     let folder_covers = FolderCovers::default();
-    summary.read = read_files(db, &changed, progress, &mut unread, &folder_covers)?;
-    summary.failed = unread.len();
+    summary.read = read_files(db, &changed, progress, &mut summary.unread, &folder_covers)?;
     summary.removed = removed.len();
     if !removed.is_empty() {
         grouping_outdated(db)?;
@@ -158,7 +156,7 @@ pub fn scan(
     // scan tries again (a change of mtime or size would anyway).
     let new_ctimes: Vec<(PathBuf, i64)> = new_ctimes
         .into_iter()
-        .filter(|(path, _)| !unread.contains(path))
+        .filter(|(path, _)| !summary.unread.contains(path))
         .collect();
     db.set_ctimes(&new_ctimes)?;
     let covers_changed = update_folder_covers(db, &seen, &folder_covers)?;
@@ -815,12 +813,15 @@ mod tests {
         };
         // Records the change time, without reading.
         let summary = scan_now(&mut db);
-        assert_eq!((summary.read, summary.failed), (0, 0));
+        assert_eq!((summary.read, summary.unread.len()), (0, 0));
 
         let new = music.join("New Name");
         fs::rename(&old, &new).unwrap();
         let summary = scan_now(&mut db);
-        assert_eq!((summary.moved, summary.removed, summary.failed), (1, 0, 0));
+        assert_eq!(
+            (summary.moved, summary.removed, summary.unread.len()),
+            (1, 0, 0)
+        );
         let tracks = db.all_tracks().unwrap();
         assert_eq!(tracks.len(), 1);
         assert_eq!((tracks[0].id, &tracks[0].path), (id, &new.join("a.flac")));
@@ -833,10 +834,10 @@ mod tests {
         )
         .unwrap();
         let summary = scan_now(&mut db);
-        assert_eq!(summary.read + summary.failed, 1, "read again");
+        assert_eq!(summary.read + summary.unread.len(), 1, "read again");
         // It couldn't be read: the next scan tries again.
         let summary = scan_now(&mut db);
-        assert_eq!(summary.failed, 1, "tried again");
+        assert_eq!(summary.unread.len(), 1, "tried again");
     }
 
     /// Also a scan that finds nothing new links plays to songs that came
@@ -921,7 +922,10 @@ mod tests {
             &|_| {},
         )
         .unwrap();
-        assert_eq!((summary.files, summary.read, summary.failed), (1, 0, 1));
+        assert_eq!(
+            (summary.files, summary.read, summary.unread.len()),
+            (1, 0, 1)
+        );
 
         let unmounted = dir.path().join("Drive");
         let stored = ScannedFile {

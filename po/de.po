@@ -175,8 +175,10 @@ msgstr "Cover werden vorbereitet … {done} von {total}"
 
 #. Translators: {} is a number of files.
 #: app/src/library.rs:1900
-msgid "{} files couldn't be read"
-msgstr "{} Dateien konnten nicht gelesen werden"
+msgid "{} file couldn't be read"
+msgid_plural "{} files couldn't be read"
+msgstr[0] "{} Datei konnte nicht gelesen werden"
+msgstr[1] "{} Dateien konnten nicht gelesen werden"
 
 #: app/src/library.rs:1907
 msgid "The library couldn't be scanned"

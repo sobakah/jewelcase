@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use adw::prelude::*;
-use gettextrs::gettext;
+use gettextrs::{gettext, ngettext};
 use gtk::glib::subclass::Signal;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
@@ -125,6 +125,17 @@ fn scan_banner_due(scanning: bool, working: bool, running: Duration) -> Option<D
     Some(SCAN_BANNER_DELAY.saturating_sub(running))
 }
 
+/// How many of the files a scan couldn't read to tell the user about: all
+/// after "Rescan Library" (`asked`), else those not told before. A scan
+/// tries them again each time, and most scans start by themselves.
+fn unread_to_tell(unread: &HashSet<PathBuf>, told: &HashSet<PathBuf>, asked: bool) -> usize {
+    if asked {
+        unread.len()
+    } else {
+        unread.difference(told).count()
+    }
+}
+
 /// How often the library folders are checked without a watcher event.
 const PERIODIC_SCAN_S: u32 = 30 * 60;
 
@@ -144,6 +155,8 @@ mod imp {
         /// to read, covers to make): the banner waits for both.
         pub scan_started: Cell<Option<std::time::Instant>>,
         pub scan_working: Cell<bool>,
+        /// The files the last scan couldn't read.
+        pub unread: RefCell<HashSet<PathBuf>>,
         /// True if the library has no albums.
         #[property(get)]
         pub empty: Cell<bool>,
@@ -1851,7 +1864,7 @@ impl Library {
                         ScanMessage::Progress(progress) => library.show_progress(progress),
                         ScanMessage::Done(result) => {
                             done = true;
-                            library.scan_done(result, reloaded);
+                            library.scan_done(result, reloaded, force);
                             break;
                         }
                     }
@@ -1860,7 +1873,7 @@ impl Library {
                 // not left "scanning" for good, which would hold back
                 // every later scan.
                 if !done {
-                    library.scan_done(Err("the scan stopped unexpectedly".into()), reloaded);
+                    library.scan_done(Err("the scan stopped unexpectedly".into()), reloaded, force);
                 }
             }
         ));
@@ -1897,8 +1910,9 @@ impl Library {
         self.notify_scan_status();
     }
 
-    /// `reloaded`: the regrouped albums are shown already.
-    fn scan_done(&self, result: Result<ScanSummary, String>, reloaded: bool) {
+    /// `reloaded`: the regrouped albums are shown already. `asked`: the user
+    /// started the scan.
+    fn scan_done(&self, result: Result<ScanSummary, String>, reloaded: bool, asked: bool) {
         let imp = self.imp();
         // Read the library again only if the scan changed something (or
         // failed): most scans find nothing new.
@@ -1909,10 +1923,17 @@ impl Library {
         match result {
             Ok(summary) => {
                 tracing::info!("Scan finished: {summary:?}");
-                if summary.failed > 0 {
+                let unread = HashSet::from_iter(summary.unread);
+                let count = unread_to_tell(&unread, &imp.unread.borrow(), asked);
+                imp.unread.replace(unread);
+                if count > 0 {
                     // Translators: {} is a number of files.
-                    let message = gettext("{} files couldn't be read")
-                        .replace("{}", &summary.failed.to_string());
+                    let message = ngettext(
+                        "{} file couldn't be read",
+                        "{} files couldn't be read",
+                        count as u32,
+                    )
+                    .replace("{}", &count.to_string());
                     self.emit_by_name::<()>("message", &[&message]);
                 }
             }
@@ -2041,6 +2062,19 @@ mod tests {
         let entry = &db.playlist_items(playlist).unwrap()[0];
         assert_eq!(entry.match_state, "matched");
         assert!(entry.track.is_some());
+    }
+
+    #[test]
+    fn unread_files_are_told_once() {
+        let files = |names: &[&str]| names.iter().map(PathBuf::from).collect::<HashSet<_>>();
+        let told = files(&["a.flac"]);
+        assert_eq!(unread_to_tell(&told, &files(&[]), false), 1);
+        assert_eq!(unread_to_tell(&told, &told, false), 0);
+        assert_eq!(
+            unread_to_tell(&files(&["a.flac", "b.flac"]), &told, false),
+            1
+        );
+        assert_eq!(unread_to_tell(&told, &told, true), 1);
     }
 
     /// A scan that only looks for changes never shows the banner; one
