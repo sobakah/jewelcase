@@ -663,6 +663,24 @@ fn a_part_of_an_older_version_is_emptied_before_the_nas_is_asked() {
 }
 
 #[test]
+fn a_part_of_a_file_gone_from_the_nas_is_removed() {
+    let behaviour = Behaviour::default();
+    behaviour.break_after.store(10_000, Ordering::SeqCst);
+    let nas = stand_in(behaviour, false);
+    put(&nas.root, "A/a.flac", &data(50_000, 1), DEC_3);
+    let here = Here::new();
+    let puller = here.puller(&nas, "");
+    assert_eq!(pull(&puller).failed.len(), 1);
+    assert!(here.music().join("A/.jcpull-a.flac").exists());
+    // Renamed on the NAS before the pull went on.
+    fs::remove_dir_all(nas.root.join("Music/A")).unwrap();
+    put(&nas.root, "B/a.flac", &data(50_000, 1), DEC_3);
+    assert!(pull(&puller).failed.is_empty());
+    assert!(here.music().join("B/a.flac").exists());
+    assert!(!here.music().join("A").exists());
+}
+
+#[test]
 fn without_room_nothing_is_written() {
     let nas = stand_in(Behaviour::default(), false);
     put(&nas.root, "a.flac", &data(1000, 1), DEC_3);

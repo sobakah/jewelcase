@@ -4,7 +4,7 @@
 //! checked against the NAS's size, then renamed into place; the record is
 //! saved after each, so a stopped pull keeps what it finished.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -61,6 +61,9 @@ pub trait PullTarget: Send + Sync {
 
     /// The part file of `path`, from its end (`append`) or emptied.
     fn open_part(&self, path: &str, append: bool) -> io::Result<Box<dyn Write>>;
+
+    /// Removes the part file of `path`, if there is one.
+    fn drop_part(&self, path: &str) -> io::Result<()>;
 
     /// The part file becomes `path` with the NAS's date (`modified`, Unix
     /// ms, 0: unknown), replacing what was there.
@@ -350,8 +353,9 @@ impl Puller {
         progress: &mut dyn FnMut(&Progress),
     ) -> Result<PullResult, PullError> {
         let start = Instant::now();
-        self.check_room(plan)?;
         let mut record = self.record.load();
+        self.drop_parts(plan, &mut record)?;
+        self.check_room(plan)?;
         for file in &plan.adopt {
             record.files.insert(file.path.clone(), self.copy_of(file));
         }
@@ -457,6 +461,26 @@ impl Puller {
             changed: self.target.local(&file.path).map(|here| here.changed),
             ..Pulled::from(file)
         }
+    }
+
+    /// Removes the part files of downloads that aren't wanted any more: the
+    /// file is gone from the NAS, or here by other means.
+    fn drop_parts(&self, plan: &PullPlan, record: &mut Record) -> Result<(), PullError> {
+        let wanted: HashSet<&str> = plan.download.iter().map(|f| f.path.as_str()).collect();
+        let before = record.parts.len();
+        record.parts.retain(|path, _| {
+            if wanted.contains(path.as_str()) {
+                return true;
+            }
+            if let Err(err) = self.target.drop_part(path) {
+                tracing::warn!("NAS pull: the unfinished {path} stays: {err}");
+            }
+            false
+        });
+        if record.parts.len() < before {
+            self.record.save(record)?;
+        }
+        Ok(())
     }
 
     /// Downloads `file` into place and records it.

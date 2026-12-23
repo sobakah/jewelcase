@@ -182,6 +182,15 @@ impl FolderTarget {
         let name = place.file_name().unwrap_or_default().to_string_lossy();
         Ok(place.with_file_name(part_name(&name)))
     }
+
+    /// Removes the folders `place` leaves empty (an album gone from the NAS).
+    fn remove_empty_above(&self, place: &Path) {
+        for folder in place.ancestors().skip(1) {
+            if folder == self.root || fs::remove_dir(folder).is_err() {
+                break;
+            }
+        }
+    }
 }
 
 impl PullTarget for FolderTarget {
@@ -222,6 +231,16 @@ impl PullTarget for FolderTarget {
         Ok(Box::new(io::BufWriter::with_capacity(256 * 1024, file)))
     }
 
+    fn drop_part(&self, path: &str) -> io::Result<()> {
+        let part = self.part(path)?;
+        match fs::remove_file(&part) {
+            Ok(()) => self.remove_empty_above(&part),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err),
+        }
+        Ok(())
+    }
+
     fn commit(&self, path: &str, modified: i64) -> io::Result<()> {
         let part = self.part(path)?;
         if modified > 0 {
@@ -244,14 +263,7 @@ impl PullTarget for FolderTarget {
             return Err(io::Error::other("a symlink, not the pull's copy"));
         }
         (self.remover)(&place)?;
-        // Folders left empty go too (an album gone from the NAS).
-        let mut dir = place.parent();
-        while let Some(folder) = dir.filter(|d| *d != self.root && d.starts_with(&self.root)) {
-            if fs::remove_dir(folder).is_err() {
-                break;
-            }
-            dir = folder.parent();
-        }
+        self.remove_empty_above(&place);
         Ok(())
     }
 

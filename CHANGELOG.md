@@ -149,6 +149,8 @@ All notable changes to Jewelcase are documented here. The format follows
   new one, when the NAS stopped answering at the wrong moment.
 - The pull from a NAS downloaded a file again each time while the one it replaces
   couldn't go to the trash.
+- An interrupted pull from a NAS could leave a hidden, unfinished file in the music
+  folder for good.
 
 ## [1.4.2] — 2026-12-16
 
