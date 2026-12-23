@@ -83,6 +83,7 @@ All notable changes to Jewelcase are documented here. The format follows
   files over MP3.
 - Importing an M3U playlist from an older Windows program finds songs with accented
   letters in their names.
+- Lyrics embedded in WAV, AIFF, AAC, APE and WavPack files are shown.
 
 ## [1.4.2] — 2026-12-16
 

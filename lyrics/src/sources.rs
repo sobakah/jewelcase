@@ -129,9 +129,13 @@ fn read_embedded(path: &Path) -> Result<Embedded, lofty::error::FileParseError> 
         _ => {}
     }
     if embedded.texts.is_empty() {
-        // MP4 ©lyr and everything else: the generic lyrics field.
+        // MP4 ©lyr and everything else: the generic lyrics fields (the second
+        // is ID3's, as in WAV, AIFF and AAC files).
         let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
-        if let Some(text) = tag.and_then(|t| t.get_string(ItemKey::Lyrics)) {
+        if let Some(text) = tag.and_then(|t| {
+            t.get_string(ItemKey::Lyrics)
+                .or_else(|| t.get_string(ItemKey::UnsyncLyrics))
+        }) {
             embedded.texts.push(RawLyrics {
                 text: text.to_owned(),
                 romanized: false,
@@ -234,5 +238,34 @@ mod byte_order_mark {
         let lines = crate::lrc::parse(&text);
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].text, "First");
+    }
+}
+
+#[cfg(test)]
+mod formats {
+    use super::*;
+    use lofty::config::WriteOptions;
+    use lofty::tag::{Tag, TagExt, TagType};
+
+    /// A WAV file of two samples whose ID3 tag has lyrics.
+    fn wav_with_lyrics(path: &Path) {
+        let mut wav = b"RIFF\x28\0\0\0WAVEfmt \x10\0\0\0".to_vec();
+        // PCM, mono, 8 kHz, 16 bit.
+        wav.extend([1, 0, 1, 0, 0x40, 0x1f, 0, 0, 0x80, 0x3e, 0, 0, 2, 0, 16, 0]);
+        wav.extend(b"data\x04\0\0\0\0\0\0\0");
+        fs::write(path, wav).unwrap();
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.insert_text(ItemKey::UnsyncLyrics, "[00:01.00]Hello".into());
+        tag.save_to_path(path, WriteOptions::default()).unwrap();
+    }
+
+    #[test]
+    fn id3_lyrics_of_a_wav_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Song.wav");
+        wav_with_lyrics(&path);
+        let texts = embedded(&path).texts;
+        assert_eq!(texts.len(), 1);
+        assert_eq!(texts[0].text, "[00:01.00]Hello");
     }
 }
