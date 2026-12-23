@@ -475,6 +475,11 @@ impl Puller {
             .is_some_and(|part| part.same_version(&version));
         let have = if same && part < file.size { part } else { 0 };
         if !same {
+            if part > 0 {
+                // Emptied before the record names the new version for it: the
+                // NAS may not answer next.
+                self.target.open_part(&file.path, false)?;
+            }
             record.parts.insert(file.path.clone(), version);
             self.record.save(record)?;
         }

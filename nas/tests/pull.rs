@@ -637,6 +637,31 @@ fn a_part_of_an_older_version_starts_over() {
     assert_eq!(last_get.3, "", "no Range for a part of another version");
 }
 
+/// The same, with the NAS gone before the new version's first byte: what's
+/// there of the old one mustn't pass for the new one's start.
+#[test]
+fn a_part_of_an_older_version_is_emptied_before_the_nas_is_asked() {
+    let old = Behaviour::default();
+    old.break_after.store(10_000, Ordering::SeqCst);
+    let old = stand_in(old, false);
+    put(&old.root, "a.flac", &data(50_000, 1), DEC_3);
+    let here = Here::new();
+    pull(&here.puller(&old, ""));
+    let gone = Behaviour {
+        gone: true,
+        ..Default::default()
+    };
+    for behaviour in [gone, Behaviour::default()] {
+        let nas = stand_in(behaviour, false);
+        put(&nas.root, "a.flac", &data(50_000, 9), DEC_3 + 3600);
+        pull(&here.puller(&nas, ""));
+    }
+    assert_eq!(
+        fs::read(here.music().join("a.flac")).unwrap(),
+        data(50_000, 9)
+    );
+}
+
 #[test]
 fn without_room_nothing_is_written() {
     let nas = stand_in(Behaviour::default(), false);

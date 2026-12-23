@@ -145,6 +145,8 @@ All notable changes to Jewelcase are documented here. The format follows
   music folder is missing for the moment.
 - **The pull from a NAS** recognises files you copied by hand also when less than 1 GB
   is free.
+- The pull from a NAS could join the start of a file's old version to the rest of its
+  new one, when the NAS stopped answering at the wrong moment.
 
 ## [1.4.2] — 2026-12-16
 
