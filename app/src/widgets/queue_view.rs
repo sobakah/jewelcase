@@ -431,18 +431,14 @@ impl QueueView {
 /// History entries shown above "Now Playing".
 const HISTORY_SHOWN: usize = 30;
 
-fn history_row(track: &TrackObject) -> gtk::ListBoxRow {
+/// What each of the lists' rows shows: cover, title and a line under it,
+/// and the length; the row's buttons go after it.
+fn song_line(track: &TrackObject, streamed: bool, subtitle: Option<&str>) -> gtk::Box {
     let cover: CoverImage = glib::Object::builder()
         .property("min-size", 40)
         .property("natural-size", 40)
         .build();
     cover.set_cover(track.cover_key());
-    let text = super::song_lines(
-        &track.title(),
-        track.is_stand_in(),
-        track.artist().as_deref(),
-    );
-    // As the queue's rows: covers and ⋮ buttons line up.
     let line = gtk::Box::builder()
         .spacing(12)
         .margin_start(6)
@@ -451,13 +447,18 @@ fn history_row(track: &TrackObject) -> gtk::ListBoxRow {
         .margin_bottom(9)
         .build();
     line.append(&cover);
-    line.append(&text);
+    line.append(&super::song_lines(&track.title(), streamed, subtitle));
     line.append(
         &gtk::Label::builder()
             .label(format::duration(track.duration_ms()))
             .css_classes(["dim-label", "numeric"])
             .build(),
     );
+    line
+}
+
+fn history_row(track: &TrackObject) -> gtk::ListBoxRow {
+    let line = song_line(track, track.is_stand_in(), track.artist().as_deref());
     let row = gtk::ListBoxRow::builder().child(&line).build();
     line.append(&song_menu(&row, track, SongRow::Played));
     row
@@ -643,18 +644,7 @@ fn section_header(player: &Player, row: &gtk::ListBoxRow, before: Option<&gtk::L
             None => gettext("Next"),
         },
     };
-    row.set_header(Some(
-        &gtk::Label::builder()
-            .label(label)
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .margin_start(12)
-            .margin_end(12)
-            .margin_top(12)
-            .margin_bottom(6)
-            .css_classes(["dim-label", "caption-heading"])
-            .build(),
-    ));
+    row.set_header(Some(&section_label(&label)));
 }
 
 fn section_label(text: &str) -> gtk::Label {
@@ -673,48 +663,7 @@ fn section_label(text: &str) -> gtk::Label {
 /// A song in a Spotify device's queue: shown, not changed.
 fn remote_row(entry: &QueueEntry) -> gtk::Widget {
     let track = &entry.entry().track;
-    let cover: CoverImage = glib::Object::builder()
-        .property("min-size", 40)
-        .property("natural-size", 40)
-        .build();
-    cover.set_cover(track.cover_key());
-    let text = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .valign(gtk::Align::Center)
-        .hexpand(true)
-        .build();
-    text.append(
-        &gtk::Label::builder()
-            .label(track.title())
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .build(),
-    );
-    if let Some(artist) = track.artist() {
-        text.append(
-            &gtk::Label::builder()
-                .label(artist)
-                .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["dim-label", "caption"])
-                .build(),
-        );
-    }
-    let line = gtk::Box::builder()
-        .spacing(12)
-        .margin_start(6)
-        .margin_end(6)
-        .margin_top(9)
-        .margin_bottom(9)
-        .build();
-    line.append(&cover);
-    line.append(&text);
-    line.append(
-        &gtk::Label::builder()
-            .label(format::duration(track.duration_ms()))
-            .css_classes(["dim-label", "numeric"])
-            .build(),
-    );
+    let line = song_line(track, false, track.artist().as_deref());
     let row = gtk::ListBoxRow::builder()
         .child(&line)
         .activatable(false)
@@ -731,12 +680,6 @@ fn remote_row(entry: &QueueEntry) -> gtk::Widget {
 fn queue_row(player: &Player, entry: &QueueEntry) -> gtk::Widget {
     let offset = entry.entry().offset;
     let track = &entry.entry().track;
-    let streamed = track.is_stand_in();
-    let cover: CoverImage = glib::Object::builder()
-        .property("min-size", 40)
-        .property("natural-size", 40)
-        .build();
-    cover.set_cover(track.cover_key());
     // Smart shuffle's picks say so (§7).
     let suggested = entry.entry().origin == Origin::Suggested;
     let subtitle = match (track.artist(), suggested) {
@@ -744,30 +687,15 @@ fn queue_row(player: &Player, entry: &QueueEntry) -> gtk::Widget {
         (None, true) => Some(gettext("Mixed in")),
         (artist, false) => artist,
     };
-    let text = super::song_lines(&track.title(), streamed, subtitle.as_deref());
-    let line = gtk::Box::builder()
-        .spacing(12)
-        .margin_start(6)
-        .margin_end(6)
-        .margin_top(9)
-        .margin_bottom(9)
-        .build();
+    let line = song_line(track, track.is_stand_in(), subtitle.as_deref());
     if offset > 0 {
-        line.append(
+        line.prepend(
             &gtk::Image::builder()
                 .icon_name("list-drag-handle-symbolic")
                 .css_classes(["dim-label", "drag-handle"])
                 .build(),
         );
     }
-    line.append(&cover);
-    line.append(&text);
-    line.append(
-        &gtk::Label::builder()
-            .label(format::duration(track.duration_ms()))
-            .css_classes(["dim-label", "numeric"])
-            .build(),
-    );
     let row = gtk::ListBoxRow::builder().child(&line).build();
     if offset == 0 {
         row.add_css_class("now-playing");
