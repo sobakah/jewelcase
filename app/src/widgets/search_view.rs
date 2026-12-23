@@ -988,7 +988,8 @@ impl SearchView {
     }
 
     /// *More From Spotify* at the end of the one kind shown: the next
-    /// results of that kind from `offset` on, one request a click.
+    /// results of that kind from `offset` on, one request a click. The
+    /// row doesn't hold its section, or neither would ever be freed.
     fn more_row(&self, section: &Section, kind: Kind, offset: u32) {
         let row = adw::ButtonRow::builder()
             .title(gettext("More From Spotify"))
@@ -998,20 +999,15 @@ impl SearchView {
         row.connect_activated(glib::clone!(
             #[weak(rename_to = view)]
             self,
-            #[strong]
-            section,
             move |row| {
                 row.set_sensitive(false);
                 glib::spawn_future_local(glib::clone!(
                     #[weak]
                     view,
-                    #[strong]
-                    section,
                     #[weak]
                     row,
                     async move {
-                        view.fetch_more(&section, &row, kind, offset, generation)
-                            .await;
+                        view.fetch_more(&row, kind, offset, generation).await;
                     }
                 ));
             }
@@ -1019,14 +1015,7 @@ impl SearchView {
         section.append(&row, false);
     }
 
-    async fn fetch_more(
-        &self,
-        section: &Section,
-        row: &adw::ButtonRow,
-        kind: Kind,
-        offset: u32,
-        generation: u64,
-    ) {
+    async fn fetch_more(&self, row: &adw::ButtonRow, kind: Kind, offset: u32, generation: u64) {
         let Some(spotify_kind) = kind.spotify() else {
             return;
         };
@@ -1041,19 +1030,23 @@ impl SearchView {
         if imp.spotify_generation.get() != generation {
             return;
         }
+        let Some(sections) = imp.current.borrow().clone() else {
+            return;
+        };
+        let Some(section) = sections.of(kind) else {
+            return;
+        };
         let page = match result {
             Ok(page) => page,
             Err(err) => {
                 tracing::warn!("Spotify search failed: {err}");
                 row.set_sensitive(true);
-                if let Some(sections) = imp.current.borrow().as_ref() {
-                    sections.status.set_label(&format!(
-                        "{} {}",
-                        gettext("Spotify can’t be searched right now."),
-                        crate::spotify::search_error(&err)
-                    ));
-                    sections.status.set_visible(true);
-                }
+                sections.status.set_label(&format!(
+                    "{} {}",
+                    gettext("Spotify can’t be searched right now."),
+                    crate::spotify::search_error(&err)
+                ));
+                sections.status.set_visible(true);
                 return;
             }
         };
