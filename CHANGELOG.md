@@ -103,6 +103,8 @@ All notable changes to Jewelcase are documented here. The format follows
   at the wrong moment.
 - An edit of a Spotify playlist could be lost when Spotify refused it at first and the
   connection then failed.
+- Spotify songs no longer played after a change to soloistd's settings failed, although
+  Soloist was still running.
 
 ## [1.4.2] — 2026-12-16
 

@@ -272,13 +272,14 @@ pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
                 match result {
                     Ok(()) => {
                         spotify.message(&gettext("soloistd settings saved; Soloist restarted"));
-                        reconnect(&spotify);
                     }
                     Err(err) => {
                         tracing::warn!("Cannot change soloistd's settings: {err}");
                         spotify.message(&gettext("soloistd’s settings couldn’t be changed"));
                     }
                 }
+                // Also when it failed: Soloist may run on as it was.
+                reconnect(&spotify);
                 refresh();
             });
         }
@@ -376,13 +377,14 @@ pub fn group(spotify: &Spotify) -> adw::PreferencesGroup {
                 let result = gio::spawn_blocking(move || soloistd::control_service(action))
                     .await
                     .unwrap_or_else(|_| Err("failed".into()));
-                match result {
-                    Ok(()) if action != "stop" => reconnect(&spotify),
-                    Ok(()) => {}
-                    Err(err) => {
-                        tracing::warn!("soloistd service {action}: {err}");
-                        spotify.message(&gettext("The soloistd service couldn’t be changed"));
-                    }
+                // Let go of above, and still there: also when stopping failed.
+                let running = action != if result.is_ok() { "stop" } else { "start" };
+                if let Err(err) = result {
+                    tracing::warn!("soloistd service {action}: {err}");
+                    spotify.message(&gettext("The soloistd service couldn’t be changed"));
+                }
+                if running {
+                    reconnect(&spotify);
                 }
                 refresh();
             });
@@ -494,6 +496,7 @@ async fn link_again(spotify: &Spotify, parent: &impl IsA<gtk::Widget>) {
             tracing::warn!("Cannot run soloistd pair: {err}");
             spotify.message(&gettext("Linking couldn’t start"));
             let _ = gio::spawn_blocking(|| soloistd::control_service("start")).await;
+            reconnect(spotify);
             return;
         }
     };
