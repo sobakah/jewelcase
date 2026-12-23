@@ -211,6 +211,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - **Play On…** while the Spotify app plays through Soloist now steers the chosen device.
 - **Play Here** goes on where the Spotify device was, instead of starting the song again
   and queueing it twice.
+- A song that was **stopped**, or replaced by one chosen in the Spotify app, now counts
+  in Recently Played and the statistics.
 
 ## [1.4.2] — 2026-12-16
 

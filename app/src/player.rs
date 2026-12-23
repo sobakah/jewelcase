@@ -810,6 +810,15 @@ impl Player {
             self.spotify().stream_stop();
         }
         self.set_state(State::Stopped);
+        self.give_up_position();
+    }
+
+    /// The current song goes back to its start: what was heard of it
+    /// counts now, as leaving it later finds it at the start.
+    fn give_up_position(&self) {
+        if let Some(track) = self.current_track() {
+            self.record_history(&track, self.position());
+        }
         self.set_position(0);
     }
 
@@ -1571,7 +1580,11 @@ impl Player {
     pub fn stream_gone(&self) {
         if self.imp().streaming.replace(false) {
             self.set_state(State::Stopped);
-            self.set_position(0);
+            // In remote mode a device's song is shown; the one that
+            // streamed here waits at `local_position`.
+            if !self.is_remote() {
+                self.give_up_position();
+            }
         }
     }
 
