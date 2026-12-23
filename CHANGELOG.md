@@ -23,6 +23,9 @@ All notable changes to Jewelcase are documented here. The format follows
   offered for removal.
 - The first line of a lyrics file saved by some Windows programs is no longer missing
   (they start the text with an invisible mark).
+- Names with accented letters are found in any case ("BJÖRK", "Björk") also in imported
+  playlists, new releases, the sync with Jewelcase Mobile, and searches of one or two
+  letters.
 
 ## [1.4.2] — 2026-12-16
 

@@ -603,7 +603,7 @@ impl Database {
         };
         let length = song.get("durationMs").and_then(Value::as_i64);
         let ids = self.ids(
-            "SELECT id FROM track WHERE title = ?1 COLLATE NOCASE AND artist = ?2 COLLATE NOCASE
+            "SELECT id FROM track WHERE ulower(title) = ulower(?1) AND ulower(artist) = ulower(?2)
                AND (?3 IS NULL OR abs(duration_ms - ?3) <= ?4)",
             params![title, artist, length, SAME_LENGTH_MS],
         )?;
@@ -1353,5 +1353,22 @@ mod tests {
         if std::env::var_os("JEWELCASE_PRINT_SYNC_FILE").is_some() {
             println!("{file}");
         }
+    }
+
+    #[test]
+    fn a_choice_finds_its_song_beyond_ascii() {
+        let mut db = Database::open_in_memory().unwrap();
+        let mut song = file("/m/a/01.flac", "Debut", "JÓGA", 1);
+        song.tags.artist = Some("BJÖRK".into());
+        db.upsert_tracks(&[song], 1).unwrap();
+        rebuild(&mut db);
+        let found = db
+            .find_track(
+                &json!({ "path": "elsewhere.flac", "title": "Jóga", "artist": "Björk",
+                         "durationMs": 180_000 }),
+                &[PathBuf::from("/m")],
+            )
+            .unwrap();
+        assert!(found.is_some());
     }
 }

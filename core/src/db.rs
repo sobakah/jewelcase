@@ -1595,7 +1595,8 @@ impl Database {
     }
 
     /// Searches everything; every word must match (as a substring).
-    /// Words of 3+ characters use the trigram index, shorter ones LIKE.
+    /// Words of 3+ characters use the trigram index; shorter ones are looked
+    /// for in every text, not with LIKE, which ignores case only from A to Z.
     pub fn search(&self, query: &str, limit: usize) -> Result<SearchResults> {
         let words: Vec<&str> = query.split_whitespace().collect();
         if words.is_empty() {
@@ -1609,14 +1610,7 @@ impl Database {
         let short: Vec<String> = words
             .iter()
             .filter(|w| w.chars().count() < 3)
-            .map(|w| {
-                format!(
-                    "%{}%",
-                    w.replace('\\', "\\\\")
-                        .replace('%', "\\%")
-                        .replace('_', "\\_")
-                )
-            })
+            .map(|w| w.to_lowercase())
             .collect();
         let mut sql = String::from("SELECT kind, ref_id FROM search WHERE 1");
         let mut values: Vec<String> = Vec::new();
@@ -1624,9 +1618,9 @@ impl Database {
             sql.push_str(" AND search MATCH ?");
             values.push(long.join(" AND "));
         }
-        for pattern in short {
-            sql.push_str(" AND text LIKE ? ESCAPE '\\'");
-            values.push(pattern);
+        for word in short {
+            sql.push_str(" AND instr(ulower(text), ?) > 0");
+            values.push(word);
         }
         sql.push_str(if long.is_empty() {
             " ORDER BY rowid"
@@ -2306,11 +2300,19 @@ fn find_track(conn: &Connection, s: &Snapshot) -> rusqlite::Result<Option<i64>> 
     let Some(title) = &s.title else {
         return Ok(None);
     };
+    // lower() has an index, but changes only ASCII letters.
+    let same_title = if title.is_ascii() {
+        "lower(title) = lower(?1)"
+    } else {
+        "ulower(title) = ulower(?1)"
+    };
     conn.query_row(
-        "SELECT id FROM track WHERE lower(title) = lower(?1)
-           AND (?2 IS NULL OR lower(artist) = lower(?2) OR lower(album_artist) = lower(?2))
-           AND (?3 IS NULL OR abs(duration_ms - ?3) <= 3000)
-         ORDER BY CASE format WHEN 'FLAC' THEN 0 WHEN 'MPEG-4' THEN 1 ELSE 2 END, id LIMIT 1",
+        &format!(
+            "SELECT id FROM track WHERE {same_title}
+               AND (?2 IS NULL OR ulower(artist) = ulower(?2) OR ulower(album_artist) = ulower(?2))
+               AND (?3 IS NULL OR abs(duration_ms - ?3) <= 3000)
+             ORDER BY CASE format WHEN 'FLAC' THEN 0 WHEN 'MPEG-4' THEN 1 ELSE 2 END, id LIMIT 1"
+        ),
         params![title, s.artist, s.duration_ms.map(|d| d as i64)],
         |row| row.get(0),
     )
@@ -3107,6 +3109,22 @@ mod tests {
     }
 
     #[test]
+    fn imports_match_accented_names_in_any_case() {
+        let mut db = Database::open_in_memory().unwrap();
+        let mut song = file("/m/Björk/Debut/01.flac", "Debut", "Jóga", 1);
+        song.tags.artist = Some("Björk".into());
+        db.upsert_tracks(&[song], 1).unwrap();
+        rebuild(&mut db);
+        let playlist = db.create_playlist("Imported", 1).unwrap();
+        let entry = PlaylistFileEntry {
+            title: Some("JÓGA".into()),
+            artist: Some("BJÖRK".into()),
+            ..Default::default()
+        };
+        assert_eq!(db.import_entries(playlist, &[entry], 2).unwrap(), 1);
+    }
+
+    #[test]
     fn an_unchanged_library_is_not_written_again() {
         let mut db = Database::open_in_memory().unwrap();
         db.upsert_tracks(
@@ -3342,5 +3360,16 @@ mod tests {
         db.save_queue(&snapshot).unwrap();
         db.save_queue(&snapshot).unwrap();
         assert_eq!(db.load_queue().unwrap(), Some(snapshot));
+    }
+
+    #[test]
+    fn short_words_are_searched_in_any_case() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.upsert_tracks(&[file("/m/a/01.flac", "Lieder", "ÖL", 1)], 1)
+            .unwrap();
+        rebuild(&mut db);
+        db.rebuild_search(&Aliases::default()).unwrap();
+        assert_eq!(db.search("ÖL", 10).unwrap().tracks.len(), 1);
+        assert_eq!(db.search("öl", 10).unwrap().tracks.len(), 1);
     }
 }

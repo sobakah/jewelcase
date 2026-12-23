@@ -93,7 +93,7 @@ impl Database {
         let mut stmt = self.conn.prepare_cached(
             "SELECT a.title FROM album a JOIN album_artist aa ON aa.album_id = a.id
              JOIN artist ar ON ar.id = aa.artist_id
-             WHERE aa.role = 'credit' AND ar.name = ?1 COLLATE NOCASE",
+             WHERE aa.role = 'credit' AND ulower(ar.name) = ulower(?1)",
         )?;
         for title in stmt.query_map([name], |row| row.get::<_, String>(0))? {
             known.titles.push(title?);
@@ -450,5 +450,15 @@ mod tests {
         let known = db.known_albums("a", "Nobody").unwrap();
         assert_eq!(known.upcs, ["0001"]);
         assert_eq!(known.titles, ["With Barcode", "Duet"]);
+    }
+
+    #[test]
+    fn known_albums_finds_the_artist_beyond_ascii() {
+        let mut db = Database::open_in_memory().unwrap();
+        let mut song = crate::db::tests::file("/m/a/01.flac", "Debut", "Jóga", 1);
+        song.tags.album_artist = Some("BJÖRK".into());
+        db.upsert_tracks(&[song], 1).unwrap();
+        crate::db::tests::rebuild(&mut db);
+        assert_eq!(db.known_albums("id", "Björk").unwrap().titles, ["Debut"]);
     }
 }
