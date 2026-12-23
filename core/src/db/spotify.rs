@@ -217,7 +217,8 @@ impl Database {
         Ok(())
     }
 
-    /// The local playlist stays; the Spotify one is no longer synced.
+    /// The local playlist stays; the Spotify one is no longer synced. Its
+    /// Spotify songs go on playing, as in any local playlist.
     pub fn unlink_playlist(&mut self, id: i64) -> Result<()> {
         let tx = self.conn.transaction()?;
         tx.execute(
@@ -227,12 +228,9 @@ impl Database {
             [id],
         )?;
         tx.execute("DELETE FROM spotify_outbox WHERE playlist_id = ?1", [id])?;
-        // Entries that only exist on Spotify can't play any more.
+        // Only a linked playlist needs its library songs on Spotify.
         tx.execute(
-            "UPDATE playlist_item SET
-               match_state = CASE WHEN local_track_id IS NULL THEN 'unavailable' ELSE 'local' END,
-               suggested_track_id = NULL, suggested_spotify = NULL
-             WHERE playlist_id = ?1",
+            "UPDATE playlist_item SET suggested_spotify = NULL WHERE playlist_id = ?1",
             [id],
         )?;
         tx.commit()?;
@@ -572,13 +570,16 @@ impl Database {
             Option<i64>,
         );
         let rows: Vec<Row> = {
+            // 'local' and 'unavailable' with a Spotify song: up to 1.4.2,
+            // unlinking a playlist left its entries like that.
             let mut stmt = self.conn.prepare(
                 "SELECT id, match_state, local_track_id, title, artist, album, duration_ms, isrc,
                    declined_track_id, suggested_track_id
                  FROM playlist_item
                  WHERE spotify_uri IS NOT NULL AND title IS NOT NULL
                    AND (match_state IN ('matched', 'spotify_only')
-                        OR (match_state = 'user_matched' AND local_track_id IS NULL))",
+                        OR (match_state IN ('user_matched', 'local', 'unavailable')
+                            AND local_track_id IS NULL))",
             )?;
             stmt.query_map([], |row| {
                 let artist: Option<String> = row.get(4)?;
@@ -1476,12 +1477,26 @@ mod tests {
         );
         assert_eq!(db.items_without_uri(id).unwrap().len(), 1);
 
-        // Unlinking keeps the library song, the Spotify-only ones can't play.
+        // Unlinking keeps the library song and the Spotify ones.
+        let before = states(&db, id);
+        assert_eq!((&*before[0].1, &*before[2].1), ("spotify_only", "local"));
         db.unlink_playlist(id).unwrap();
         let playlist = db.playlist(id).unwrap().unwrap();
         assert_eq!(playlist.spotify_id, None);
-        assert_eq!(states(&db, id)[2].1, "local");
-        assert_eq!(states(&db, id)[0].1, "unavailable");
+        assert_eq!(states(&db, id), before);
+        // Entries an earlier version left unplayable play again; an episode
+        // still can't.
+        db.conn
+            .execute_batch(
+                "UPDATE playlist_item SET match_state = 'unavailable'
+                 WHERE spotify_uri IS NOT NULL;
+                 INSERT INTO playlist_item (playlist_id, position, spotify_uri, match_state)
+                 SELECT id, 9, 'spotify:episode:e', 'unavailable' FROM playlist;",
+            )
+            .unwrap();
+        assert_eq!(db.rematch_spotify_items(&index).unwrap(), 3);
+        assert_eq!(states(&db, id)[..4], before);
+        assert_eq!(states(&db, id)[4].1, "unavailable");
     }
 
     #[test]

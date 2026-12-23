@@ -38,6 +38,8 @@ All notable changes to Jewelcase are documented here. The format follows
   added.
 - *Always Play from Spotify* and songs you chose for a Spotify playlist's entries are no
   longer undone by an older choice on the phone.
+- **The Spotify songs of a playlist you stopped syncing** still play, also in playlists
+  where that happened before.
 
 ## [1.4.2] — 2026-12-16
 
