@@ -205,6 +205,8 @@ fn is_own_copy(record: &Record, path: &str, here: &LocalFile) -> bool {
 
 /// Room kept free besides the pull.
 pub const RESERVE: u64 = 1024 * 1024 * 1024;
+/// So many files in a row without an answer end the pull.
+const MAX_UNANSWERED: u32 = 2;
 const BUFFER: usize = 64 * 1024;
 
 pub struct Puller {
@@ -310,6 +312,8 @@ impl Puller {
         let total_files = plan.download.len();
         let mut done = 0;
         let mut failed = Vec::new();
+        // Files in a row the NAS gave no answer for.
+        let mut unanswered = 0;
         for (i, file) in plan.download.iter().enumerate() {
             self.stopped()?;
             let mut report = |bytes: u64, current: Option<&str>| {
@@ -326,11 +330,24 @@ impl Puller {
                 report(bytes, Some(&file.path))
             }) {
                 Ok(()) => {
+                    unanswered = 0;
                     record.files.insert(file.path.clone(), Pulled::from(file));
                     self.record.save(&record)?;
                 }
                 Err(PullError::Stopped) => return Err(PullError::Stopped),
+                // The login fails for every file.
+                Err(err @ PullError::Nas(DavError::Login)) => return Err(err),
                 Err(err) => {
+                    // The NAS is gone, not one file: each of the others
+                    // would wait for a connection too.
+                    if matches!(err, PullError::Nas(DavError::Unreachable(_))) {
+                        unanswered += 1;
+                        if unanswered == MAX_UNANSWERED {
+                            return Err(err);
+                        }
+                    } else {
+                        unanswered = 0;
+                    }
                     tracing::warn!("NAS pull: {}: {err}", file.path);
                     failed.push((file.path.clone(), err.to_string()));
                 }
@@ -425,7 +442,7 @@ impl Puller {
                     Ok(0) => break,
                     Ok(n) => n,
                     Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(err) => return Err(PullError::Failed(err.to_string())),
+                    Err(err) => return Err(err.into()),
                 };
                 out.write_all(&buffer[..n])?;
                 written += n as u64;

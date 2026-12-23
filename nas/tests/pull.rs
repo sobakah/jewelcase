@@ -27,10 +27,14 @@ struct Behaviour {
     one_level: bool,
     /// Break the next GET off after this many body bytes.
     break_after: AtomicU64,
+    /// Break every GET off there, not only the next.
+    always_break: bool,
     /// Answer a Range with 206 but from the file's start.
     range_from_start: bool,
     /// Name every path below this folder, as a proxy that rewrites paths.
     named_below: &'static str,
+    /// Hang up on every GET without an answer: the NAS is gone.
+    gone: bool,
 }
 
 /// (method, path, depth, range, if-range).
@@ -271,6 +275,9 @@ fn serve(stream: impl Read + Write, root: &Path, seen: &Seen, behaviour: &Behavi
             );
         }
         "GET" => {
+            if behaviour.gone {
+                return;
+            }
             let Ok(data) = fs::read(&file) else {
                 respond(stream, "404 Not Found", "", b"");
                 return;
@@ -296,7 +303,11 @@ fn serve(stream: impl Read + Write, root: &Path, seen: &Seen, behaviour: &Behavi
                 ),
                 None => ("200 OK", String::new(), &data[..]),
             };
-            let cut = behaviour.break_after.swap(0, Ordering::SeqCst) as usize;
+            let cut = if behaviour.always_break {
+                behaviour.break_after.load(Ordering::SeqCst)
+            } else {
+                behaviour.break_after.swap(0, Ordering::SeqCst)
+            } as usize;
             if cut > 0 && cut < body.len() {
                 // Promise the whole body, send part of it, hang up.
                 let _ = write!(
@@ -831,4 +842,71 @@ fn a_record_of_another_folder_counts_as_none() {
     fs::write(other.join("b.flac"), b"b").unwrap();
     let record = PulledFiles::new(here.record.clone(), &other);
     assert!(record.load().files.is_empty());
+}
+
+/// The NAS stops answering: the pull ends instead of trying every file.
+#[test]
+fn a_nas_that_is_gone_ends_the_pull() {
+    let nas = stand_in(
+        Behaviour {
+            gone: true,
+            ..Default::default()
+        },
+        false,
+    );
+    for i in 0..10 {
+        put(&nas.root, &format!("A/{i}.flac"), &data(500, 1), DEC_3);
+    }
+    let here = Here::new();
+    let puller = here.puller(&nas, "");
+    let plan = puller.plan().unwrap();
+    let result = puller.run(&plan, &mut |_| {});
+    assert!(
+        matches!(result, Err(PullError::Nas(DavError::Unreachable(_)))),
+        "{result:?}"
+    );
+    let tried: std::collections::HashSet<String> = nas
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.0 == "GET")
+        .map(|s| s.1.clone())
+        .collect();
+    assert_eq!(tried.len(), 2);
+}
+
+/// Broken off while its bytes come, twice in a row: gone as well. One file
+/// alone that breaks off is that file's.
+#[test]
+fn downloads_that_break_off_count_as_no_answer() {
+    for (cut, files) in [(true, 2), (false, 10)] {
+        let nas = stand_in(
+            Behaviour {
+                break_after: AtomicU64::new(100),
+                always_break: cut,
+                ..Default::default()
+            },
+            false,
+        );
+        for i in 0..10 {
+            put(&nas.root, &format!("A/{i}.flac"), &data(500, 1), DEC_3);
+        }
+        let here = Here::new();
+        let puller = here.puller(&nas, "");
+        let result = puller.run(&puller.plan().unwrap(), &mut |_| {});
+        let tried = nas
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|s| s.0 == "GET")
+            .count();
+        assert_eq!(tried, files);
+        match result {
+            Err(PullError::Nas(DavError::Unreachable(_))) => assert!(cut),
+            Ok(result) => assert_eq!((cut, result.failed.len()), (false, 1)),
+            other => panic!("{other:?}"),
+        }
+    }
 }

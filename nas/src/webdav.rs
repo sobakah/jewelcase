@@ -341,8 +341,21 @@ impl WebDav {
             false
         };
         Ok(Download {
-            reader: Box::new(response.into_body().into_reader()),
+            reader: Box::new(Body(response.into_body().into_reader())),
             partial,
+        })
+    }
+}
+
+/// A download's bytes: a connection that breaks off is the NAS not
+/// answering, as one that isn't made.
+struct Body<R>(R);
+
+impl<R: Read> Read for Body<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buffer).map_err(|err| match err.kind() {
+            std::io::ErrorKind::Interrupted => err,
+            _ => DavError::Unreachable(err.to_string()).into(),
         })
     }
 }

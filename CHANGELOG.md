@@ -16,6 +16,8 @@ All notable changes to Jewelcase are documented here. The format follows
   network share drops out during a scan.
 - **The pull from a NAS** no longer offers every copy for removal when a proxy answers
   about another folder than the one asked for.
+- The pull from a NAS ends when the NAS stops answering, instead of waiting up to 15
+  seconds for each remaining file.
 
 ## [1.4.2] — 2026-12-16
 
