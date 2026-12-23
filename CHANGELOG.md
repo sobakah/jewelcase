@@ -179,6 +179,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - On a Spotify device, the speaker button brings the volume back after muting.
 - A queue saved as a playlist, and several songs added to one, keep their order when
   files and Spotify songs are mixed.
+- Save Queue as Playlist saves the current song and what follows, without the songs
+  already played, or with them once if you include them.
 
 ## [1.4.2] — 2026-12-16
 

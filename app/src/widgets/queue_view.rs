@@ -4,6 +4,8 @@
 //! *Recently Played* (library and Spotify songs), each with a menu to queue
 //! it again or add it to a playlist.
 
+use std::collections::HashSet;
+
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
@@ -57,6 +59,17 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
+/// The recently played songs to save before `rest` (the current song and
+/// what follows): each once, without those that come again there.
+fn played_before(history: &[i64], rest: &[i64]) -> Vec<i64> {
+    let mut seen: HashSet<i64> = rest.iter().copied().collect();
+    history
+        .iter()
+        .copied()
+        .filter(|id| seen.insert(*id))
+        .collect()
+}
+
 impl QueueView {
     fn setup(&self) {
         let imp = self.imp();
@@ -87,7 +100,15 @@ impl QueueView {
             move |button| {
                 let button = button.clone();
                 glib::spawn_future_local(async move {
-                    let history = player.history(HISTORY_SHOWN);
+                    // Both as they are now: a song may end while the name
+                    // is typed.
+                    let rest = player.current_and_upcoming_ids();
+                    let history: Vec<i64> = player
+                        .history(HISTORY_SHOWN)
+                        .iter()
+                        .map(TrackObject::id)
+                        .collect();
+                    let history = played_before(&history, &rest);
                     // Translators: {} is a number of songs.
                     let option = ngettext(
                         "Include the recently played song ({})",
@@ -104,12 +125,8 @@ impl QueueView {
                     )
                     .await;
                     if let Some((name, with_history)) = answer {
-                        let mut ids: Vec<i64> = if with_history {
-                            history.iter().map(TrackObject::id).collect()
-                        } else {
-                            Vec::new()
-                        };
-                        ids.extend(player.queued_track_ids());
+                        let mut ids = if with_history { history } else { Vec::new() };
+                        ids.extend(rest);
                         super::playlist_picker::create_or_add(&button, &name, &ids).await;
                     }
                 });
@@ -795,5 +812,19 @@ fn queue_row(player: &Player, entry: &QueueEntry) -> gtk::Widget {
 impl Default for QueueView {
     fn default() -> Self {
         glib::Object::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An album at its fourth song, after another song and with the second
+    /// queued again.
+    #[test]
+    fn a_saved_queue_has_no_recently_played_song_twice() {
+        let rest = [4, 2, 5];
+        assert_eq!(played_before(&[9, 1, 2, 9, 3], &rest), [9, 1, 3]);
+        assert!(played_before(&[4], &rest).is_empty());
     }
 }

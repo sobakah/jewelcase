@@ -135,6 +135,12 @@ impl Queue {
         self.current.and_then(|i| self.items.get(i))
     }
 
+    /// The current song and those after it, as the queue view shows them
+    /// (the items before it have been played).
+    pub fn from_current(&self) -> &[QueueItem] {
+        &self.items[self.current.unwrap_or(0).min(self.items.len())..]
+    }
+
     pub fn is_shuffled(&self) -> bool {
         self.unshuffled.is_some()
     }
@@ -758,6 +764,16 @@ mod tests {
         assert!(queue.is_shuffled());
         assert_eq!(queue.items().len(), 4);
         assert!(queue.current().is_some());
+    }
+
+    #[test]
+    fn played_songs_are_before_the_current_one() {
+        let mut queue = album(Some(0));
+        queue.advance(false);
+        queue.advance(false);
+        let rest: Vec<i64> = queue.from_current().iter().map(|i| i.track_id).collect();
+        assert_eq!(rest, [3, 4, 5]);
+        assert!(Queue::new().from_current().is_empty());
     }
 
     #[test]

@@ -592,15 +592,11 @@ impl Player {
             .map(|a| a.title)
     }
 
-    /// All queued tracks, for "Save as Playlist".
-    pub fn queued_track_ids(&self) -> Vec<i64> {
-        self.imp()
-            .queue
-            .borrow()
-            .items()
-            .iter()
-            .map(|i| i.track_id)
-            .collect()
+    /// The current song and all that follow (more than the queue view's
+    /// rows), for "Save as Playlist".
+    pub fn current_and_upcoming_ids(&self) -> Vec<i64> {
+        let queue = self.imp().queue.borrow();
+        queue.from_current().iter().map(|i| i.track_id).collect()
     }
 
     /// The last `limit` played songs, oldest first.
@@ -1622,7 +1618,10 @@ impl Player {
 
     /// Songs not to suggest: queued ones and those played lately.
     fn mix_exclusions(&self) -> HashSet<i64> {
-        let mut exclude: HashSet<i64> = self.queued_track_ids().into_iter().collect();
+        let mut exclude: HashSet<i64> = {
+            let queue = self.imp().queue.borrow();
+            queue.items().iter().map(|i| i.track_id).collect()
+        };
         let hours = i64::from(self.settings().int("mix-skip-recent-hours"));
         if hours > 0
             && let Some(played) = self
@@ -2004,18 +2003,15 @@ impl Player {
         let imp = self.imp();
         let (shuffle, repeat, upcoming, more) = {
             let queue = imp.queue.borrow();
-            let start = queue.current_index().unwrap_or(0);
-            let rest = queue.items().len().saturating_sub(start);
+            let rest = queue.from_current();
             // The current song and the next ones: rows for thousands of
             // songs (an artist's Play All) would be built on every change.
-            let items: Vec<_> = queue
-                .items()
+            let items: Vec<_> = rest
                 .iter()
-                .skip(start)
                 .take(QUEUE_SHOWN + 1)
                 .map(|i| (i.track_id, i.origin))
                 .collect();
-            let more = rest.saturating_sub(items.len());
+            let more = rest.len() - items.len();
             (queue.is_shuffled(), queue.repeat().as_str(), items, more)
         };
         imp.queue_more.set(more);
