@@ -18,6 +18,27 @@ use crate::webdav::WebDav;
 /// file watcher leave it alone.
 pub const PART_PREFIX: &str = ".jcpull-";
 
+/// The longest name Linux's filesystems take, bytes.
+const MAX_NAME: usize = 255;
+
+/// The part file's name for `name`: with the prefix in front, or, where that
+/// gets too long, cut and told apart by a checksum of the whole name.
+fn part_name(name: &str) -> String {
+    let whole = format!("{PART_PREFIX}{name}");
+    if whole.len() <= MAX_NAME {
+        return whole;
+    }
+    // FNV-1a: the same in every version, so a part is found again.
+    let sum = name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
+        (sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+    });
+    let mut end = MAX_NAME - 17;
+    while !whole.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}-{sum:016x}", &whole[..end])
+}
+
 /// A relative path the pull may write: `/`-separated names, none empty,
 /// `.` or `..`, none hidden (the scan skips those, so the NAS's listing
 /// does too).
@@ -118,7 +139,7 @@ impl FolderTarget {
     fn part(&self, path: &str) -> io::Result<PathBuf> {
         let place = self.place(path)?;
         let name = place.file_name().unwrap_or_default().to_string_lossy();
-        Ok(place.with_file_name(format!("{PART_PREFIX}{name}")))
+        Ok(place.with_file_name(part_name(&name)))
     }
 }
 
@@ -429,6 +450,22 @@ mod tests {
         assert!(!is_safe_path("a//b"));
         assert!(!is_safe_path("a/.hidden/b.flac"));
         assert!(!is_safe_path(""));
+    }
+
+    #[test]
+    fn a_part_files_name_is_never_too_long() {
+        assert_eq!(part_name("01 Song.flac"), ".jcpull-01 Song.flac");
+        let dir = tempfile::tempdir().unwrap();
+        let target = FolderTarget::new(dir.path().to_path_buf());
+        // 255 bytes of letters with two each: as long as a name may be.
+        let long = |last: &str| format!("{}{last}.flac", "ü".repeat(124));
+        for name in [long("ab"), long("cd")] {
+            assert!(name.len() > MAX_NAME - PART_PREFIX.len());
+            drop(target.open_part(&name, false).unwrap());
+            target.commit(&name, 0).unwrap();
+            assert!(dir.path().join(&name).exists());
+        }
+        assert_ne!(part_name(&long("ab")), part_name(&long("cd")));
     }
 
     #[test]
