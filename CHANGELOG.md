@@ -172,6 +172,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - Adding songs to the queue keeps a Spotify song that is in the playlist more than once.
 - Covers of Spotify songs in local playlists come back after they were removed from the
   cache.
+- Songs of an open playlist that only Spotify has no longer stay greyed out after
+  streaming is turned on.
 
 ## [1.4.2] — 2026-12-16
 

@@ -243,9 +243,10 @@ impl Spotify {
     pub(super) fn set_stream_status(&self, status: &str) {
         if *self.imp().stream_status.borrow() != status {
             self.imp().stream_status.replace(status.to_owned());
+            // First: who hears of the status asks `can_stream`.
+            self.imp().stream.borrow_mut().ready = status == "ready";
             self.notify_stream_status();
         }
-        self.imp().stream.borrow_mut().ready = status == "ready";
     }
 }
 

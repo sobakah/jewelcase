@@ -122,6 +122,9 @@ mod imp {
         /// The rows are to be built again (they can be dragged now, or
         /// no longer).
         pub rebuild: std::cell::Cell<bool>,
+        /// What Spotify's songs could play on when the rows were built:
+        /// streaming, a device (`playing_on`).
+        pub playing_on: std::cell::Cell<(bool, bool)>,
         pub playlist: RefCell<Option<PlaylistObject>>,
         pub entries: RefCell<Vec<PlaylistItem>>,
         /// Each entry's text for the search, lowercase (`search_text`).
@@ -354,6 +357,21 @@ mod imp {
             ));
             // Hidden (another view, the window closing): the new order goes.
             obj.connect_unmap(|obj| obj.finish_arranging());
+            // Songs that only Spotify has are dimmed while they can't play.
+            self.playing_on.set(playing_on());
+            let streaming = spotify.connect_stream_status_notify(glib::clone!(
+                #[weak]
+                obj,
+                move |_| obj.playing_on_changed()
+            ));
+            crate::widgets::disconnect_with(&*obj, &spotify, streaming);
+            let player = JewelcaseApplication::get().player();
+            let device = player.connect_remote_device_notify(glib::clone!(
+                #[weak]
+                obj,
+                move |_| obj.playing_on_changed()
+            ));
+            crate::widgets::disconnect_with(&*obj, &player, device);
             // Locked while its changes are being sent.
             JewelcaseApplication::get()
                 .spotify()
@@ -789,6 +807,25 @@ impl PlaylistPanel {
             // Once the list has its top row again (it may have been
             // scrolled away, and isn't built then).
             super::focus_when_shown(&*imp.search);
+        }
+    }
+
+    /// Streaming or a Spotify device came or went: the rows of the songs
+    /// that only Spotify has look different then.
+    fn playing_on_changed(&self) {
+        let imp = self.imp();
+        let now = playing_on();
+        if imp.playing_on.replace(now) == now {
+            return;
+        }
+        let affected = imp
+            .entries
+            .borrow()
+            .iter()
+            .any(|e| e.track.is_none() && e.spotify_uri.is_some());
+        if affected {
+            imp.rebuild.set(true);
+            self.refresh();
         }
     }
 
@@ -2404,6 +2441,12 @@ fn is_local_file(entry: &PlaylistItem) -> bool {
         .spotify_uri
         .as_deref()
         .is_some_and(|uri| uri.starts_with("spotify:local:"))
+}
+
+/// What Spotify's songs can play on now: streaming, a device.
+fn playing_on() -> (bool, bool) {
+    let app = JewelcaseApplication::get();
+    (app.spotify().can_stream(), app.player().is_remote())
 }
 
 /// A song that isn't in the library and that Spotify never streams: one
