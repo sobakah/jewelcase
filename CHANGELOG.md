@@ -165,6 +165,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - Removing a song from the open playlist with *Add to Playlist…* could crash Jewelcase.
 - *Add to Playlist…* recognises a playlist that has all the songs, also when one of them
   was chosen twice.
+- Dragging a song in the queue while another one ends moves the dragged song, not the
+  one after it.
 
 ## [1.4.2] — 2026-12-16
 

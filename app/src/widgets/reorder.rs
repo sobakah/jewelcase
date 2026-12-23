@@ -8,10 +8,19 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gdk, glib};
 
+/// A row's place in its list now, or `None` once it's gone.
+type Index = Rc<dyn Fn() -> Option<u32>>;
+
+/// The row being dragged.
+struct Dragged {
+    /// Its list: a drop only counts there (an index means nothing in
+    /// another, the queue's in a playlist).
+    list: glib::WeakRef<gtk::Widget>,
+    index: Index,
+}
+
 thread_local! {
-    /// The list a row is being dragged from: a drop only counts in that
-    /// list (an index means nothing in another, the queue's in a playlist).
-    static DRAGGED_FROM: RefCell<glib::WeakRef<gtk::Widget>> = RefCell::default();
+    static DRAGGED: RefCell<Option<Dragged>> = const { RefCell::new(None) };
 }
 
 /// The list `row` is in: a list box, or a list view (whose rows' content
@@ -21,24 +30,38 @@ fn list_of(row: &gtk::Widget) -> Option<gtk::Widget> {
         .or_else(|| row.ancestor(gtk::ListView::static_type()))
 }
 
-/// Whether the drag in progress came from `row`'s list.
-fn from_same_list(row: &gtk::Widget) -> bool {
-    let from = DRAGGED_FROM.with_borrow(glib::WeakRef::upgrade);
-    from.is_some() && from == list_of(row)
+/// `row`, now at `index`, is being dragged.
+fn pick_up(row: &gtk::Widget, index: Index) {
+    let list = glib::WeakRef::new();
+    list.set(list_of(row).as_ref());
+    DRAGGED.set(Some(Dragged { list, index }));
+}
+
+/// The place of the row being dragged in `row`'s list; `None` if it comes
+/// from another list. Asked at the drop: a song that ends during the drag
+/// leaves the queue, and those behind it move up.
+fn dragged_index(row: &gtk::Widget) -> Option<u32> {
+    let index = DRAGGED.with_borrow(|dragged| {
+        let dragged = dragged.as_ref()?;
+        let list = dragged.list.upgrade()?;
+        (Some(list) == list_of(row)).then(|| dragged.index.clone())
+    })?;
+    index()
 }
 
 /// Makes `row` draggable and a drop target; `index()` is its place (asked
-/// each time: rows may be kept when others come and go). `on_move(from,
+/// each time: rows may be kept when others come and go), `None` once it's
+/// gone. `on_move(from,
 /// to)` gets the final index of the moved row, as for "remove, then
 /// insert". Alt+Up and Alt+Down move it too, for the keyboard; the focus
 /// follows.
 pub fn attach(
     row: &gtk::ListBoxRow,
-    index: impl Fn() -> u32 + 'static,
+    index: impl Fn() -> Option<u32> + 'static,
     on_move: impl Fn(u32, u32) + 'static,
 ) {
     let on_move = Rc::new(on_move);
-    let index: Rc<dyn Fn() -> u32> = Rc::new(index);
+    let index: Index = Rc::new(index);
     keyboard(row, index.clone(), on_move.clone());
     let last = row.downgrade();
     drag_and_drop(
@@ -57,7 +80,7 @@ pub fn attach(
 /// it's the list's last row. For the keyboard, see `attach_list_keys`.
 pub fn attach_item(
     item: &gtk::Widget,
-    index: impl Fn() -> u32 + 'static,
+    index: impl Fn() -> Option<u32> + 'static,
     is_last: impl Fn() -> bool + 'static,
     on_move: impl Fn(u32, u32) + 'static,
 ) {
@@ -66,7 +89,7 @@ pub fn attach_item(
 
 fn drag_and_drop(
     row: &gtk::Widget,
-    index: Rc<dyn Fn() -> u32>,
+    index: Index,
     is_last: Rc<dyn Fn() -> bool>,
     on_move: Rc<dyn Fn(u32, u32)>,
 ) {
@@ -75,8 +98,10 @@ fn drag_and_drop(
         .build();
     let drag_index = index.clone();
     drag.connect_prepare(move |_, _, _| {
-        Some(gdk::ContentProvider::for_value(&drag_index().to_value()))
+        // The value only says that it's a row: the drop asks for its place.
+        drag_index().map(|index| gdk::ContentProvider::for_value(&index.to_value()))
     });
+    let drag_index = index.clone();
     drag.connect_drag_begin(glib::clone!(
         #[weak]
         row,
@@ -84,17 +109,18 @@ fn drag_and_drop(
             let paintable = gtk::WidgetPaintable::new(Some(&row));
             source.set_icon(Some(&paintable), 24, 24);
             row.add_css_class("dragging");
-            let list = list_of(&row);
-            DRAGGED_FROM.with_borrow_mut(|from| from.set(list.as_ref()));
+            pick_up(&row, drag_index.clone());
         }
     ));
     drag.connect_drag_end(glib::clone!(
-        #[weak]
+        #[weak_allow_none]
         row,
         move |_, _, _| {
-            row.remove_css_class("dragging");
-            hold_sheet(&row, false);
-            DRAGGED_FROM.with_borrow_mut(|from| from.set(None));
+            if let Some(row) = row {
+                row.remove_css_class("dragging");
+            }
+            release_sheet();
+            DRAGGED.set(None);
         }
     ));
     row.add_controller(drag);
@@ -112,7 +138,7 @@ fn drag_and_drop(
         #[upgrade_or]
         gdk::DragAction::empty(),
         move |y: f64| {
-            if !from_same_list(&row) {
+            if dragged_index(&row).is_none() {
                 return gdk::DragAction::empty();
             }
             set_gap(&row, Some(!gap_after(&row, y)));
@@ -132,16 +158,12 @@ fn drag_and_drop(
         row,
         #[upgrade_or]
         false,
-        move |_, value, _, y| {
+        move |_, _, _, y| {
             let place_after = after(&row, y);
             set_gap(&row, None);
-            if !from_same_list(&row) {
-                return false;
-            }
-            let Ok(from) = value.get::<u32>() else {
+            let Some((from, index)) = dragged_index(&row).zip(index()) else {
                 return false;
             };
-            let index = index();
             let mut to = if place_after { index + 1 } else { index };
             if from < to {
                 to -= 1;
@@ -230,11 +252,7 @@ pub fn guard_sheet(list: &gtk::ListBox) {
 
 /// Alt+Up/Down: the row one place up or down, then focused again (the
 /// list is rebuilt).
-fn keyboard(
-    row: &gtk::ListBoxRow,
-    index: std::rc::Rc<dyn Fn() -> u32>,
-    on_move: std::rc::Rc<dyn Fn(u32, u32)>,
-) {
+fn keyboard(row: &gtk::ListBoxRow, index: Index, on_move: Rc<dyn Fn(u32, u32)>) {
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed(glib::clone!(
         #[weak]
@@ -255,7 +273,9 @@ fn keyboard(
                     }
                     count.max(1) - 1
                 });
-            let index = index();
+            let Some(index) = index() else {
+                return glib::Propagation::Proceed;
+            };
             let to = match key {
                 gdk::Key::Up if index > 0 => index - 1,
                 gdk::Key::Down if (index as i32) < last => index + 1,
@@ -322,6 +342,37 @@ pub fn attach_list_keys(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A song that ends while another is dragged leaves the queue: the
+    /// drop moved the song behind the dragged one.
+    #[test]
+    fn the_dragged_rows_place_is_the_one_at_the_drop() {
+        crate::gtk_test::run(|| {
+            let list = gtk::ListBox::new();
+            let rows: Vec<gtk::ListBoxRow> = (0..5).map(|_| gtk::ListBoxRow::new()).collect();
+            for row in &rows {
+                list.append(row);
+            }
+            let dragged = rows[3].downgrade();
+            pick_up(
+                rows[3].upcast_ref(),
+                Rc::new(move || u32::try_from(dragged.upgrade()?.index()).ok()),
+            );
+            assert_eq!(dragged_index(rows[4].upcast_ref()), Some(3));
+            list.remove(&rows[0]);
+            assert_eq!(dragged_index(rows[4].upcast_ref()), Some(2));
+
+            // In another list the place means nothing.
+            let other = gtk::ListBoxRow::new();
+            gtk::ListBox::new().append(&other);
+            assert_eq!(dragged_index(other.upcast_ref()), None);
+
+            // The dragged song itself left: nothing to move.
+            list.remove(&rows[3]);
+            assert_eq!(dragged_index(rows[4].upcast_ref()), None);
+            DRAGGED.set(None);
+        });
+    }
 
     /// A queue row moved by a drag is rebuilt: the row that held the sheet
     /// has left the window when the drag ends, and the sheet must still be

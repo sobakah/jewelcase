@@ -1569,14 +1569,14 @@ impl PlaylistPanel {
 
         // Drag and drop to reorder, animated.
         if reorderable {
-            let place = item.downgrade();
+            // By the entry's ID: the list may show another one in `item` by
+            // the time the row is dropped.
             let panel = self.downgrade();
             let index = move || {
-                place
-                    .upgrade()
-                    .zip(panel.upgrade())
-                    .and_then(|(item, panel)| panel.entry_index_at(item.position()))
-                    .map_or(0, |index| index as u32)
+                let panel = panel.upgrade()?;
+                let entries = panel.imp().entries.borrow();
+                let index = entries.iter().position(|e| e.id == item_id)?;
+                Some(index as u32)
             };
             let place = item.downgrade();
             let panel = self.downgrade();

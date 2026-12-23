@@ -780,8 +780,8 @@ fn queue_row(player: &Player, entry: &QueueEntry) -> gtk::Widget {
             #[weak]
             row,
             #[upgrade_or]
-            0,
-            move || row.index() as u32
+            None,
+            move || u32::try_from(row.index()).ok()
         ),
         glib::clone!(
             #[weak]
