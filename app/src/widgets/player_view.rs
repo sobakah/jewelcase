@@ -70,6 +70,12 @@ fn toggle_mute(volume: f64, unmuted: Option<f64>) -> (f64, Option<f64>) {
     }
 }
 
+/// Whether the slider's volume is sent on: to a Spotify device always, as
+/// `local` isn't the device's, and here only when it's a new one.
+fn sends_volume(remote: bool, local: f64, wanted: f64) -> bool {
+    remote || (local - wanted).abs() > f64::EPSILON
+}
+
 /// Room between the cover and the volume beside it.
 const SIDE_VOLUME_GAP: i32 = 12;
 
@@ -514,10 +520,20 @@ impl PlayerView {
             player,
             move |adjustment| {
                 let volume = adjustment.value();
-                if (player.volume() - volume).abs() > f64::EPSILON {
+                if sends_volume(player.is_remote(), player.volume(), volume) {
                     player.set_volume(volume);
                 }
                 view.update_volume_icon(volume);
+            }
+        ));
+        // Back from a Spotify device: the volume here again.
+        player.connect_remote_device_notify(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |player| {
+                if !player.is_remote() {
+                    view.imp().volume_adjustment.set_value(player.volume());
+                }
             }
         ));
         for button in [&*imp.volume_button, &*imp.side_volume_button] {
@@ -544,6 +560,10 @@ impl PlayerView {
                 #[weak(rename_to = view)]
                 self,
                 move |settings, key| {
+                    // Not the device's volume.
+                    if JewelcaseApplication::get().player().is_remote() {
+                        return;
+                    }
                     let volume = settings.double(key);
                     let adjustment = &view.imp().volume_adjustment;
                     if (adjustment.value() - volume).abs() > f64::EPSILON {
@@ -1066,6 +1086,15 @@ mod tests {
         assert_eq!(toggle_mute(0.0, Some(0.37)), (0.37, None));
         // Slid down to nothing: unmuting gives half volume.
         assert_eq!(toggle_mute(0.0, None), (0.5, None));
+    }
+
+    /// Muted on a Spotify device and back to the volume playback here has:
+    /// the device never heard of it and stayed silent.
+    #[test]
+    fn a_device_is_sent_the_volume_playback_here_has_too() {
+        assert!(sends_volume(true, 0.6, 0.6));
+        assert!(sends_volume(false, 0.6, 0.0));
+        assert!(!sends_volume(false, 0.6, 0.6));
     }
 
     #[test]
