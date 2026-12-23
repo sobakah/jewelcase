@@ -107,6 +107,7 @@ All notable changes to Jewelcase are documented here. The format follows
   Soloist was still running.
 - Applying one of soloistd's settings no longer resets others you changed but hadn't
   applied.
+- An album saved or an artist followed on Spotify during a sync stays in the grid.
 
 ## [1.4.2] — 2026-12-16
 

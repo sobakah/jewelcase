@@ -13,7 +13,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use jewelcase_core::db::{NewRelease, SpotifyAlbum, SpotifyArtist, StoredDiscography};
 use jewelcase_core::matching::{Confidence, RemoteTrack};
-use jewelcase_spotify::Error;
+use jewelcase_spotify::{Client, Error};
 
 use super::Spotify;
 use crate::application::JewelcaseApplication;
@@ -172,6 +172,9 @@ impl LibraryItem {
 pub struct LibraryState {
     /// Saves and follows on their way (by URI).
     pending: std::collections::HashSet<String>,
+    /// How many went through this session: an answer asked for before one
+    /// of them doesn't have it.
+    changes: u64,
     /// Spotify refused to show saved albums or followed artists: the login
     /// predates those permissions; connecting again grants them.
     pub needs_permission: bool,
@@ -209,6 +212,21 @@ fn kept_album(
         .albums
         .insert(album_id.to_owned(), tracks.clone());
     Some(tracks)
+}
+
+/// What `read` answers, asked again if `changes` went up meanwhile: the
+/// answer may be from before that change.
+async fn read_unchanged<T, E>(
+    changes: impl Fn() -> u64,
+    read: impl AsyncFn() -> Result<T, E>,
+) -> Result<T, E> {
+    loop {
+        let before = changes();
+        let answer = read().await;
+        if answer.is_err() || changes() == before {
+            return answer;
+        }
+    }
 }
 
 pub fn album_from(album: &jewelcase_spotify::Album) -> SpotifyAlbum {
@@ -259,40 +277,59 @@ impl Spotify {
 
     /// Reads the saved albums and followed artists (with each sync).
     pub(super) async fn sync_library(&self) {
-        let albums = self.call(|client| client.saved_albums()).await;
-        let artists = self.call(|client| client.followed_artists()).await;
+        let library = JewelcaseApplication::get().library();
+        let mut urls = Vec::new();
+        let albums = self.library_list(Client::saved_albums).await;
         if !self.is_connected() {
             return;
         }
+        match &albums {
+            Ok(albums) => {
+                let albums: Vec<SpotifyAlbum> = albums.iter().map(album_from).collect();
+                urls.extend(albums.iter().filter_map(|a| a.image_url.clone()));
+                if let Some(mut db) = library.db()
+                    && let Err(err) = db.replace_saved_albums(&albums)
+                {
+                    tracing::warn!("Cannot store the saved Spotify albums: {err}");
+                }
+            }
+            Err(err) => tracing::info!("Cannot read the saved Spotify albums: {err}"),
+        }
+        let artists = self.library_list(Client::followed_artists).await;
+        if !self.is_connected() {
+            return;
+        }
+        match &artists {
+            Ok(artists) => {
+                let artists: Vec<SpotifyArtist> = artists.iter().map(artist_from).collect();
+                urls.extend(artists.iter().filter_map(|a| a.image_url.clone()));
+                if let Some(mut db) = library.db()
+                    && let Err(err) = db.replace_followed_artists(&artists)
+                {
+                    tracing::warn!("Cannot store the followed Spotify artists: {err}");
+                }
+            }
+            Err(err) => tracing::info!("Cannot read the followed Spotify artists: {err}"),
+        }
         let denied = |err: Option<&Error>| matches!(err, Some(Error::Status { status: 403, .. }));
         let needs_permission = denied(albums.as_ref().err()) || denied(artists.as_ref().err());
-        let library = JewelcaseApplication::get().library();
-        let mut urls = Vec::new();
-        if let Some(mut db) = library.db() {
-            match &albums {
-                Ok(albums) => {
-                    let albums: Vec<SpotifyAlbum> = albums.iter().map(album_from).collect();
-                    urls.extend(albums.iter().filter_map(|a| a.image_url.clone()));
-                    if let Err(err) = db.replace_saved_albums(&albums) {
-                        tracing::warn!("Cannot store the saved Spotify albums: {err}");
-                    }
-                }
-                Err(err) => tracing::info!("Cannot read the saved Spotify albums: {err}"),
-            }
-            match &artists {
-                Ok(artists) => {
-                    let artists: Vec<SpotifyArtist> = artists.iter().map(artist_from).collect();
-                    urls.extend(artists.iter().filter_map(|a| a.image_url.clone()));
-                    if let Err(err) = db.replace_followed_artists(&artists) {
-                        tracing::warn!("Cannot store the followed Spotify artists: {err}");
-                    }
-                }
-                Err(err) => tracing::info!("Cannot read the followed Spotify artists: {err}"),
-            }
-        }
         self.imp().library.borrow_mut().needs_permission = needs_permission;
         self.emit_by_name::<()>("library-changed", &[]);
         self.fetch_library_covers(urls);
+    }
+
+    /// All of the saved albums or followed artists, as they are after the
+    /// saves and follows made here.
+    async fn library_list<T: Send + 'static>(
+        &self,
+        read: fn(&Client) -> jewelcase_spotify::Result<Vec<T>>,
+    ) -> jewelcase_spotify::Result<Vec<T>> {
+        read_unchanged(|| self.library_changes(), async || self.call(read).await).await
+    }
+
+    /// Saves and follows that Spotify took, this session.
+    fn library_changes(&self) -> u64 {
+        self.imp().library.borrow().changes
     }
 
     /// Downloads the pictures of these saved albums and followed artists
@@ -674,10 +711,15 @@ impl Spotify {
     /// changed in the Spotify app since the last sync).
     pub async fn check_in_library(&self, item: LibraryItem) {
         let uri = item.uri();
-        let Ok(on) = self.call(move |client| client.library_contains(&uri)).await else {
+        let read = async || {
+            let uri = uri.clone();
+            self.call(move |client| client.library_contains(&uri)).await
+        };
+        let Ok(on) = read_unchanged(|| self.library_changes(), read).await else {
             return;
         };
-        if on != self.in_library(&item) {
+        // One on its way says itself how it ended.
+        if !self.library_pending(&item) && on != self.in_library(&item) {
             self.store_in_library(&item, on);
             self.emit_by_name::<()>("library-changed", &[]);
         }
@@ -708,6 +750,7 @@ impl Spotify {
             self.library_error(&err);
             return;
         }
+        self.imp().library.borrow_mut().changes += 1;
         self.store_in_library(&item, on);
         self.emit_by_name::<()>("library-changed", &[]);
         let text = item.done_text(on);
@@ -893,6 +936,27 @@ mod tests {
         let again = kept_album(&state, "a", || panic!("asked the database"));
         assert!(again.is_some());
         assert_eq!(kept_album(&state, "b", || None), None);
+    }
+
+    /// An album saved while the saved ones were being read went from the
+    /// grid again: the answer didn't have it yet.
+    #[test]
+    fn a_list_read_during_a_change_is_read_again() {
+        let changes = std::cell::Cell::new(0);
+        let reads = std::cell::Cell::new(0);
+        let list = futures_lite::future::block_on(read_unchanged(
+            || changes.get(),
+            async || {
+                reads.set(reads.get() + 1);
+                if reads.get() == 1 {
+                    changes.set(1);
+                    return Ok::<_, ()>(vec!["old"]);
+                }
+                Ok(vec!["saved", "old"])
+            },
+        ));
+        assert_eq!(list, Ok(vec!["saved", "old"]));
+        assert_eq!(reads.get(), 2);
     }
 
     fn album(id: &str) -> SpotifyAlbum {
