@@ -6,6 +6,11 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **An edit to a Spotify playlist while it's being read** is no longer undone until the
+  next sync, and no longer moves the wrong song on Spotify.
+
 ## [1.4.2] — 2026-12-16
 
 The library database doesn't change; 1.4.1 still opens it.

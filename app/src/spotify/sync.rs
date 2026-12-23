@@ -981,15 +981,19 @@ impl Spotify {
         let Some(mut db) = library.db() else {
             return Ok(false);
         };
+        // Changed here while Spotify answered: that's sent first, then the
+        // playlist is read again.
+        if !db.spotify_ops(id).unwrap_or_default().is_empty() {
+            return Ok(false);
+        }
         let remote: Vec<String> = entries.iter().filter_map(|e| e.uri.clone()).collect();
         let differs = compare && db.spotify_uris(id).ok().as_ref() != Some(&remote);
+        let entries = remote_entries(&entries);
         if compare && !differs {
             let _ = db.set_snapshot(id, &snapshot);
             return Ok(false);
         }
-        if let Err(err) =
-            db.set_spotify_items(id, &remote_entries(&entries), &index, &snapshot, now())
-        {
+        if let Err(err) = db.set_spotify_items(id, &entries, &index, &snapshot, now()) {
             tracing::warn!("Cannot store a Spotify playlist: {err}");
         }
         drop(db);

@@ -369,7 +369,10 @@ impl Database {
 
     /// Replaces a playlist's Spotify entries with what Spotify has, matched
     /// to the library. The user's choices (by URI) and the entries that
-    /// only exist here are kept.
+    /// only exist here are kept. While changes made here wait to be sent,
+    /// nothing is stored: `entries` are older than those, and with the new
+    /// snapshot the changes' positions would count as current. The old one
+    /// stays, so the playlist is read again. Returns whether it was stored.
     pub fn set_spotify_items(
         &mut self,
         id: i64,
@@ -377,7 +380,10 @@ impl Database {
         index: &MatchIndex,
         snapshot_id: &str,
         now: i64,
-    ) -> Result<()> {
+    ) -> Result<bool> {
+        if !self.spotify_ops(id)?.is_empty() {
+            return Ok(false);
+        }
         // What to keep from before.
         let mut choices: HashMap<String, (String, Option<i64>)> = HashMap::new();
         // Suggestions answered with No, by URI.
@@ -537,7 +543,7 @@ impl Database {
             params![id, snapshot_id, now],
         )?;
         tx.commit()?;
-        Ok(())
+        Ok(true)
     }
 
     /// After library changes: Spotify entries are matched again, so a
@@ -1752,5 +1758,28 @@ mod tests {
         db.set_stream_duration("spotify:track:j", 1).unwrap();
         assert_eq!(length(&db), 305_000);
         assert_eq!(db.set_stream_duration("spotify:track:x", 1).unwrap(), None);
+    }
+
+    /// A song is removed here while the playlist is being read: what was
+    /// read is older than the change.
+    #[test]
+    fn a_waiting_change_isnt_undone_by_what_was_read_before_it() {
+        let mut db = Database::open_in_memory().unwrap();
+        let index = MatchIndex::new(Vec::new(), &Aliases::default());
+        let id = db.upsert_spotify_playlist(&info("sp1"), 1).unwrap();
+        let before = [
+            remote("spotify:track:a", "A", 100),
+            remote("spotify:track:b", "B", 100),
+        ];
+        db.set_spotify_items(id, &before, &index, "snap1", 2)
+            .unwrap();
+        let item = db.playlist_items(id).unwrap()[0].id;
+        db.remove_playlist_item(id, item, 3).unwrap();
+        db.queue_spotify_op(id, "{}", 3).unwrap();
+        // The answer, asked for before the change.
+        db.set_spotify_items(id, &before, &index, "snap2", 4)
+            .unwrap();
+        assert_eq!(db.spotify_ops(id).unwrap().len(), 1);
+        assert_eq!(db.playlist_items(id).unwrap().len(), 1);
     }
 }
