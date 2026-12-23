@@ -73,7 +73,8 @@ pub struct RemoteState {
     covers_failed: HashMap<String, Instant>,
     /// A view refresh for new covers is coming.
     covers_refresh: bool,
-    /// Counts started hand-overs; an older one stops queueing.
+    /// Counts what was started on the device, and leaving it: songs of an
+    /// older hand-over aren't queued any more.
     generation: u64,
     /// The device's queue needs reading again.
     queue_stale: bool,
@@ -299,6 +300,7 @@ impl Spotify {
         offset: u32,
         order: Option<Vec<String>>,
     ) {
+        self.imp().remote.borrow_mut().generation += 1;
         let device = self.remote_device_id();
         let request = match order {
             // A sorted playlist isn't a Spotify context; its songs from
@@ -336,6 +338,7 @@ impl Spotify {
 
     /// Back to this computer; `pause` stops the device.
     pub fn play_here(&self, pause: bool) {
+        self.imp().remote.borrow_mut().generation += 1;
         // Showing what Soloist plays for someone else (§9.4).
         if self.soloist_receiving() {
             self.end_receiver(pause);

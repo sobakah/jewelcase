@@ -206,6 +206,8 @@ All notable changes to Jewelcase are documented here. The format follows
   be played**, back on the first of them, instead of racing through the queue.
 - Music that the Spotify app plays through Soloist is **no longer silent** after
   Jewelcase switched from a Spotify song to a file.
+- After **Play Here**, or after starting a playlist on a Spotify device, songs of the
+  album started there before are no longer added to the queue.
 
 ## [1.4.2] — 2026-12-16
 
