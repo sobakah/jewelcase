@@ -291,13 +291,21 @@ fn worker(
     set_priority(19);
     let Some(mut db) = open_db() else { return };
     progress(&db, updates);
+    // At the start and after each wake.
+    let mut retry = true;
     loop {
         if control.hold.load(Ordering::SeqCst) {
             let _ = updates.send_blocking(Update::Idle);
             if woken.recv().is_err() {
                 return;
             }
+            retry = true;
             continue;
+        }
+        if std::mem::take(&mut retry)
+            && let Err(err) = db.retry_unreadable()
+        {
+            tracing::warn!("Cannot look for songs that are readable again: {err}");
         }
         let batch = work_through_batch(&mut db, control, updates);
         if batch == Batch::Busy {
@@ -317,6 +325,7 @@ fn worker(
             }
             // Several wakes may have piled up.
             while woken.try_recv().is_ok() {}
+            retry = true;
         }
     }
 }
@@ -391,20 +400,25 @@ fn progress(db: &Database, updates: &async_channel::Sender<Update>) {
 
 fn analyze_one(db: &mut Database, track_id: i64, path: &std::path::Path) {
     // A file that can't be read gets a key of its own, so it's marked as
-    // failed and not tried again until it changes.
-    let key = analysis::content_key(path).unwrap_or_else(|err| {
+    // failed and not tried again until it can be opened.
+    let unreadable = analysis::unreadable_key(track_id);
+    let mut key = analysis::content_key(path).unwrap_or_else(|err| {
         tracing::debug!("Cannot read {}: {err}", path.display());
-        format!("unreadable:{track_id}")
+        unreadable.clone()
     });
     let known = db.has_analysis(&key).unwrap_or(false);
     if !known {
-        let result = if key.starts_with("unreadable:") {
+        let result = if key == unreadable {
             Err("unreadable".to_string())
         } else {
             analysis::analyze(path)
         };
         if let Err(err) = &result {
             tracing::info!("Cannot analyze {}: {err}", path.display());
+            // The drive went away meanwhile: that says nothing of the audio.
+            if analysis::content_key(path).is_err() {
+                key = unreadable;
+            }
         }
         if let Err(err) = db.save_analysis(&key, result.as_ref().ok(), crate::metadata::now()) {
             tracing::warn!("Cannot save the analysis: {err}");

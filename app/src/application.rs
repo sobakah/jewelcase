@@ -55,14 +55,16 @@ mod imp {
             self.library.set(library).expect("set once");
             let analyzer = crate::analyzer::Analyzer::new();
             analyzer.start();
-            // New or changed songs after a scan: analyze them too.
+            // New or changed songs after a scan: analyze them too, also those
+            // of a drive that is back (nothing to reload then).
             let to_wake = analyzer.clone();
             self.library
                 .get()
                 .expect("just set")
-                .connect_local("reloaded", false, move |_| {
-                    to_wake.wake();
-                    None
+                .connect_scanning_notify(move |library| {
+                    if !library.scanning() {
+                        to_wake.wake();
+                    }
                 });
             // Smart shuffle picks from fresh data.
             let to_reload = player.clone();

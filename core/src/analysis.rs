@@ -109,6 +109,11 @@ pub fn content_key(path: &Path) -> std::io::Result<String> {
     Ok(format!("{:016x}", hash.finish()))
 }
 
+/// Stands in for the content key of a song whose file can't be read.
+pub fn unreadable_key(track_id: i64) -> String {
+    format!("unreadable:{track_id}")
+}
+
 /// Analyzes one file; slow (decodes the whole song), run it on a worker
 /// thread. Decodes with GStreamer like playback, so whatever plays can be
 /// analyzed; `bpmdetect` listens to the same samples bliss gets.

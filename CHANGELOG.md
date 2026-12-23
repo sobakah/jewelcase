@@ -64,6 +64,8 @@ All notable changes to Jewelcase are documented here. The format follows
   synced with Spotify.
 - Artists keep their portraits, and the MusicBrainz artist you picked for them, when
   online information is turned off for longer than a month.
+- Songs on a drive or network folder that wasn't mounted when Jewelcase started are
+  analysed once it is there.
 
 ## [1.4.2] — 2026-12-16
 

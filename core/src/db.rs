@@ -1787,6 +1787,23 @@ impl Database {
         Ok(())
     }
 
+    /// Songs whose file couldn't be read (`analysis::unreadable_key`), as on
+    /// a drive that wasn't mounted, are analyzed after all once it opens.
+    pub fn retry_unreadable(&mut self) -> Result<()> {
+        let unreadable: Vec<(i64, String)> = self
+            .conn
+            .prepare("SELECT id, path FROM track WHERE content_key LIKE 'unreadable:%'")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (id, path) in unreadable {
+            if std::fs::File::open(path).is_ok() {
+                self.conn
+                    .execute("UPDATE track SET content_key = NULL WHERE id = ?1", [id])?;
+            }
+        }
+        Ok(())
+    }
+
     /// Whether `key` has a current result (or failed before).
     pub fn has_analysis(&self, key: &str) -> Result<bool> {
         Ok(self
@@ -3343,6 +3360,25 @@ mod tests {
         // A file that can't be analyzed isn't tried again.
         db.save_analysis("bad", None, 6).unwrap();
         assert!(db.has_analysis("bad").unwrap());
+    }
+
+    #[test]
+    fn songs_of_a_drive_that_is_back_are_analyzed() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("01.flac");
+        let mut db = Database::open_in_memory().unwrap();
+        db.upsert_tracks(&[file(path.to_str().unwrap(), "1", "One", 1)], 1)
+            .unwrap();
+        let id = track_ids(&db)["One"];
+        let key = crate::analysis::unreadable_key(id);
+        db.save_analysis(&key, None, 1).unwrap();
+        db.set_content_key(id, &key).unwrap();
+        // Still away: not tried at every scan.
+        db.retry_unreadable().unwrap();
+        assert!(db.tracks_to_analyze(10).unwrap().is_empty());
+        std::fs::write(&path, "audio").unwrap();
+        db.retry_unreadable().unwrap();
+        assert_eq!(db.tracks_to_analyze(10).unwrap(), [(id, path)]);
     }
 
     #[test]
