@@ -1260,14 +1260,16 @@ impl Database {
             .collect())
     }
 
-    /// Appends library tracks (at `position`, or the end).
+    /// Adds library songs and Spotify songs (negative IDs, §9.4) in the
+    /// order given, at `position` or the end. Returns the new entries of
+    /// the Spotify songs.
     pub fn add_to_playlist(
         &mut self,
         id: i64,
         track_ids: &[i64],
         position: Option<u32>,
         now: i64,
-    ) -> Result<()> {
+    ) -> Result<Vec<i64>> {
         let tracks = self.tracks(track_ids)?;
         let tx = self.conn.transaction()?;
         let count: u32 = tx.query_row(
@@ -1276,12 +1278,10 @@ impl Database {
             |row| row.get(0),
         )?;
         let at = position.unwrap_or(count).min(count);
-        // Spotify songs (negative IDs) go in with add_streams_to_playlist;
-        // songs a scan removed meanwhile don't go in. Only the rest make
+        // Songs a scan removed meanwhile don't go in. Only the rest make
         // room, or the positions would have gaps.
         let adding: Vec<_> = track_ids
             .iter()
-            .filter(|track_id| **track_id > 0)
             .filter_map(|track_id| tracks.get(track_id))
             .collect();
         tx.execute(
@@ -1289,13 +1289,27 @@ impl Database {
              WHERE playlist_id = ?1 AND position >= ?2",
             params![id, at, adding.len() as i64],
         )?;
+        let mut streamed = Vec::new();
         {
             let mut insert = tx.prepare_cached(INSERT_ITEM)?;
+            let mut insert_stream = tx.prepare_cached(
+                "INSERT INTO playlist_item (playlist_id, position, spotify_uri, isrc, title,
+                   artist, album, duration_ms, image_url, match_state)
+                 SELECT ?1, ?2, uri, isrc, title, artist, album, duration_ms, image_url,
+                   'spotify_only'
+                 FROM stream_track WHERE id = ?3",
+            )?;
             for (offset, track) in adding.into_iter().enumerate() {
+                let position = at + offset as u32;
+                if track.record.id < 0 {
+                    insert_stream.execute(params![id, position, -track.record.id])?;
+                    streamed.push(tx.last_insert_rowid());
+                    continue;
+                }
                 let tags = &track.record.tags;
                 insert.execute(params![
                     id,
-                    at + offset as u32,
+                    position,
                     track.record.id,
                     tags.isrc,
                     tags.title,
@@ -1313,7 +1327,7 @@ impl Database {
             params![id, now],
         )?;
         tx.commit()?;
-        Ok(())
+        Ok(streamed)
     }
 
     /// Adds entries read from a playlist file, matched to library tracks

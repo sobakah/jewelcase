@@ -177,6 +177,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - An album's songs no longer repeat its artist when only the case of a letter such as
   "Ö" differs.
 - On a Spotify device, the speaker button brings the volume back after muting.
+- A queue saved as a playlist, and several songs added to one, keep their order when
+  files and Spotify songs are mixed.
 
 ## [1.4.2] — 2026-12-16
 

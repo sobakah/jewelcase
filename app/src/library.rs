@@ -1346,14 +1346,7 @@ impl Library {
         self.playlist_op(|db, now| {
             let id = db.create_playlist(name, now)?;
             created = Some(id);
-            // Library songs, and Spotify songs (negative IDs, §9.4).
-            let (local, streams): (Vec<i64>, Vec<i64>) = tracks.iter().partition(|t| **t > 0);
-            if !local.is_empty() {
-                db.add_to_playlist(id, &local, None, now)?;
-            }
-            if !streams.is_empty() {
-                db.add_streams_to_playlist(id, &streams, now)?;
-            }
+            db.add_to_playlist(id, tracks, None, now)?;
             Ok(())
         });
         created
@@ -1448,16 +1441,9 @@ impl Library {
         if self.refuse_read_only(id) || self.refuse_while_sending(id) {
             return;
         }
-        // Library songs, and Spotify songs (negative IDs, §9.4).
-        let (local, streams): (Vec<i64>, Vec<i64>) = tracks.iter().partition(|t| **t > 0);
         let mut added_streams = Vec::new();
         self.playlist_op_quiet(|db, now| {
-            if !local.is_empty() {
-                db.add_to_playlist(id, &local, None, now)?;
-            }
-            if !streams.is_empty() {
-                added_streams = db.add_streams_to_playlist(id, &streams, now)?;
-            }
+            added_streams = db.add_to_playlist(id, tracks, None, now)?;
             Ok(())
         });
         if self.spotify_link(id).is_some() {
@@ -1472,7 +1458,7 @@ impl Library {
                 }
             }
             // …library songs once their Spotify versions are found.
-            if !local.is_empty() {
+            if tracks.iter().any(|t| *t > 0) {
                 JewelcaseApplication::get().spotify().resolve_soon(id, true);
             }
         }
@@ -2055,7 +2041,7 @@ mod tests {
             })
             .unwrap();
         let playlist = db.create_playlist("Mine", 1).unwrap();
-        db.add_streams_to_playlist(playlist, &[song], 1).unwrap();
+        db.add_to_playlist(playlist, &[song], None, 1).unwrap();
         let file = jewelcase_core::db::ScannedFile {
             path: "/m/hello.flac".into(),
             mtime: 1,

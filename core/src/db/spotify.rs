@@ -1038,43 +1038,6 @@ impl Database {
         Ok(missing)
     }
 
-    /// Adds Spotify songs (stream track IDs) to a playlist, at the end.
-    /// Returns the new entries' IDs.
-    pub fn add_streams_to_playlist(
-        &mut self,
-        id: i64,
-        stream_ids: &[i64],
-        now: i64,
-    ) -> Result<Vec<i64>> {
-        let tx = self.conn.transaction()?;
-        let mut position: i64 = tx.query_row(
-            "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_item WHERE playlist_id = ?1",
-            [id],
-            |row| row.get(0),
-        )?;
-        let mut added = Vec::new();
-        for stream in stream_ids.iter().filter(|s| **s < 0) {
-            let inserted = tx.execute(
-                "INSERT INTO playlist_item (playlist_id, position, spotify_uri, isrc, title,
-                   artist, album, duration_ms, image_url, match_state)
-                 SELECT ?1, ?2, uri, isrc, title, artist, album, duration_ms, image_url,
-                   'spotify_only'
-                 FROM stream_track WHERE id = ?3",
-                params![id, position, -stream],
-            )?;
-            if inserted > 0 {
-                added.push(tx.last_insert_rowid());
-                position += 1;
-            }
-        }
-        tx.execute(
-            "UPDATE playlist SET modified = ?2 WHERE id = ?1",
-            params![id, now],
-        )?;
-        tx.commit()?;
-        Ok(added)
-    }
-
     /// The songs to stream for Spotify entries of playlists, by entry
     /// (without those that aren't tracks).
     pub fn stream_tracks_for_items(&mut self, item_ids: &[i64]) -> Result<HashMap<i64, i64>> {
@@ -1957,13 +1920,43 @@ mod tests {
             })
             .unwrap();
         let id = db.create_playlist("Mixed", 1).unwrap();
-        let added = db.add_streams_to_playlist(id, &[stream], 2).unwrap();
+        let added = db.add_to_playlist(id, &[stream], None, 2).unwrap();
         assert_eq!(added.len(), 1);
         let items = db.playlist_items(id).unwrap();
         assert_eq!(items[0].spotify_uri.as_deref(), Some("spotify:track:s"));
         assert_eq!(items[0].match_state, "spotify_only");
         assert!(items[0].track.is_none());
         assert_eq!(db.remote_position(added[0]).unwrap(), Some(0));
+    }
+
+    /// A queue of files and Spotify songs, saved: all the files came first.
+    #[test]
+    fn songs_of_both_kinds_keep_their_order_in_a_playlist() {
+        let mut db = Database::open_in_memory().unwrap();
+        let files = [
+            file("/m/1.flac", "Album", "One", 1),
+            file("/m/2.flac", "Album", "Two", 2),
+        ];
+        db.upsert_tracks(&files, 1).unwrap();
+        let tracks = db.all_tracks().unwrap();
+        let (one, two) = (tracks[0].id, tracks[1].id);
+        let mut stream = |title: &str| {
+            db.stream_track_id(&StreamInfo {
+                uri: format!("spotify:track:{title}"),
+                title: title.into(),
+                duration_ms: 1000,
+                ..StreamInfo::default()
+            })
+            .unwrap()
+        };
+        let (three, four) = (stream("Three"), stream("Four"));
+        let id = db.create_playlist("Mixed", 1).unwrap();
+        let songs = [one, three, two, four];
+        let added = db.add_to_playlist(id, &songs, None, 2).unwrap();
+        let items = db.playlist_items(id).unwrap();
+        let titles: Vec<_> = items.iter().filter_map(|i| i.title.as_deref()).collect();
+        assert_eq!(titles, ["One", "Three", "Two", "Four"]);
+        assert_eq!(added, [items[1].id, items[3].id]);
     }
 
     #[test]
