@@ -1,4 +1,4 @@
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::cmp::Ordering;
 
 use adw::prelude::*;
@@ -69,6 +69,8 @@ mod imp {
     pub struct JewelcaseWindow {
         #[template_child]
         pub toast_overlay: TemplateChild<adw::ToastOverlay>,
+        /// Toasts without a timeout that aren't answered yet.
+        pub staying_toasts: Cell<u32>,
         /// Albums of the current cdport import already announced: each
         /// reload during the import shows only the new ones.
         pub announced: RefCell<std::collections::HashSet<i64>>,
@@ -1770,7 +1772,23 @@ impl JewelcaseWindow {
         imp_toast(self, message);
     }
 
+    /// Shows a toast. While one is up that stays until it's answered (a phone
+    /// to sync with), the others go before it, not into the queue behind it.
     pub fn add_toast(&self, toast: adw::Toast) {
+        let staying = &self.imp().staying_toasts;
+        if toast.timeout() == 0 {
+            staying.set(staying.get() + 1);
+            toast.connect_dismissed(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_| {
+                    let staying = &window.imp().staying_toasts;
+                    staying.set(staying.get() - 1);
+                }
+            ));
+        } else if staying.get() > 0 {
+            toast.set_priority(adw::ToastPriority::High);
+        }
         self.imp().toast_overlay.add_toast(toast);
     }
 
@@ -1826,7 +1844,7 @@ impl JewelcaseWindow {
         toast.set_button_label(Some(&gettextrs::gettext("_Add as Music Folder")));
         toast.set_action_name(Some("app.add-cdport-folder"));
         toast.set_timeout(0);
-        self.imp().toast_overlay.add_toast(toast);
+        self.add_toast(toast);
     }
 
     /// After a cdport run: "New album: <title> — Show" (§10.2).
@@ -1853,7 +1871,7 @@ impl JewelcaseWindow {
             toast.set_button_label(Some(&gettextrs::gettext("_Show")));
             toast.set_action_name(Some("win.show-album"));
             toast.set_action_target_value(Some(&album.album().id.to_variant()));
-            self.imp().toast_overlay.add_toast(toast);
+            self.add_toast(toast);
         }
         // The import is over: what it added is announced (also when it
         // added nothing, so a later album isn't taken for its).
@@ -1931,7 +1949,7 @@ impl JewelcaseWindow {
                         .button_label(gettextrs::gettext("_How to Set Up"))
                         .action_name("app.show-integrations")
                         .build();
-                    window.imp().toast_overlay.add_toast(toast);
+                    window.add_toast(toast);
                     None
                 }
             ),
@@ -2803,7 +2821,7 @@ impl JewelcaseWindow {
 fn imp_toast(window: &JewelcaseWindow, message: &str) {
     let toast = crate::widgets::plain_toast(message);
     toast.set_timeout(if message.chars().count() <= 40 { 2 } else { 4 });
-    window.imp().toast_overlay.add_toast(toast);
+    window.add_toast(toast);
 }
 
 /// A toast with Undo in the active window (`undo` runs on the button).
@@ -2823,7 +2841,7 @@ pub fn button_toast(message: &str, label: &str, timeout: u32, clicked: impl Fn()
     toast.set_button_label(Some(label));
     toast.set_timeout(timeout);
     toast.connect_button_clicked(move |_| clicked());
-    window.imp().toast_overlay.add_toast(toast);
+    window.add_toast(toast);
 }
 
 /// Shows a panel. Shown before its view is on screen (its page was just

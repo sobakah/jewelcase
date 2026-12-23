@@ -155,6 +155,8 @@ All notable changes to Jewelcase are documented here. The format follows
   was shown.
 - In the Flatpak, searching an album's lyrics automatically failed when the music folder
   had been added with the folder chooser.
+- While the offer to sync with a phone was shown, all other messages were held back,
+  also those with Undo.
 
 ## [1.4.2] — 2026-12-16
 
