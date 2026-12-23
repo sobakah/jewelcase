@@ -151,6 +151,8 @@ All notable changes to Jewelcase are documented here. The format follows
   couldn't go to the trash.
 - An interrupted pull from a NAS could leave a hidden, unfinished file in the music
   folder for good.
+- Jewelcase crashed when a phone was unplugged while “Sync with Jewelcase Mobile on …?”
+  was shown.
 
 ## [1.4.2] — 2026-12-16
 

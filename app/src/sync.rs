@@ -382,19 +382,38 @@ pub fn watch_phones() {
     monitor.connect_mount_added(|_, mount| look_at(mount));
     monitor.connect_mount_removed(|_, mount| {
         let uri = mount.root().uri().to_string();
-        OFFERS.with_borrow_mut(|offers| {
-            offers.retain(|(root, toast)| {
-                if *root == uri {
-                    toast.dismiss();
-                }
-                *root != uri
-            });
-        });
+        OFFERS.with(|offers| withdraw(offers, &uri, adw::Toast::dismiss));
     });
     for mount in monitor.mounts() {
         look_at(&mount);
     }
     MONITOR.set(Some(monitor));
+}
+
+/// Takes the offers for the phone at `root` out, then dismisses them: `dismiss` runs the
+/// toast's `dismissed` handler, which borrows the offers itself.
+fn withdraw<T>(offers: &RefCell<Vec<(String, T)>>, root: &str, dismiss: impl Fn(&T)) {
+    let gone: Vec<_> = offers
+        .borrow_mut()
+        .extract_if(.., |(r, _)| r == root)
+        .collect();
+    for (_, offer) in &gone {
+        dismiss(offer);
+    }
+}
+
+/// The mounts of the phone at `root` (GNOME's and gvfs's own); none once it's unplugged.
+fn mounts_of(root: &str) -> Vec<gio::Mount> {
+    let mounts = MONITOR.with_borrow(|monitor| {
+        monitor
+            .as_ref()
+            .map(VolumeMonitorExt::mounts)
+            .unwrap_or_default()
+    });
+    mounts
+        .into_iter()
+        .filter(|mount| mount.root().uri() == root)
+        .collect()
 }
 
 /// A mount that is a phone (MTP): its sync folder looked for away from the main loop, then
@@ -414,6 +433,9 @@ fn look_at(mount: &gio::Mount) {
         let Ok(Some(folder)) = gio::spawn_blocking(move || find_on_phone(&root, &own)).await else {
             return;
         };
+        if mounts_of(&uri).is_empty() {
+            return; // unplugged during the search
+        }
         let name = phone_name(&uri);
         tracing::info!("Jewelcase Mobile's sync file on {name}: {}", folder.uri());
         if settings.boolean("sync-connected-phone") {
@@ -457,16 +479,7 @@ fn offer(folder: gio::File, name: String, root: String) {
 /// The phone's name: GNOME's MTP volume monitor names its mount after the phone ("Pixel 9"),
 /// while gvfs's own mount of it, shadowed by that one, is just "mtp".
 fn phone_name(root: &str) -> String {
-    let mounts = MONITOR.with_borrow(|monitor| {
-        monitor
-            .as_ref()
-            .map(VolumeMonitorExt::mounts)
-            .unwrap_or_default()
-    });
-    let same: Vec<gio::Mount> = mounts
-        .into_iter()
-        .filter(|mount| mount.root().uri() == root)
-        .collect();
+    let same = mounts_of(root);
     same.iter()
         .find(|mount| !mount.is_shadowed())
         .or(same.first())
@@ -530,6 +543,21 @@ mod tests {
         );
         // Nothing known yet (a first sync): every device found starts off.
         assert!(synced_at_opt_in(&[], &[]).is_empty());
+    }
+
+    #[test]
+    fn an_unplugged_phones_offer_goes_while_its_handler_borrows_the_offers() {
+        let offers = RefCell::new(vec![
+            ("mtp://pixel/".to_owned(), 1),
+            ("mtp://other/".to_owned(), 2),
+        ]);
+        let dismissed = Cell::new(0);
+        withdraw(&offers, "mtp://pixel/", |offer| {
+            offers.borrow_mut().retain(|(_, o)| o != offer);
+            dismissed.set(*offer);
+        });
+        assert_eq!(dismissed.get(), 1);
+        assert_eq!(offers.into_inner(), [("mtp://other/".to_owned(), 2)]);
     }
 
     #[test]
