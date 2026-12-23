@@ -89,6 +89,20 @@ struct Kept {
     anchor: Option<(String, usize)>,
 }
 
+/// A playlist's songs in order: Spotify URIs, and the IDs of entries that
+/// have none.
+fn entry_list(
+    conn: &rusqlite::Connection,
+    id: i64,
+) -> rusqlite::Result<Vec<(Option<String>, Option<i64>)>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT spotify_uri, CASE WHEN spotify_uri IS NULL THEN id END FROM playlist_item
+         WHERE playlist_id = ?1 ORDER BY position",
+    )?;
+    stmt.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
+}
+
 impl Database {
     /// Every playlist linked to Spotify.
     pub fn linked_playlists(&self) -> Result<Vec<LinkedPlaylist>> {
@@ -453,6 +467,7 @@ impl Database {
         }
 
         let tx = self.conn.transaction()?;
+        let before = entry_list(&tx, id)?;
         tx.execute(
             "DELETE FROM playlist_item WHERE playlist_id = ?1 AND spotify_uri IS NOT NULL",
             [id],
@@ -549,9 +564,13 @@ impl Database {
                 update.execute(params![item, position as i64])?;
             }
         }
+        // Read without a change isn't one: for a published playlist, the
+        // later time wins in the sync with Jewelcase Mobile.
+        let modified = (entry_list(&tx, id)? != before).then_some(now);
         tx.execute(
-            "UPDATE playlist SET snapshot_id = ?2, modified = ?3 WHERE id = ?1",
-            params![id, snapshot_id, now],
+            "UPDATE playlist SET snapshot_id = ?2, modified = COALESCE(?3, modified)
+             WHERE id = ?1",
+            params![id, snapshot_id, modified],
         )?;
         tx.commit()?;
         Ok(true)
@@ -1536,6 +1555,28 @@ mod tests {
         // Deleting the playlist on Spotify deletes the mirror.
         db.forget_spotify_playlists(&[]).unwrap();
         assert!(db.playlist(id).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_playlist_read_without_a_change_keeps_its_time() {
+        let mut db = Database::open_in_memory().unwrap();
+        let index = MatchIndex::new(Vec::new(), &Aliases::default());
+        let id = db.create_playlist("Published", 1).unwrap();
+        db.link_playlist(id, "sp1", "s0", None).unwrap();
+        let (a, b) = (
+            remote("spotify:track:a", "A", 100),
+            remote("spotify:track:b", "B", 100),
+        );
+        let mut read = |entries: &[RemoteEntry], now: i64| -> i64 {
+            db.set_spotify_items(id, entries, &index, "s1", now)
+                .unwrap();
+            db.conn
+                .query_row("SELECT modified FROM playlist", [], |row| row.get(0))
+                .unwrap()
+        };
+        assert_eq!(read(&[a.clone(), b.clone()], 5), 5);
+        assert_eq!(read(&[a.clone(), b.clone()], 6), 5);
+        assert_eq!(read(&[b, a], 7), 7);
     }
 
     #[test]

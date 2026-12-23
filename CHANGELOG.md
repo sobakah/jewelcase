@@ -44,6 +44,8 @@ All notable changes to Jewelcase are documented here. The format follows
   disconnect Spotify.
 - *Top Albums* in the statistics no longer splits a streamed album by the guests on its
   songs.
+- A song added on the phone to a playlist shared with Spotify could get lost when
+  Jewelcase read the playlist from Spotify in between.
 
 ## [1.4.2] — 2026-12-16
 
