@@ -574,9 +574,9 @@ impl Database {
     }
 
     /// Every cover key something refers to: songs, albums, playlists, and
-    /// the Spotify images of entries, songs to stream, saved albums,
-    /// followed artists and their new releases (their keys derive from the
-    /// image address).
+    /// the images of Spotify's entries, songs to stream, saved albums and
+    /// followed artists, of new releases and of popular songs (their keys
+    /// derive from the image address).
     pub fn cover_keys_in_use(&self) -> Result<HashSet<String>> {
         let mut keys = HashSet::new();
         for sql in [
@@ -598,6 +598,7 @@ impl Database {
             "SELECT image_url FROM spotify_album",
             "SELECT image_url FROM spotify_artist",
             "SELECT image_url FROM new_release",
+            "SELECT cover_url FROM deezer_popular",
         ] {
             let mut stmt = self.conn.prepare(sql)?;
             for url in stmt.query_map([], |row| row.get::<_, Option<String>>(0))? {

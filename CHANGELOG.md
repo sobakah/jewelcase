@@ -48,6 +48,8 @@ All notable changes to Jewelcase are documented here. The format follows
   Jewelcase read the playlist from Spotify in between.
 - The choice of Mandarin or Cantonese for a song's lyrics stays when its file is renamed
   or moved.
+- The covers of an artist's popular songs no longer have to be downloaded again every
+  week.
 
 ## [1.4.2] — 2026-12-16
 

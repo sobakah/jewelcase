@@ -119,4 +119,19 @@ mod tests {
         db.store_popular_songs(7, &[song(1, "Hello")], 200).unwrap();
         assert_eq!(db.popular_songs(7).unwrap().unwrap().0.len(), 1);
     }
+
+    #[test]
+    fn covers_of_popular_songs_are_in_use() {
+        let mut db = Database::open_in_memory().unwrap();
+        let url = "https://i/hello";
+        let song = PopularSong {
+            title: "Hello".into(),
+            artist: "Adele".into(),
+            cover_url: Some(url.into()),
+            ..PopularSong::default()
+        };
+        db.store_popular_songs(7, &[song], 100).unwrap();
+        let key = crate::library::covers::cover_key('s', url.as_bytes());
+        assert!(db.cover_keys_in_use().unwrap().contains(&key));
+    }
 }
