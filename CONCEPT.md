@@ -361,4 +361,5 @@ cdport's editor is the default and edits one album folder at a time. Ear Tag, Ki
 - **Search reads every match** before it keeps the first few. This is fast up to tens of thousands of songs (26 ms with 50,000). A query per kind with `LIMIT` made full words slower.
 - **soloistd passes Soloist's API key on its command line**, where other users of the computer can read it. When Jewelcase starts Soloist itself, it doesn't, except with Soloist builds from before December 2026. The fix belongs in soloistd.
 - **Between a file and a Spotify song** there's no gapless playback, as two programs play them.
+- **Songs Spotify has removed** can come without a URI in a playlist, and aren't kept here. Those after them then count one place too few: in such a playlist, a song moved or added in Jewelcase can land one place off on Spotify. Keeping their places needs a change to the database.
 - Ideas: a chosen time span in the statistics; importing Spotify's "Extended streaming history".
