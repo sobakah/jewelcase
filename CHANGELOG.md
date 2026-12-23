@@ -169,6 +169,7 @@ All notable changes to Jewelcase are documented here. The format follows
   one after it.
 - Clicking a Spotify song that can't be played no longer starts the playlist from its
   first song.
+- Adding songs to the queue keeps a Spotify song that is in the playlist more than once.
 
 ## [1.4.2] — 2026-12-16
 

@@ -1,6 +1,7 @@
 //! A playlist in the side panel (CONCEPT.md §4.1, §9.5).
 
 use std::cell::{OnceCell, RefCell};
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use adw::prelude::*;
@@ -8,7 +9,7 @@ use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::glib::subclass::Signal;
 use gtk::{gio, glib};
-use jewelcase_core::db::PlaylistItem;
+use jewelcase_core::db::{PlaylistItem, Track};
 
 use super::playlist_picker::ask_name;
 use super::song_selection::{Act, SongSelection};
@@ -130,8 +131,7 @@ mod imp {
         pub shown: std::cell::Cell<Option<i64>>,
         /// Covers of Spotify-only songs, by image URL, filled in as they
         /// download.
-        pub spotify_covers:
-            RefCell<std::collections::HashMap<String, Vec<glib::WeakRef<CoverImage>>>>,
+        pub spotify_covers: RefCell<HashMap<String, Vec<glib::WeakRef<CoverImage>>>>,
         /// How the playlist is listed: (by, reversed); see `Sort`.
         pub sort: RefCell<(String, bool)>,
         /// The sort was chosen for this playlist (else Preferences' default).
@@ -2345,16 +2345,29 @@ fn entry_objects(entries: &[PlaylistItem]) -> Vec<TrackObject> {
         .filter_map(|(_, id)| *id)
         .collect();
     let app = JewelcaseApplication::get();
-    let mut found = app.library().tracks(&streams);
+    let found = app.library().tracks(&streams);
     if !streams.is_empty() {
         app.spotify().fetch_stream_covers(streams);
     }
+    entry_songs(entries, &ids, &found)
+        .into_iter()
+        .map(TrackObject::new)
+        .collect()
+}
+
+/// The entries' songs, in their order: the library's, or the one `found`
+/// for the entry's ID in `ids` (the same for a song that's there twice).
+fn entry_songs(
+    entries: &[PlaylistItem],
+    ids: &[Option<i64>],
+    found: &HashMap<i64, Track>,
+) -> Vec<Track> {
     entries
         .iter()
         .zip(ids)
         .filter_map(|(entry, id)| match &entry.track {
-            Some(track) => Some(TrackObject::new(track.clone())),
-            None => found.remove(&id?).map(TrackObject::new),
+            Some(track) => Some(track.clone()),
+            None => found.get(&(*id)?).cloned(),
         })
         .collect()
 }
@@ -2958,6 +2971,32 @@ mod tests {
         assert!(!list_as(&sort, &library_only, own.clone(), true));
         assert!(list_as(&sort, &library_only, own, false));
         assert!(!library_only.get());
+    }
+
+    /// A Spotify song that is in a playlist twice was queued only once.
+    #[test]
+    fn a_song_thats_there_twice_is_queued_twice() {
+        let song = |id| Track {
+            record: jewelcase_core::library::TrackRecord {
+                id,
+                path: std::path::PathBuf::new(),
+                tags: Default::default(),
+                cover_key: None,
+                added: 0,
+            },
+            album_id: None,
+            album_title: None,
+            album_artist: None,
+            album_cover_key: None,
+            album_disc: None,
+        };
+        let spotify = || entry(Some("spotify:track:a"));
+        let mut own = spotify();
+        own.track = Some(song(1));
+        let entries = [spotify(), own, spotify(), spotify()];
+        let ids = [Some(7), Some(1), Some(7), None];
+        let songs = entry_songs(&entries, &ids, &HashMap::from([(7, song(7))]));
+        assert_eq!(songs, [song(7), song(1), song(7)]);
     }
 
     /// A click on a song that can't play started the playlist's first one.
