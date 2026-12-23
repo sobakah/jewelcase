@@ -1024,6 +1024,7 @@ impl Spotify {
         let differs = compare && db.spotify_uris(id).ok().as_ref() != Some(&remote);
         let entries = remote_entries(&entries);
         if compare && !differs {
+            let _ = db.add_isrcs(id, &entries);
             let _ = db.set_snapshot(id, &snapshot);
             return Ok(false);
         }

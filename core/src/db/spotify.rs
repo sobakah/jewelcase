@@ -711,6 +711,26 @@ impl Database {
         Ok(())
     }
 
+    /// Spotify's ISRCs for a playlist's entries that have none (a library
+    /// song added here).
+    pub fn add_isrcs(&mut self, id: i64, entries: &[RemoteEntry]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut update = tx.prepare_cached(
+                "UPDATE playlist_item SET isrc = ?3
+                 WHERE playlist_id = ?1 AND spotify_uri = ?2 AND isrc IS NULL",
+            )?;
+            for entry in entries {
+                let isrc = entry.track.as_ref().and_then(|t| t.isrc.as_deref());
+                if let (Some(uri), Some(isrc)) = (entry.uri.as_deref(), isrc) {
+                    update.execute(params![id, uri, isrc])?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Library entries of a linked playlist without a Spotify version.
     pub fn items_without_uri(&self, playlist_id: i64) -> Result<Vec<(i64, i64)>> {
         let mut stmt = self.conn.prepare(
@@ -1781,5 +1801,30 @@ mod tests {
             .unwrap();
         assert_eq!(db.spotify_ops(id).unwrap().len(), 1);
         assert_eq!(db.playlist_items(id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn an_entry_without_an_isrc_gets_spotifys() {
+        let mut db = Database::open_in_memory().unwrap();
+        let index = MatchIndex::new(Vec::new(), &Aliases::default());
+        let id = db.upsert_spotify_playlist(&info("sp1"), 1).unwrap();
+        let entry = |isrc: Option<&str>| {
+            let mut entry = remote("spotify:track:a", "A", 100);
+            entry.track.as_mut().unwrap().isrc = isrc.map(str::to_owned);
+            entry
+        };
+        let isrc = |db: &Database| -> Option<String> {
+            db.conn
+                .query_row("SELECT isrc FROM playlist_item", [], |row| row.get(0))
+                .unwrap()
+        };
+        db.set_spotify_items(id, &[entry(None)], &index, "snap", 2)
+            .unwrap();
+        assert_eq!(isrc(&db), None);
+        db.add_isrcs(id, &[entry(Some("GB1"))]).unwrap();
+        assert_eq!(isrc(&db).as_deref(), Some("GB1"));
+        // One that's there stays.
+        db.add_isrcs(id, &[entry(Some("GB2"))]).unwrap();
+        assert_eq!(isrc(&db).as_deref(), Some("GB1"));
     }
 }
