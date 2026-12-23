@@ -99,6 +99,8 @@ All notable changes to Jewelcase are documented here. The format follows
   changed elsewhere and the connection failed while the change was sent.
 - A change made to a Spotify playlist elsewhere could be missed right after changing it
   in Jewelcase.
+- A song added to a Spotify playlist could end up in it twice when the connection broke
+  at the wrong moment.
 
 ## [1.4.2] — 2026-12-16
 

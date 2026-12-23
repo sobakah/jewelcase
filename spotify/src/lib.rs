@@ -1284,16 +1284,17 @@ fn read_answer(
         .body_mut()
         .with_config()
         .limit(MAX_JSON_BYTES)
-        .read_to_string()
-        .unwrap_or_default();
+        .read_to_string();
     if (200..300).contains(&status) {
+        // Cut off, the answer is lost; Spotify may have done what was asked.
+        let text = text?;
         if text.trim().is_empty() {
             return Ok(None);
         }
         // Some player calls answer 200 with a non-JSON body.
         return Ok(serde_json::from_str(&text).ok());
     }
-    Err(status_error(status, &text))
+    Err(status_error(status, &text.unwrap_or_default()))
 }
 
 fn status_error(status: u16, text: &str) -> Error {
@@ -1450,6 +1451,27 @@ mod tests {
             request_kind("http://127.0.0.1:8975/v1/me/albums"),
             "me/albums"
         );
+    }
+
+    /// It counted as an empty answer: a song added was sent again without
+    /// looking whether it had arrived.
+    #[test]
+    fn an_answer_cut_off_is_a_network_error() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 1024]).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 100\r\n\r\n{\"snap")
+                .unwrap();
+        });
+        let response = agent().get(&url).call().unwrap();
+        let status = response.status().as_u16();
+        let answer = read_answer(response, status);
+        server.join().unwrap();
+        assert!(matches!(answer, Err(Error::Http(_))), "{answer:?}");
     }
 
     #[test]
