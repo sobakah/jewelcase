@@ -36,6 +36,8 @@ All notable changes to Jewelcase are documented here. The format follows
   choices such as *Always Play from Spotify* and set every song's date added to now.
 - A playlist changed on the phone keeps the songs you chose here and the dates they were
   added.
+- *Always Play from Spotify* and songs you chose for a Spotify playlist's entries are no
+  longer undone by an older choice on the phone.
 
 ## [1.4.2] — 2026-12-16
 

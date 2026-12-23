@@ -387,8 +387,10 @@ impl Database {
         if !self.spotify_ops(id)?.is_empty() {
             return Ok(false);
         }
-        // What to keep from before.
-        let mut choices: HashMap<String, (String, Option<i64>)> = HashMap::new();
+        // What to keep from before: choices by URI, with the library song
+        // and when they were made (for the sync with Jewelcase Mobile).
+        type Choice = (String, Option<i64>, Option<i64>);
+        let mut choices: HashMap<String, Choice> = HashMap::new();
         // Suggestions answered with No, by URI.
         let mut declined: HashMap<String, i64> = HashMap::new();
         // When entries were added, by URI and occurrence: kept for entries
@@ -398,13 +400,15 @@ impl Database {
         let mut kept = Vec::new();
         {
             let mut stmt = self.conn.prepare(
-                "SELECT id, spotify_uri, match_state, local_track_id, declined_track_id, added
+                "SELECT id, spotify_uri, match_state, local_track_id, declined_track_id, added,
+                   choice_at
                  FROM playlist_item WHERE playlist_id = ?1 ORDER BY position",
             )?;
             type Row = (
                 i64,
                 Option<String>,
                 String,
+                Option<i64>,
                 Option<i64>,
                 Option<i64>,
                 Option<i64>,
@@ -418,12 +422,13 @@ impl Database {
                         row.get(3)?,
                         row.get(4)?,
                         row.get(5)?,
+                        row.get(6)?,
                     ))
                 })?
                 .collect::<rusqlite::Result<_>>()?;
             let mut anchor: Option<(String, usize)> = None;
             let mut seen: HashMap<String, usize> = HashMap::new();
-            for (item, uri, state, track, no, added) in rows {
+            for (item, uri, state, track, no, added, chosen_at) in rows {
                 if let (Some(uri), Some(no)) = (&uri, no) {
                     declined.insert(uri.clone(), no);
                 }
@@ -433,7 +438,7 @@ impl Database {
                 match uri {
                     Some(uri) => {
                         if state == "user_matched" || state == "user_pinned_spotify" {
-                            choices.insert(uri.clone(), (state, track));
+                            choices.insert(uri.clone(), (state, track, chosen_at));
                         }
                         let count = seen.entry(uri.clone()).or_default();
                         anchor = Some((uri, *count));
@@ -463,8 +468,8 @@ impl Database {
             let mut insert = tx.prepare_cached(
                 "INSERT INTO playlist_item (playlist_id, position, local_track_id, spotify_uri,
                    isrc, title, artist, album, duration_ms, match_state, suggested_track_id,
-                   image_url, declined_track_id, added)
-                 VALUES (?1, -1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                   image_url, declined_track_id, added, choice_at)
+                 VALUES (?1, -1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             )?;
             let exists = |track: i64| -> rusqlite::Result<bool> {
                 tx.query_row(
@@ -477,21 +482,23 @@ impl Database {
                 let Some(uri) = entry.uri.as_deref() else {
                     continue;
                 };
-                let (state, local, suggested) = match (&entry.track, choices.get(uri)) {
-                    (_, Some((state, Some(track))))
+                let (state, local, suggested, chosen_at) = match (&entry.track, choices.get(uri)) {
+                    (_, Some((state, Some(track), at)))
                         if state == "user_matched" && exists(*track)? =>
                     {
-                        ("user_matched", Some(*track), None)
+                        ("user_matched", Some(*track), None, *at)
                     }
-                    (_, Some((state, _))) if state == "user_pinned_spotify" => {
-                        ("user_pinned_spotify", None, None)
+                    (_, Some((state, _, at))) if state == "user_pinned_spotify" => {
+                        ("user_pinned_spotify", None, None, *at)
                     }
                     (Some(track), _) => match index.find(track) {
-                        Some((local, Confidence::Sure)) => ("matched", Some(local), None),
-                        Some((local, Confidence::Likely)) => ("spotify_only", None, Some(local)),
-                        None => ("spotify_only", None, None),
+                        Some((local, Confidence::Sure)) => ("matched", Some(local), None, None),
+                        Some((local, Confidence::Likely)) => {
+                            ("spotify_only", None, Some(local), None)
+                        }
+                        None => ("spotify_only", None, None, None),
                     },
-                    (None, _) => ("unavailable", None, None),
+                    (None, _) => ("unavailable", None, None, None),
                 };
                 let no = declined.get(uri).copied();
                 let suggested = suggested.filter(|s| Some(*s) != no);
@@ -516,6 +523,7 @@ impl Database {
                     entry.image_url,
                     no,
                     added,
+                    chosen_at,
                 ])?;
                 order.push(tx.last_insert_rowid());
                 let count = seen.entry(uri).or_default();
@@ -690,17 +698,28 @@ impl Database {
     /// when matching alone would only suggest it. The same pair chosen in
     /// another playlist counts as chosen here too.
     pub fn set_item_spotify(&mut self, item_id: i64, uri: &str, chosen: bool) -> Result<()> {
+        // When it was chosen (0: before that was kept).
+        let chosen_at: Option<i64> = if chosen {
+            Some(crate::db::sync::now_ms())
+        } else {
+            self.conn.query_row(
+                "SELECT MAX(COALESCE(other.choice_at, 0)) FROM playlist_item this
+                 JOIN playlist_item other ON other.local_track_id = this.local_track_id
+                 WHERE this.id = ?1 AND other.spotify_uri = ?2
+                   AND other.match_state = 'user_matched'",
+                params![item_id, uri],
+                |row| row.get(0),
+            )?
+        };
         self.conn.execute(
             "UPDATE playlist_item SET spotify_uri = ?2, suggested_spotify = NULL,
                match_state = CASE
                  WHEN local_track_id IS NULL THEN 'spotify_only'
-                 WHEN ?3 OR EXISTS (SELECT 1 FROM playlist_item other
-                   WHERE other.local_track_id = playlist_item.local_track_id
-                     AND other.spotify_uri = ?2 AND other.match_state = 'user_matched')
-                   THEN 'user_matched'
-                 ELSE 'matched' END
+                 WHEN ?3 IS NOT NULL THEN 'user_matched'
+                 ELSE 'matched' END,
+               choice_at = CASE WHEN local_track_id IS NOT NULL THEN NULLIF(?3, 0) END
              WHERE id = ?1",
-            params![item_id, uri, chosen],
+            params![item_id, uri, chosen_at],
         )?;
         Ok(())
     }
@@ -1142,6 +1161,17 @@ mod tests {
             .collect()
     }
 
+    /// When the entries' choices were made.
+    fn choice_times(db: &Database, id: i64) -> Vec<Option<i64>> {
+        db.conn
+            .prepare("SELECT choice_at FROM playlist_item WHERE playlist_id = ?1 ORDER BY position")
+            .unwrap()
+            .query_map([id], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
     #[test]
     fn matching_sees_every_isrc_of_the_file_or_musicbrainz() {
         let mut db = Database::open_in_memory().unwrap();
@@ -1303,8 +1333,12 @@ mod tests {
         let love = items[2].suggested_track.as_ref().unwrap().record.id;
         db.choose_local_match(items[2].id, Some(love)).unwrap();
         db.pin_spotify(items[0].id).unwrap();
+        let chosen_at = choice_times(&db, id);
+        assert!(chosen_at[0].is_some() && chosen_at[2].is_some());
         db.set_spotify_items(id, &entries, &index, "snap2", 8)
             .unwrap();
+        // With their time: else an older choice of the phone would win.
+        assert_eq!(choice_times(&db, id), chosen_at);
         assert_eq!(states(&db, id)[0].1, "user_pinned_spotify");
         assert_eq!(
             states(&db, id)[2],
@@ -1776,6 +1810,9 @@ mod tests {
             db.playlist_items(other).unwrap()[0].match_state,
             "user_matched"
         );
+        let chosen_at = choice_times(&db, id);
+        assert!(chosen_at[0].is_some());
+        assert_eq!(choice_times(&db, other), chosen_at);
     }
 
     /// The phone's Spotify plays come without a length: played here, the
