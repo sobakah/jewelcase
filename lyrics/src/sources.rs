@@ -62,7 +62,10 @@ pub fn romanized_sidecar(path: &Path) -> Option<String> {
 
 fn read_text(path: &PathBuf) -> Option<String> {
     let bytes = fs::read(path).ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+    let text = String::from_utf8_lossy(&bytes);
+    // The byte order mark that programs on Windows often start a text with
+    // would hide the first line's timestamp.
+    Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
 }
 
 /// All lyrics fields of a file, in tag order.
@@ -215,4 +218,21 @@ fn sylt_to_lrc(sylt: &SynchronizedTextFrame) -> Option<String> {
         ));
     }
     (!lrc.is_empty()).then_some(lrc)
+}
+
+#[cfg(test)]
+mod byte_order_mark {
+    use super::*;
+
+    /// Programs on Windows often start a text file with U+FEFF.
+    #[test]
+    fn a_byte_order_mark_doesnt_cost_the_first_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let lrc = dir.path().join("Song.lrc");
+        fs::write(&lrc, "\u{feff}[00:01.00]First\n[00:02.00]Second\n").unwrap();
+        let text = sidecar(&dir.path().join("Song.flac"), "lrc").unwrap();
+        let lines = crate::lrc::parse(&text);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].text, "First");
+    }
 }

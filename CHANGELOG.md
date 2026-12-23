@@ -21,6 +21,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - Songs with very long file names can be pulled from a NAS.
 - Copies from a folder of the mounted NAS that can't be read at the moment aren't
   offered for removal.
+- The first line of a lyrics file saved by some Windows programs is no longer missing
+  (they start the text with an invisible mark).
 
 ## [1.4.2] — 2026-12-16
 
