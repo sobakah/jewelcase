@@ -749,6 +749,37 @@ fn a_file_changed_here_goes_to_the_trash_before_it_is_replaced() {
     );
 }
 
+/// An artist's folder moved to another disk, with a symlink in its place:
+/// the pull stays out of it.
+#[test]
+fn a_symlinked_folder_is_left_alone() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "Artist/a.flac", &data(800, 1), DEC_3);
+    put(&nas.root, "Artists/b.flac", &data(800, 2), DEC_3);
+    let here = Here::new();
+    let elsewhere = here.dir.path().join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    fs::write(elsewhere.join("a.flac"), b"my own version").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, here.music().join("Artist")).unwrap();
+    let puller = here.puller(&nas, "");
+    let result = pull(&puller);
+    assert_eq!((result.downloaded, result.failed.len()), (1, 0));
+    assert!(here.music().join("Artists/b.flac").exists());
+    assert_eq!(
+        fs::read(elsewhere.join("a.flac")).unwrap(),
+        b"my own version"
+    );
+    assert!(here.trashed().is_empty());
+    assert!(puller.plan().unwrap().nothing_to_do());
+    // The link made only after the plan: not followed either.
+    put(&nas.root, "New/c.flac", &data(800, 3), DEC_3);
+    let plan = puller.plan().unwrap();
+    std::os::unix::fs::symlink(&elsewhere, here.music().join("New")).unwrap();
+    let result = puller.run(&plan, &mut |_| {}).unwrap();
+    assert_eq!(result.failed.len(), 1);
+    assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 1);
+}
+
 /// A tag editor may keep a file's date, and new tags fit into a FLAC's
 /// padding: size and date say nothing then.
 #[test]

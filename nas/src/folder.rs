@@ -12,7 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use crate::plan::{LocalFile, RemoteFile};
-use crate::pull::{Opened, PullTarget, RemoteLibrary, RemoteListing};
+use crate::pull::{LocalListing, Opened, PullTarget, RemoteLibrary, RemoteListing};
 use crate::webdav::{DavError, WebDav};
 
 /// The prefix of a part file, beside its place: hidden, so the scan and the
@@ -51,62 +51,70 @@ pub fn is_safe_path(path: &str) -> bool {
             .all(|name| !name.is_empty() && !name.starts_with('.'))
 }
 
-/// Every file below `root` (relative, `/`-separated), as the scan sees
-/// them: hidden names, symlinks and names that aren't UTF-8 left out.
-///
-/// Also the folders and files that couldn't be read (the root as "").
-pub fn walk(root: &Path) -> io::Result<(HashMap<String, LocalFile>, Vec<String>)> {
-    let mut found = HashMap::new();
-    let mut unread = Vec::new();
-    // The root itself must be there: an unmounted share lists as nothing.
-    fs::read_dir(root)?;
-    walk_into(root, "", &mut found, &mut unread);
-    Ok((found, unread))
+/// What [`walk`] finds below a folder; paths relative to it, `/`-separated.
+#[derive(Debug, Default)]
+pub struct Walked {
+    pub files: HashMap<String, LocalFile>,
+    /// Folders and files that couldn't be read (the root as "").
+    pub unread: Vec<String>,
+    /// Symlinks to anything but a file.
+    pub links: Vec<String>,
 }
 
-fn walk_into(
-    dir: &Path,
-    prefix: &str,
-    found: &mut HashMap<String, LocalFile>,
-    unread: &mut Vec<String>,
-) {
-    let this = || prefix.trim_end_matches('/').to_owned();
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(err) => {
-            tracing::warn!("Cannot read {}: {err}", dir.display());
-            unread.push(this());
-            return;
-        }
-    };
-    for entry in entries {
-        let entry = match entry {
-            Ok(entry) => entry,
+/// Every file below `root`, as the scan sees them: hidden names, symlinks
+/// and names that aren't UTF-8 left out.
+pub fn walk(root: &Path) -> io::Result<Walked> {
+    let mut walked = Walked::default();
+    // The root itself must be there: an unmounted share lists as nothing.
+    fs::read_dir(root)?;
+    walked.add(root, "");
+    Ok(walked)
+}
+
+impl Walked {
+    fn add(&mut self, dir: &Path, prefix: &str) {
+        let this = || prefix.trim_end_matches('/').to_owned();
+        let entries = match fs::read_dir(dir) {
+            Ok(entries) => entries,
             Err(err) => {
-                tracing::warn!("Cannot read all of {}: {err}", dir.display());
-                unread.push(this());
-                continue;
+                tracing::warn!("Cannot read {}: {err}", dir.display());
+                self.unread.push(this());
+                return;
             }
         };
-        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-            continue;
-        };
-        if name.starts_with('.') {
-            continue;
-        }
-        let relative = format!("{prefix}{name}");
-        let Ok(kind) = entry.file_type() else {
-            unread.push(relative);
-            continue;
-        };
-        if kind.is_dir() {
-            walk_into(&entry.path(), &format!("{relative}/"), found, unread);
-        } else if kind.is_file() {
-            let Ok(meta) = entry.metadata() else {
-                unread.push(relative);
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(err) => {
+                    tracing::warn!("Cannot read all of {}: {err}", dir.display());
+                    self.unread.push(this());
+                    continue;
+                }
+            };
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                 continue;
             };
-            found.insert(relative, local_file(&meta));
+            if name.starts_with('.') {
+                continue;
+            }
+            let relative = format!("{prefix}{name}");
+            let Ok(kind) = entry.file_type() else {
+                self.unread.push(relative);
+                continue;
+            };
+            if kind.is_dir() {
+                self.add(&entry.path(), &format!("{relative}/"));
+            } else if kind.is_symlink() {
+                if !entry.path().is_file() {
+                    self.links.push(relative);
+                }
+            } else if kind.is_file() {
+                let Ok(meta) = entry.metadata() else {
+                    self.unread.push(relative);
+                    continue;
+                };
+                self.files.insert(relative, local_file(&meta));
+            }
         }
     }
 }
@@ -152,15 +160,21 @@ impl FolderTarget {
         }
     }
 
+    /// Where `path` is: never behind a symlink, which leads out of the
+    /// music folder.
     fn place(&self, path: &str) -> io::Result<PathBuf> {
-        if is_safe_path(path) {
-            Ok(self.root.join(path))
-        } else {
-            Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("“{path}” isn't a name the pull writes"),
-            ))
+        let refused = |why: String| Err(io::Error::new(io::ErrorKind::InvalidInput, why));
+        if !is_safe_path(path) {
+            return refused(format!("“{path}” isn't a name the pull writes"));
         }
+        let place = self.root.join(path);
+        let folders = place.ancestors().skip(1);
+        for folder in folders.take_while(|folder| *folder != self.root) {
+            if folder.is_symlink() {
+                return refused(format!("{} is a symlink", folder.display()));
+            }
+        }
+        Ok(place)
     }
 
     fn part(&self, path: &str) -> io::Result<PathBuf> {
@@ -171,8 +185,12 @@ impl FolderTarget {
 }
 
 impl PullTarget for FolderTarget {
-    fn files(&self) -> io::Result<HashMap<String, LocalFile>> {
-        Ok(walk(&self.root)?.0)
+    fn files(&self) -> io::Result<LocalListing> {
+        let walked = walk(&self.root)?;
+        Ok(LocalListing {
+            files: walked.files,
+            links: walked.links,
+        })
     }
 
     fn local(&self, path: &str) -> Option<LocalFile> {
@@ -331,7 +349,7 @@ impl MountedLibrary {
 
 impl RemoteLibrary for MountedLibrary {
     fn files(&self) -> io::Result<RemoteListing> {
-        let (files, unread) = walk(&self.root)?;
+        let Walked { files, unread, .. } = walk(&self.root)?;
         if files.is_empty() {
             // An unmounted share is an empty folder: never a reason to
             // offer the whole library as gone.
@@ -542,7 +560,7 @@ mod tests {
         assert!(dir.path().join("A/B/.jcpull-01.flac").exists());
         assert_eq!(target.part_size("A/B/01.flac"), 3);
         // Hidden: not one of the folder's files.
-        assert!(target.files().unwrap().is_empty());
+        assert!(target.files().unwrap().files.is_empty());
         {
             let mut part = target.open_part("A/B/01.flac", true).unwrap();
             part.write_all(b"de").unwrap();
@@ -550,7 +568,7 @@ mod tests {
         target.commit("A/B/01.flac", 0).unwrap();
         assert_eq!(fs::read(dir.path().join("A/B/01.flac")).unwrap(), b"abcde");
         assert_eq!(target.part_size("A/B/01.flac"), 0);
-        assert_eq!(target.files().unwrap()["A/B/01.flac"].size, 5);
+        assert_eq!(target.files().unwrap().files["A/B/01.flac"].size, 5);
         fs::write(dir.path().join("A/kept.txt"), b"mine").unwrap();
         target.remove("A/B/01.flac").unwrap();
         assert!(!dir.path().join("A/B").exists());

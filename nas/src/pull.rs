@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use serde_json::{Map, Value, json};
 
-use crate::plan::{LocalFile, PullPlan, Pulled, RemoteFile};
+use crate::plan::{LocalFile, PullPlan, Pulled, RemoteFile, is_below};
 use crate::webdav::DavError;
 
 /// Where the pull's files come from: WebDAV, a mounted share, or a fake.
@@ -35,6 +35,14 @@ pub struct RemoteListing {
     pub unread: Vec<String>,
 }
 
+/// The music folder's files, and its symlinks to folders: what's in those
+/// is elsewhere, so neither the library's scan nor the pull goes there.
+#[derive(Debug, Default)]
+pub struct LocalListing {
+    pub files: HashMap<String, LocalFile>,
+    pub links: Vec<String>,
+}
+
 pub struct Opened {
     pub reader: Box<dyn Read + Send>,
     pub partial: bool,
@@ -43,7 +51,7 @@ pub struct Opened {
 /// Where the pull writes: the music folder here, or a fake.
 pub trait PullTarget: Send + Sync {
     /// The music folder's files (not hidden ones).
-    fn files(&self) -> io::Result<HashMap<String, LocalFile>>;
+    fn files(&self) -> io::Result<LocalListing>;
 
     /// The file at `path` now, if there is one.
     fn local(&self, path: &str) -> Option<LocalFile>;
@@ -272,16 +280,22 @@ impl Puller {
                 here,
             )
         });
-        let (nas, here) = (nas?, here?);
+        let (mut nas, here) = (nas?, here?);
         tracing::debug!(
             "NAS pull: {} files there, {} here, listed in {} ms",
             nas.files.len(),
-            here.len(),
+            here.files.len(),
             start.elapsed().as_millis()
         );
+        if !here.links.is_empty() {
+            tracing::info!("NAS pull: leaving out the symlinks {:?}", here.links);
+            nas.files
+                .retain(|file| !here.links.iter().any(|link| is_below(&file.path, link)));
+            nas.unread.extend(here.links);
+        }
         Ok(PullPlan::of(
             &nas.files,
-            &here,
+            &here.files,
             &self.record.load().files,
             &nas.unread,
         ))
@@ -289,7 +303,7 @@ impl Puller {
 
     /// `NoRoom` before anything is written when there isn't room for `plan`.
     pub fn check_room(&self, plan: &PullPlan) -> Result<(), PullError> {
-        let here = self.target.files()?;
+        let here = self.target.files()?.files;
         let record = self.record.load();
         let needed: u64 = plan
             .download

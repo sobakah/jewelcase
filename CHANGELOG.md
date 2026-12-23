@@ -137,6 +137,8 @@ All notable changes to Jewelcase are documented here. The format follows
   the NAS is empty, for example because its disk is missing.
 - **The pull from a NAS** no longer takes files for deleted when the NAS's list of files
   breaks off.
+- **The pull from a NAS** leaves folders alone that are only linked into the music
+  folder. It moved their files to the trash and copied them again each time.
 
 ## [1.4.2] — 2026-12-16
 

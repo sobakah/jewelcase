@@ -76,7 +76,7 @@ pub struct PullPlan {
 }
 
 /// `path` is `folder` or something in it (the empty one: the music folder).
-fn is_below(path: &str, folder: &str) -> bool {
+pub(crate) fn is_below(path: &str, folder: &str) -> bool {
     folder.is_empty()
         || path
             .strip_prefix(folder)
