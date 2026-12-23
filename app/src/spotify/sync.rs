@@ -718,6 +718,40 @@ impl Spotify {
     /// and library songs added to linked playlists.
     async fn sync_all(&self) {
         self.flush_all().await;
+        let show_mirrors = self.settings().boolean("spotify-playlists");
+        let library = JewelcaseApplication::get().library();
+        if !self.sync_playlists(show_mirrors).await {
+            return;
+        }
+        // Also after a block on the playlists: Spotify blocks a kind of
+        // request (CONCEPT.md §9.8, the block of 20 Nov), and the client
+        // answers a kept block itself; skipping would leave Liked Songs
+        // unread for as long as a playlists block lasts.
+        if show_mirrors && self.is_connected() {
+            self.sync_liked_songs().await;
+        }
+        library.reload_playlists();
+        self.load_covers().await;
+        let editable: Vec<i64> = library
+            .db()
+            .and_then(|db| db.linked_playlists().ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| p.editable)
+            .map(|p| p.id)
+            .collect();
+        for id in editable {
+            self.resolve_entries(id, false).await;
+        }
+        self.sync_library().await;
+        self.check_new_releases();
+        // For the next matches (in the background).
+        library.lookup_isrcs();
+    }
+
+    /// The list of playlists and the songs of those that changed. False when
+    /// nothing else of the sync can work now either (offline, logged out).
+    async fn sync_playlists(&self, show_mirrors: bool) -> bool {
         let list = match self.call(|client| client.my_playlists()).await {
             Ok(list) => list,
             Err(err) => {
@@ -727,19 +761,22 @@ impl Spotify {
                 if err.is_temporary() {
                     self.retry_later_full(&err);
                 }
-                return;
+                // Spotify blocks each kind of request on its own: a wait for
+                // the playlists says nothing of Liked Songs and the rest.
+                return matches!(err, Error::RateLimited(_) | Error::Status { .. });
             }
         };
         // Disconnected while asking: nothing of that account comes back.
         if !self.is_connected() {
-            return;
+            return false;
         }
         let user = self.user_id().unwrap_or_default();
-        let show_mirrors = self.settings().boolean("spotify-playlists");
         let library = JewelcaseApplication::get().library();
         let mut to_read = Vec::new();
         {
-            let Some(mut db) = library.db() else { return };
+            let Some(mut db) = library.db() else {
+                return false;
+            };
             let linked: HashMap<String, LinkedPlaylist> = db
                 .linked_playlists()
                 .unwrap_or_default()
@@ -812,7 +849,7 @@ impl Spotify {
         library.reload_playlists();
         for (id, spotify_id, snapshot) in to_read {
             if !self.is_connected() {
-                return;
+                return false;
             }
             match self
                 .read_items(id, &spotify_id, Some(snapshot.clone()), false)
@@ -837,30 +874,7 @@ impl Spotify {
                 }
             }
         }
-        // Also after a block on the playlists: Spotify blocks a kind of
-        // request (CONCEPT.md §9.8, the block of 20 Nov), and the client
-        // answers a kept block itself; skipping would leave Liked Songs
-        // unread for as long as a playlists block lasts.
-        if show_mirrors && self.is_connected() {
-            self.sync_liked_songs().await;
-        }
-        library.reload_playlists();
-        self.load_covers().await;
-        let editable: Vec<i64> = library
-            .db()
-            .and_then(|db| db.linked_playlists().ok())
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|p| p.editable)
-            .map(|p| p.id)
-            .collect();
-        for id in editable {
-            self.resolve_entries(id, false).await;
-        }
-        self.sync_library().await;
-        self.check_new_releases();
-        // For the next matches (in the background).
-        library.lookup_isrcs();
+        true
     }
 
     /// One playlist: its changes, then a re-read if Spotify's changed.

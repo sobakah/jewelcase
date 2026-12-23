@@ -28,6 +28,8 @@ All notable changes to Jewelcase are documented here. The format follows
   letters.
 - The Spotify versions found for your songs count under *Kept on This Computer*, and go
   with Spotify's other data.
+- Liked Songs, saved albums and followed artists are still read when Spotify blocks only
+  the list of playlists for a while.
 
 ## [1.4.2] — 2026-12-16
 
