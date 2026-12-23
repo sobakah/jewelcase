@@ -757,29 +757,39 @@ impl Database {
     /// when matching alone would only suggest it. The same pair chosen in
     /// another playlist counts as chosen here too.
     pub fn set_item_spotify(&mut self, item_id: i64, uri: &str, chosen: bool) -> Result<()> {
-        // When it was chosen (0: before that was kept).
-        let chosen_at: Option<i64> = if chosen {
-            Some(crate::db::sync::now_ms())
-        } else {
-            self.conn.query_row(
+        self.set_items_spotify(&[(item_id, uri.to_owned(), chosen)])
+    }
+
+    /// [`Self::set_item_spotify`] for many entries (ID, URI, chosen).
+    pub fn set_items_spotify(&mut self, items: &[(i64, String, bool)]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut elsewhere = tx.prepare_cached(
                 "SELECT MAX(COALESCE(other.choice_at, 0)) FROM playlist_item this
                  JOIN playlist_item other ON other.local_track_id = this.local_track_id
                  WHERE this.id = ?1 AND other.spotify_uri = ?2
                    AND other.match_state = 'user_matched'",
-                params![item_id, uri],
-                |row| row.get(0),
-            )?
-        };
-        self.conn.execute(
-            "UPDATE playlist_item SET spotify_uri = ?2, suggested_spotify = NULL,
-               match_state = CASE
-                 WHEN local_track_id IS NULL THEN 'spotify_only'
-                 WHEN ?3 IS NOT NULL THEN 'user_matched'
-                 ELSE 'matched' END,
-               choice_at = CASE WHEN local_track_id IS NOT NULL THEN NULLIF(?3, 0) END
-             WHERE id = ?1",
-            params![item_id, uri, chosen_at],
-        )?;
+            )?;
+            let mut update = tx.prepare_cached(
+                "UPDATE playlist_item SET spotify_uri = ?2, suggested_spotify = NULL,
+                   match_state = CASE
+                     WHEN local_track_id IS NULL THEN 'spotify_only'
+                     WHEN ?3 IS NOT NULL THEN 'user_matched'
+                     ELSE 'matched' END,
+                   choice_at = CASE WHEN local_track_id IS NOT NULL THEN NULLIF(?3, 0) END
+                 WHERE id = ?1",
+            )?;
+            for (item, uri, chosen) in items {
+                // When it was chosen (0: before that was kept).
+                let chosen_at: Option<i64> = if *chosen {
+                    Some(crate::db::sync::now_ms())
+                } else {
+                    elsewhere.query_row(params![item, uri], |row| row.get(0))?
+                };
+                update.execute(params![item, uri, chosen_at])?;
+            }
+        }
+        tx.commit()?;
         Ok(())
     }
 

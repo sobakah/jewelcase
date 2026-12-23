@@ -1933,8 +1933,8 @@ impl Spotify {
                 tracing::warn!("Cannot link the playlist: {err}");
                 return;
             }
-            for (item, uri, chosen) in sure {
-                let _ = db.set_item_spotify(*item, uri, *chosen);
+            if let Err(err) = db.set_items_spotify(sure) {
+                tracing::warn!("Cannot store the playlist's Spotify songs: {err}");
             }
             let uris = db.spotify_uris(id).unwrap_or_default();
             let _ = db.queue_spotify_op(id, &Op::Replace { uris }.to_json(), now());
