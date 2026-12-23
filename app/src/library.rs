@@ -619,7 +619,7 @@ impl Library {
             barcode: album.upc.as_deref(),
         };
         let index = self.album_index();
-        let aliases = self.aliases().clone();
+        let aliases = self.aliases();
         // Only albums by the same artist (or with the same barcode) are
         // compared, not all of them for every Spotify album.
         let mut candidates: Vec<usize> = artist_keys(&remote_artists, &aliases)
@@ -639,7 +639,7 @@ impl Library {
         }
         candidates.sort_unstable();
         candidates.dedup();
-        candidates.into_iter().find_map(|i| {
+        let same = candidates.into_iter().filter_map(|i| {
             let entry = &index.entries[i];
             let local = AlbumFacts {
                 title: &entry.title,
@@ -648,8 +648,11 @@ impl Library {
                 tracks: entry.tracks,
                 barcode: entry.barcode.as_deref(),
             };
-            same_album(&local, &remote, &aliases).then(|| entry.group.clone())
-        })
+            Some((same_album(&local, &remote, &aliases)?, entry))
+        });
+        // The surest, and of those the first.
+        same.min_by_key(|(by, _)| std::cmp::Reverse(*by))
+            .map(|(_, entry)| entry.group.clone())
     }
 
     /// The library's albums indexed for `local_album_for` (per reload).
@@ -658,8 +661,8 @@ impl Library {
         if let Some(index) = self.imp().album_index.borrow().as_ref() {
             return index.clone();
         }
-        let aliases = self.aliases().clone();
-        let barcodes = self.imp().album_barcodes.borrow().clone();
+        let aliases = self.aliases();
+        let barcodes = self.imp().album_barcodes.borrow();
         let mut index = AlbumIndex::default();
         let store = self.albums();
         for group in

@@ -87,6 +87,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - .oga and .alac files and Opus songs in .ogg files show up in the library.
 - A playlist's cover made of four albums no longer misses an album whose cover had just
   changed.
+- Spotify albums and new releases are no longer hidden because an album you have shares
+  one word with their title.
 
 ## [1.4.2] — 2026-12-16
 

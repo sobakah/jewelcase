@@ -88,21 +88,31 @@ pub struct AlbumFacts<'a> {
     pub barcode: Option<&'a str>,
 }
 
-/// The same release (§9.8: Spotify albums that are in the library): the
-/// same barcode; or an artist in common and the titles agree (a name in
-/// brackets counts, edition notes don't matter); or an artist in common,
-/// the same year and number of songs and a word of the title in common
-/// ("樂-STAR" is "ROCK-STAR" on Spotify).
-pub fn same_album(local: &AlbumFacts, remote: &AlbumFacts, aliases: &Aliases) -> bool {
+/// What says that two albums are the same release, the surest last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SameAlbum {
+    /// An artist, the year, the number of songs and a word of the title in
+    /// common, one title being in another script ("樂-STAR" is "ROCK-STAR"
+    /// on Spotify).
+    Word,
+    /// An artist in common, and the titles agree (a name in brackets
+    /// counts, edition notes don't matter).
+    Title,
+    Barcode,
+}
+
+/// Whether these are the same release (§9.8: Spotify albums that are in the
+/// library).
+pub fn same_album(local: &AlbumFacts, remote: &AlbumFacts, aliases: &Aliases) -> Option<SameAlbum> {
     // A placeholder ("0000000000000", blank) is no barcode.
     if let (Some(a), Some(b)) = (local.barcode, remote.barcode)
         && !barcode_key(a).is_empty()
         && barcode_key(a) == barcode_key(b)
     {
-        return true;
+        return Some(SameAlbum::Barcode);
     }
     if artist_keys(local.artists, aliases).is_disjoint(&artist_keys(remote.artists, aliases)) {
-        return false;
+        return None;
     }
     // The same title is the same release only with the same version
     // ("X (Remixes)" isn't "X") and about as many songs (the single "Lover"
@@ -113,7 +123,7 @@ pub fn same_album(local: &AlbumFacts, remote: &AlbumFacts, aliases: &Aliases) ->
         || local.tracks.abs_diff(remote.tracks) <= 3.max(local.tracks.max(remote.tracks) / 5);
     if local_title.agrees(&remote_title) && local_title.notes == remote_title.notes && similar_size
     {
-        return true;
+        return Some(SameAlbum::Title);
     }
     let words = |title: &str| -> BTreeSet<String> {
         title
@@ -123,12 +133,22 @@ pub fn same_album(local: &AlbumFacts, remote: &AlbumFacts, aliases: &Aliases) ->
             .map(str::to_owned)
             .collect()
     };
-    local.year.is_some()
+    // Within one script, a common word says nothing: "Love Me", "Love You".
+    let same = (is_in_another_script(local.title) || is_in_another_script(remote.title))
+        && local.year.is_some()
         && local_title.notes == remote_title.notes
         && local.year == remote.year
         && local.tracks > 0
         && local.tracks == remote.tracks
-        && !words(local.title).is_disjoint(&words(remote.title))
+        && !words(local.title).is_disjoint(&words(remote.title));
+    same.then_some(SameAlbum::Word)
+}
+
+/// Whether a title has letters that aren't Latin ones.
+fn is_in_another_script(title: &str) -> bool {
+    title
+        .chars()
+        .any(|c| c.is_alphabetic() && !matches!(c, '\0'..='\u{24f}' | '\u{1e00}'..='\u{1eff}'))
 }
 
 /// The keys albums by these artists are compared and indexed by: each
@@ -625,6 +645,9 @@ mod tests {
     #[test]
     fn albums_are_the_same_release() {
         let aliases = Aliases::default();
+        let same_album = |local: &AlbumFacts, remote: &AlbumFacts, aliases: &Aliases| {
+            super::same_album(local, remote, aliases).is_some()
+        };
         let skz = vec!["Stray Kids".to_owned()];
         let bts = vec!["BTS".to_owned()];
         let facts = |title, artists: &'static [String], year, tracks, barcode| AlbumFacts {
@@ -700,6 +723,14 @@ mod tests {
             &facts("LOVE YOURSELF 結 'Answer'", bts, 2018, 26, None),
             &aliases
         ));
+        // A word in common isn't enough within one script.
+        assert!(!same_album(
+            &facts("Love Me", bts, 2023, 1, None),
+            &facts("Love You", bts, 2023, 1, None),
+            &aliases
+        ));
+        // The surest wins when several albums could be meant.
+        assert!(SameAlbum::Barcode > SameAlbum::Title && SameAlbum::Title > SameAlbum::Word);
     }
 
     #[test]
