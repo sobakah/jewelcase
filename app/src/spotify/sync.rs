@@ -49,10 +49,10 @@ pub struct SyncState {
     /// whether to say when some aren't on Spotify.
     resolve: Vec<(i64, bool)>,
     flush_timer: Option<glib::SourceId>,
-    retry_timer: Option<glib::SourceId>,
-    /// A full sync / these playlists' searches are to be tried again
-    /// (one retry each, not one per failure).
-    full_retry: bool,
+    /// The waiting changes / a full sync / these playlists' searches are to
+    /// be tried again (one retry each, not one per failure).
+    flush_retry: Retry,
+    full_retry: Retry,
     resolve_retry: std::collections::HashSet<i64>,
     /// Playlists whose changes wait until the user is done (reordering).
     held: std::collections::HashSet<i64>,
@@ -68,6 +68,31 @@ pub struct SyncState {
     /// Spotify playlists removed in this session, and when: Spotify's
     /// list may still show them for a moment.
     removed: Vec<(String, std::time::Instant)>,
+}
+
+/// A retry to come: its timer, and when it's due.
+#[derive(Default)]
+struct Retry(Option<(glib::SourceId, std::time::Instant)>);
+
+impl Retry {
+    /// Runs `retry` in `delay_s` seconds, unless one is due sooner already
+    /// (a block of hours doesn't hold up what is worth trying in a minute).
+    fn set(&mut self, delay_s: u32, retry: impl FnOnce() + 'static) {
+        let due = std::time::Instant::now() + std::time::Duration::from_secs(delay_s.into());
+        if let Some((timer, before)) = self.0.take() {
+            if before <= due {
+                self.0 = Some((timer, before));
+                return;
+            }
+            timer.remove();
+        }
+        self.0 = Some((glib::timeout_add_seconds_local_once(delay_s, retry), due));
+    }
+
+    /// Its timer ran: called first of all by the `retry` given to `set`.
+    fn done(&mut self) {
+        self.0 = None;
+    }
 }
 
 /// "Create on Spotify", once the user said yes.
@@ -659,16 +684,13 @@ impl Spotify {
 
     /// Reading playlists stopped (offline, too many requests): try again.
     fn retry_later_full(&self, err: &Error) {
-        if std::mem::replace(&mut self.imp().sync.borrow_mut().full_retry, true) {
-            return;
-        }
-        glib::timeout_add_seconds_local_once(
+        self.imp().sync.borrow_mut().full_retry.set(
             retry_delay(err),
             glib::clone!(
                 #[weak(rename_to = spotify)]
                 self,
                 move || {
-                    spotify.imp().sync.borrow_mut().full_retry = false;
+                    spotify.imp().sync.borrow_mut().full_retry.done();
                     spotify.sync_soon();
                 }
             ),
@@ -676,22 +698,20 @@ impl Spotify {
     }
 
     fn retry_later(&self, err: &Error) {
-        let mut state = self.imp().sync.borrow_mut();
-        if state.retry_timer.is_some() {
-            return;
-        }
-        state.retry_timer = Some(glib::timeout_add_seconds_local_once(
+        self.imp().sync.borrow_mut().flush_retry.set(
             retry_delay(err),
             glib::clone!(
                 #[weak(rename_to = spotify)]
                 self,
                 move || {
-                    spotify.imp().sync.borrow_mut().retry_timer = None;
-                    spotify.imp().sync.borrow_mut().flush = true;
+                    let mut state = spotify.imp().sync.borrow_mut();
+                    state.flush_retry.done();
+                    state.flush = true;
+                    drop(state);
                     spotify.run_jobs();
                 }
             ),
-        ));
+        );
     }
 
     /// Everything: waiting changes, the list, changed playlists, covers,
