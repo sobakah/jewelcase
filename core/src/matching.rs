@@ -474,10 +474,11 @@ fn album_key(album: &str) -> String {
     Title::parse(album).base
 }
 
+/// By the names of `tags::format_name`.
 fn quality(format: &str) -> u8 {
     match format {
-        "FLAC" | "ALAC" | "WAV" | "AIFF" => 3,
-        "MPEG-4" | "Opus" | "Vorbis" => 2,
+        "FLAC" | "WAV" | "AIFF" | "WavPack" | "APE" => 3,
+        "MPEG-4" | "Opus" | "Ogg Vorbis" => 2,
         _ => 1,
     }
 }
@@ -539,6 +540,13 @@ mod tests {
                 &aliases
             )
         );
+    }
+
+    #[test]
+    fn better_formats_win() {
+        assert_eq!(quality("WavPack"), quality("FLAC"));
+        assert!(quality("FLAC") > quality("Ogg Vorbis"));
+        assert!(quality("Ogg Vorbis") > quality("MP3"));
     }
 
     #[test]
