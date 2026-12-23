@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
+use super::spotify::store_stream;
 use super::{Database, Result, StreamInfo};
 
 /// The sync files' format and version this reads and writes.
@@ -125,23 +126,34 @@ impl Database {
         if playlists_changed {
             self.relink_playlists()?;
         }
+        // Each kind in one transaction: committing entry by entry is slow.
+        let tx = self.conn.unchecked_transaction()?;
         for choice in list(file, "choices") {
             self.merge_choice(choice, folders)?;
         }
+        tx.commit()?;
+        let tx = self.conn.unchecked_transaction()?;
         for release in list(file, "isrcs") {
             self.merge_release(release)?;
         }
+        tx.commit()?;
+        let tx = self.conn.unchecked_transaction()?;
         for lyrics in list(file, "lyrics") {
             self.merge_lyrics(lyrics)?;
         }
-        self.merge_plays(list(file, "plays"), device, folders)
+        tx.commit()?;
+        let tx = self.conn.unchecked_transaction()?;
+        self.merge_plays(list(file, "plays"), device, folders)?;
+        tx.commit()?;
+        self.relink_plays()?;
+        Ok(())
     }
 
     // Choices ------------------------------------------------------------------------------
 
     /// A choice for a Spotify song: applied to every playlist entry of the song when newer than
     /// this side's (Jewelcase keeps choices per entry).
-    fn merge_choice(&mut self, choice: &Value, folders: &[PathBuf]) -> Result<()> {
+    fn merge_choice(&self, choice: &Value, folders: &[PathBuf]) -> Result<()> {
         let Some(uri) = str_of(choice, "uri") else {
             return Ok(());
         };
@@ -201,7 +213,7 @@ impl Database {
 
     // ISRCs and lyrics -----------------------------------------------------------------------
 
-    fn merge_release(&mut self, release: &Value) -> Result<()> {
+    fn merge_release(&self, release: &Value) -> Result<()> {
         let Some(id) = str_of(release, "release") else {
             return Ok(());
         };
@@ -217,8 +229,8 @@ impl Database {
         if mine.is_some_and(|m| checked <= m) {
             return Ok(());
         }
-        let tx = self.conn.transaction()?;
-        tx.execute("DELETE FROM mb_isrc WHERE release = ?1", [id])?;
+        self.conn
+            .execute("DELETE FROM mb_isrc WHERE release = ?1", [id])?;
         for entry in list(release, "isrcs") {
             let (Some(disc), Some(number), Some(isrc)) = (
                 entry.get(0).and_then(Value::as_i64),
@@ -230,20 +242,19 @@ impl Database {
             ) else {
                 continue;
             };
-            tx.execute(
+            self.conn.execute(
                 "INSERT OR IGNORE INTO mb_isrc (release, disc, number, isrc) VALUES (?1, ?2, ?3, ?4)",
                 params![id, disc, number, isrc.to_uppercase()],
             )?;
         }
-        tx.execute(
+        self.conn.execute(
             "INSERT OR REPLACE INTO mb_isrc_release (release, checked) VALUES (?1, ?2)",
             params![id, checked],
         )?;
-        tx.commit()?;
         Ok(())
     }
 
-    fn merge_lyrics(&mut self, lyrics: &Value) -> Result<()> {
+    fn merge_lyrics(&self, lyrics: &Value) -> Result<()> {
         let Some(uri) = str_of(lyrics, "uri") else {
             return Ok(());
         };
@@ -278,7 +289,7 @@ impl Database {
 
     /// The other device's plays this side hasn't got (nor deleted), kept with their id, and
     /// linked to the song here: by its path, else its Spotify URI, else its title and artist.
-    fn merge_plays(&mut self, plays: &[Value], device: &Device, folders: &[PathBuf]) -> Result<()> {
+    fn merge_plays(&self, plays: &[Value], device: &Device, folders: &[PathBuf]) -> Result<()> {
         let mine = format!("{}:", device.id);
         // Read before without finding their song (the URI was ignored once).
         let unlinked: HashSet<String> = {
@@ -335,13 +346,12 @@ impl Database {
                 ],
             )?;
         }
-        self.relink_plays()?;
         Ok(())
     }
 
     /// The Spotify song of the other device's play, as a song to stream here. One not met yet
     /// has no length or picture: Spotify is asked for them when it's shown.
-    fn played_stream(&mut self, play: &Value) -> Result<Option<i64>> {
+    fn played_stream(&self, play: &Value) -> Result<Option<i64>> {
         let Some(uri) = str_of(play, "uri").filter(|uri| uri.starts_with("spotify:track:")) else {
             return Ok(None);
         };
@@ -362,7 +372,7 @@ impl Database {
             album: str_of(play, "album").map(str::to_owned),
             ..StreamInfo::default()
         };
-        self.stream_track_id(&song).map(Some)
+        Ok(Some(store_stream(&self.conn, &song)?))
     }
 
     // Playlists --------------------------------------------------------------------------------
