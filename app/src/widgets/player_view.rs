@@ -746,6 +746,11 @@ impl PlayerView {
             imp.updating.set(true);
             other.set_active(false);
             imp.updating.set(false);
+            // The queue opened while the lyrics were closed for a song
+            // without any: it stays when they could come back.
+            if !imp.pane_auto.get() {
+                imp.lyrics_suspended.set(false);
+            }
         }
         if !imp.pane_auto.get() {
             let player = JewelcaseApplication::get().player();

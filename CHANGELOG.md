@@ -195,6 +195,7 @@ All notable changes to Jewelcase are documented here. The format follows
   missing on Spotify.
 - “And … more songs” no longer shows above the queue of a Spotify device.
 - A Spotify artist's page opened before Spotify is connected fills itself once it is.
+- The queue you open while a song has no lyrics stays open when the next one has some.
 
 ## [1.4.2] — 2026-12-16
 
