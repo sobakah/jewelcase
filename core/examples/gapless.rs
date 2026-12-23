@@ -34,8 +34,9 @@ fn main() {
     for _ in 0..steps {
         std::thread::sleep(Duration::from_millis(500));
         while let Ok(event) = events.try_recv() {
-            player.handle_event(&event);
-            if event != PlayerEvent::AsyncDone {
+            if let Some(event) = player.take_event(event)
+                && event != PlayerEvent::AsyncDone
+            {
                 println!("event {event:?}");
             }
         }

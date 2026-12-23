@@ -347,16 +347,10 @@ impl Player {
 
     /// An engine's event: its own bookkeeping, then the player's — only for
     /// the engine that plays (one fading out has ended already).
-    fn engine_event(&self, index: usize, event: PlayerEvent) {
-        if let Some(engine) = self.engine_at(index) {
-            // A hand-over for a song replaced meanwhile (Next pressed in
-            // its last seconds): GStreamer dropped it.
-            if engine.is_stale(&event) {
-                return;
-            }
-            engine.handle_event(&event);
-        }
-        if index == self.imp().active.get() {
+    fn engine_event(&self, index: usize, event: playback::EngineEvent) {
+        if let Some(event) = self.engine_at(index).and_then(|e| e.take_event(event))
+            && index == self.imp().active.get()
+        {
             self.handle_event(event);
         }
     }
@@ -1760,7 +1754,7 @@ impl Player {
     fn handle_event(&self, event: PlayerEvent) {
         let imp = self.imp();
         match event {
-            PlayerEvent::NextQueued(uid, _) => imp.pending_next.set(Some(uid)),
+            PlayerEvent::NextQueued(uid) => imp.pending_next.set(Some(uid)),
             PlayerEvent::StreamStarted => {
                 if let Some(uid) = imp.pending_next.take() {
                     let found = imp.queue.borrow_mut().start_handed_over(uid);

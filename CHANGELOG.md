@@ -200,6 +200,8 @@ All notable changes to Jewelcase are documented here. The format follows
   player's does.
 - **Spotify Soloist started by Jewelcase** no longer stops by itself after a short
   while.
+- **A file that's missing or broken** no longer takes up to five good songs after it
+  with it.
 
 ## [1.4.2] — 2026-12-16
 

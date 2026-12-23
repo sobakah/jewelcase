@@ -37,15 +37,22 @@ pub const PREAMP_DB: f64 = 4.0;
 pub enum PlayerEvent {
     /// A new stream started playing (after `load` or a gapless switch).
     StreamStarted,
-    /// The next item was handed to playbin for gapless playback: its uid
-    /// and the load it followed ([`Player::is_stale`]).
-    NextQueued(u64, u64),
+    /// The next item was handed to playbin for gapless playback: its uid.
+    NextQueued(u64),
     /// A state change or seek finished; the position is valid now.
     AsyncDone,
     /// The stream's length is known now, or estimated anew.
     DurationChanged,
     EndOfStream,
     Error(String),
+}
+
+/// An event as it comes from GStreamer's threads, with the load it belongs
+/// to ([`Player::take_event`]).
+#[derive(Debug)]
+pub struct EngineEvent {
+    load: u64,
+    event: PlayerEvent,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -125,20 +132,26 @@ pub struct Player {
     pending_seek_ms: Mutex<Option<u64>>,
     /// Play once there (it waits paused, so its start isn't heard).
     play_after_seek: Mutex<bool>,
-    /// Counts loads, so a hand-over meant for a song replaced meanwhile
-    /// can be told apart ([`Player::is_stale`]).
+    /// Counts loads (and stops), so what a song replaced meanwhile still
+    /// reports can be told apart ([`Player::take_event`]).
     loads: Arc<AtomicU64>,
     replaygain: Mutex<bool>,
 }
 
 impl Player {
-    pub fn new() -> Result<(Self, async_channel::Receiver<PlayerEvent>), PlaybackError> {
+    pub fn new() -> Result<(Self, async_channel::Receiver<EngineEvent>), PlaybackError> {
+        // JEWELCASE_SILENT=1 plays into a fakesink (in real time) for tests.
+        Self::with_output(std::env::var_os("JEWELCASE_SILENT").is_some())
+    }
+
+    fn with_output(
+        silent: bool,
+    ) -> Result<(Self, async_channel::Receiver<EngineEvent>), PlaybackError> {
         gst::init()?;
         let playbin = gst::ElementFactory::make("playbin3").build()?;
         // Audio only: no video sinks for cover art streams.
         playbin.set_property_from_str("flags", "audio+soft-volume");
-        // JEWELCASE_SILENT=1 plays into a fakesink (in real time) for tests.
-        if std::env::var_os("JEWELCASE_SILENT").is_some() {
+        if silent {
             let sink = gst::ElementFactory::make("fakesink")
                 .property("sync", true)
                 .build()?;
@@ -185,6 +198,7 @@ impl Player {
         let bus = playbin.bus().expect("playbin has a bus");
         let started_state = gapless.clone();
         let bus_tx = tx.clone();
+        let bus_loads = loads.clone();
         let spectrum: Arc<Mutex<SpectrumQueue>> = Arc::default();
         let spectrum_queue = spectrum.clone();
         bus.set_sync_handler(move |_, message| {
@@ -218,7 +232,8 @@ impl Player {
                 _ => None,
             };
             if let Some(event) = event {
-                let _ = bus_tx.send_blocking(event);
+                let load = bus_loads.load(Ordering::SeqCst);
+                let _ = bus_tx.send_blocking(EngineEvent { load, event });
             }
             gst::BusSyncReply::Drop
         });
@@ -243,7 +258,8 @@ impl Player {
                 }
                 playbin.set_property("uri", &uri);
                 let load = load_count.load(Ordering::SeqCst);
-                let _ = tx.send_blocking(PlayerEvent::NextQueued(uid, load));
+                let event = PlayerEvent::NextQueued(uid);
+                let _ = tx.send_blocking(EngineEvent { load, event });
             }
             None
         });
@@ -267,10 +283,16 @@ impl Player {
         Ok((player, rx))
     }
 
-    /// Lets the player react to its own events; call it for every event
-    /// before handling it.
-    pub fn handle_event(&self, event: &PlayerEvent) {
-        if *event == PlayerEvent::AsyncDone {
+    /// Every event goes through here first: the player reacts to its own,
+    /// and one that belongs to a song replaced or stopped since is dropped.
+    /// GStreamer reports a file that can't be played several times (a
+    /// missing one six times), and each would skip another song.
+    pub fn take_event(&self, event: EngineEvent) -> Option<PlayerEvent> {
+        let EngineEvent { load, event } = event;
+        if load != self.loads.load(Ordering::SeqCst) {
+            return None;
+        }
+        if event == PlayerEvent::AsyncDone {
             // How far the sink plays behind: frames wait that long.
             let mut query = gst::query::Latency::new();
             if self.playbin.query(&mut query) {
@@ -280,7 +302,7 @@ impl Player {
                 }
             }
         }
-        if *event == PlayerEvent::AsyncDone
+        if event == PlayerEvent::AsyncDone
             && let Some(ms) = self.pending_seek_ms.lock().ok().and_then(|mut s| s.take())
         {
             self.seek(ms);
@@ -292,25 +314,20 @@ impl Player {
                 self.set_state(gst::State::Playing);
             }
         }
-    }
-
-    /// A hand-over ([`PlayerEvent::NextQueued`]) that followed a song
-    /// replaced since by another `load`: GStreamer dropped it with that
-    /// song, so it must be ignored.
-    pub fn is_stale(&self, event: &PlayerEvent) -> bool {
-        matches!(event, PlayerEvent::NextQueued(_, load) if *load != self.loads.load(Ordering::SeqCst))
+        Some(event)
     }
 
     /// Starts `uri` from `start_ms`, playing or paused. From a later
     /// position it waits paused until it's there, then plays, so its
     /// start isn't heard first.
     pub fn load(&self, uri: &str, start_ms: u64, play: bool) {
-        self.loads.fetch_add(1, Ordering::SeqCst);
         self.set_next(None);
+        let _ = self.playbin.set_state(gst::State::Ready);
+        // Only now: until its threads have stopped, the song before reports.
+        self.loads.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut pending) = self.pending_gain.lock() {
             *pending = None;
         }
-        let _ = self.playbin.set_state(gst::State::Ready);
         self.clear_spectrum();
         let replaygain = self.replaygain.lock().map_or(true, |r| *r);
         let filter = if replaygain {
@@ -373,6 +390,7 @@ impl Player {
             *after = false;
         }
         self.set_state(gst::State::Ready);
+        self.loads.fetch_add(1, Ordering::SeqCst);
     }
 
     fn set_state(&self, state: gst::State) {
@@ -669,6 +687,61 @@ mod tests {
             rate: 48_000,
         };
         assert_eq!(spectrum_bars(&empty, 5), vec![0.0; 5]);
+    }
+
+    /// A second of silence, as a WAV file.
+    fn write_silence(path: &std::path::Path) {
+        const BYTES: u32 = 8_000 * 2;
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((36 + BYTES).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16u32.to_le_bytes());
+        // PCM, one channel, 8000 samples of 2 bytes a second.
+        wav.extend([1u16, 1].iter().flat_map(|n| n.to_le_bytes()));
+        wav.extend([8_000u32, BYTES].iter().flat_map(|n| n.to_le_bytes()));
+        wav.extend([2u16, 16].iter().flat_map(|n| n.to_le_bytes()));
+        wav.extend(b"data");
+        wav.extend(BYTES.to_le_bytes());
+        wav.resize(wav.len() + BYTES as usize, 0);
+        std::fs::write(path, wav).unwrap();
+    }
+
+    /// GStreamer reports a missing file several times: the song loaded
+    /// after the first report was skipped by the second, and so on.
+    #[test]
+    fn a_missing_file_fails_only_once() {
+        // GStreamer's elements aren't installed (a build container).
+        let Ok((player, events)) = Player::with_output(true) else {
+            return;
+        };
+        let dir = tempfile::TempDir::new().unwrap();
+        let good = dir.path().join("good.wav");
+        write_silence(&good);
+        player.load(&file_uri(&dir.path().join("missing.wav")).unwrap(), 0, true);
+        // All its reports are there before the first one is handled.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(events.len() > 1, "{} reports", events.len());
+        while !matches!(
+            player.take_event(events.recv_blocking().unwrap()),
+            Some(PlayerEvent::Error(_))
+        ) {}
+        player.load(&file_uri(&good).unwrap(), 0, true);
+        // The good song plays to its end, without an error.
+        loop {
+            match player.take_event(events.recv_blocking().unwrap()) {
+                Some(PlayerEvent::EndOfStream) => break,
+                Some(PlayerEvent::Error(err)) => panic!("the next song failed: {err}"),
+                _ => {}
+            }
+        }
+
+        // The last song: nothing follows, playback stops.
+        player.load(&file_uri(&dir.path().join("missing.wav")).unwrap(), 0, true);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        player.stop();
+        while let Ok(event) = events.try_recv() {
+            assert_eq!(player.take_event(event), None);
+        }
     }
 
     /// rgvolume's target gain after a tag event with these tags.
