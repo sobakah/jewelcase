@@ -781,7 +781,17 @@ fn download(release: &Release) -> Result<PathBuf, String> {
             return Err(gettext("The download failed"));
         }
     } else {
-        let mut response = agent().get(&asset.url).call().map_err(|e| e.to_string())?;
+        // The whole package may take longer than an answer may; only a
+        // connection that stalls is given up.
+        let mut response = agent()
+            .get(&asset.url)
+            .config()
+            .timeout_global(None)
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_per_read(Some(Duration::from_secs(60)))
+            .build()
+            .call()
+            .map_err(|e| e.to_string())?;
         let mut bytes = Vec::new();
         response
             .body_mut()

@@ -157,6 +157,8 @@ All notable changes to Jewelcase are documented here. The format follows
   had been added with the folder chooser.
 - While the offer to sync with a phone was shown, all other messages were held back,
   also those with Undo.
+- An update couldn't be downloaded over a slow connection: it was given up after 30
+  seconds.
 
 ## [1.4.2] — 2026-12-16
 
