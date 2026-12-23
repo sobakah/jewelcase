@@ -81,6 +81,8 @@ All notable changes to Jewelcase are documented here. The format follows
   "[Verse 1: Name]".
 - Of several copies of a song, Spotify playlists now prefer WavPack, APE and Ogg Vorbis
   files over MP3.
+- Importing an M3U playlist from an older Windows program finds songs with accented
+  letters in their names.
 
 ## [1.4.2] — 2026-12-16
 

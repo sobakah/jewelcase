@@ -4,6 +4,7 @@
 //! album, duration); matching them to library tracks is the database's
 //! job, the same way playlist entries are re-linked after files move.
 
+use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};
 
 use quick_xml::events::Event;
@@ -56,7 +57,7 @@ impl Format {
 /// entries.
 pub fn read(path: &Path) -> Result<(String, Vec<Entry>), PlaylistFileError> {
     let bytes = std::fs::read(path)?;
-    let text = String::from_utf8_lossy(&bytes);
+    let text = decode(&bytes);
     let base = path.parent().unwrap_or(Path::new("/"));
     let file_name = path
         .file_stem()
@@ -68,6 +69,27 @@ pub fn read(path: &Path) -> Result<(String, Vec<Entry>), PlaylistFileError> {
         Ok((title.unwrap_or(file_name), entries))
     } else {
         Ok((file_name, parse_m3u(&text, base)))
+    }
+}
+
+/// UTF-8, else Windows-1252: what M3U files of older Windows programs are in.
+fn decode(bytes: &[u8]) -> Cow<'_, str> {
+    // 0x80 to 0x9F; the rest is as in Unicode.
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.into(),
+        Err(_) => bytes
+            .iter()
+            .map(|&b| match b {
+                0x80..=0x9f => HIGH[usize::from(b - 0x80)],
+                _ => char::from(b),
+            })
+            .collect::<String>()
+            .into(),
     }
 }
 
@@ -338,6 +360,18 @@ mod tests {
         assert_eq!(entries[1].duration_ms, None);
         assert_eq!(entries[2].location, Some(PathBuf::from("/m/A B/cä.mp3")));
         assert_eq!(entries[3].location, None);
+    }
+
+    #[test]
+    fn m3u_of_an_older_windows_program() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Mix.m3u");
+        std::fs::write(&path, b"#EXTINF:200,Bj\xf6rk - It\x92s\nBj\xf6rk.flac\n").unwrap();
+        let (name, entries) = read(&path).unwrap();
+        assert_eq!(name, "Mix");
+        assert_eq!(entries[0].artist.as_deref(), Some("Björk"));
+        assert_eq!(entries[0].title.as_deref(), Some("It’s"));
+        assert_eq!(entries[0].location, Some(dir.path().join("Björk.flac")));
     }
 
     #[test]
