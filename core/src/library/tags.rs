@@ -127,7 +127,8 @@ pub fn read_tags(path: &Path) -> Result<(TrackTags, Option<Vec<u8>>), TagError> 
     Ok((tags, cover))
 }
 
-/// The embedded front cover (or the first picture) of a file.
+/// The embedded front cover (or the first picture) of a file; pictures
+/// without data don't count.
 pub fn read_front_cover(path: &Path) -> Result<Option<Vec<u8>>, TagError> {
     let tagged = lofty::read_from_path(path)?;
     Ok(tagged
@@ -137,11 +138,10 @@ pub fn read_front_cover(path: &Path) -> Result<Option<Vec<u8>>, TagError> {
 }
 
 fn front_cover(tag: &Tag) -> Option<Vec<u8>> {
-    let pictures = tag.pictures();
-    pictures
-        .iter()
+    let pictures = || tag.pictures().iter().filter(|p| !p.data().is_empty());
+    pictures()
         .find(|p| p.pic_type() == PictureType::CoverFront)
-        .or_else(|| pictures.first())
+        .or_else(|| pictures().next())
         .map(|p| p.data().to_vec())
 }
 
@@ -561,6 +561,18 @@ mod tests {
             message.len() > "cannot read tags: failed to parse file".len(),
             "{message}"
         );
+    }
+
+    #[test]
+    fn an_empty_picture_is_no_cover() {
+        use lofty::picture::Picture;
+        let picture =
+            |data: &[u8], pic_type| Picture::unchecked(data.to_vec()).pic_type(pic_type).build();
+        let mut tag = Tag::new(lofty::tag::TagType::Id3v2);
+        tag.push_picture(picture(b"", PictureType::CoverFront));
+        assert_eq!(front_cover(&tag), None);
+        tag.push_picture(picture(b"back", PictureType::CoverBack));
+        assert_eq!(front_cover(&tag).as_deref(), Some(&b"back"[..]));
     }
 
     #[test]

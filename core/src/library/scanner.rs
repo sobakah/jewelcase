@@ -590,6 +590,7 @@ fn make_covers(
     }
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
+    let made = AtomicUsize::new(0);
     thread::scope(|scope| {
         for _ in 0..workers().min(total).min(4) {
             scope.spawn(|| {
@@ -598,8 +599,11 @@ fn make_covers(
                     let Some((key, track)) = missing.get(index) else {
                         break;
                     };
-                    if let Err(err) = make_cover(covers, key, track) {
-                        tracing::warn!("No cover for {}: {err}", track.display());
+                    match make_cover(covers, key, track) {
+                        Ok(()) => {
+                            made.fetch_add(1, Ordering::Relaxed);
+                        }
+                        Err(err) => tracing::warn!("No cover for {}: {err}", track.display()),
                     }
                     let done = done.fetch_add(1, Ordering::Relaxed) + 1;
                     progress(ScanProgress::Covers { done, total });
@@ -607,7 +611,7 @@ fn make_covers(
             });
         }
     });
-    Ok(total)
+    Ok(made.into_inner())
 }
 
 fn make_cover(covers: &CoverCache, key: &str, track: &Path) -> Result<(), String> {
@@ -689,6 +693,22 @@ mod tests {
         )
         .unwrap();
         assert!(summary.regrouped);
+    }
+
+    /// Else the library would be read again after every scan.
+    #[test]
+    fn a_cover_that_cant_be_decoded_isnt_counted() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut db = Database::open_in_memory().unwrap();
+        let covers = CoverCache::new(dir.path().join("covers"));
+        let music = dir.path().join("Music");
+        fs::create_dir_all(&music).unwrap();
+        wav(&music.join("a.wav"));
+        fs::write(music.join("cover.jpg"), b"not a picture").unwrap();
+        let aliases = Aliases::default();
+        let summary = scan(&mut db, &[music], &aliases, &covers, false, &|_| {}).unwrap();
+        assert_eq!(db.album_cover_sources().unwrap().len(), 1);
+        assert_eq!(summary.covers_made, 0);
     }
 
     #[test]

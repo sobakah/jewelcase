@@ -73,6 +73,9 @@ All notable changes to Jewelcase are documented here. The format follows
 - New releases are no longer missed when Deezer lists a release without a title.
 - Artists whose Wikidata entry was merged with another one get their biography and
   portrait.
+- One damaged cover no longer makes Jewelcase read the whole library again after every
+  check of the music folder.
+- An empty picture in a song's tags no longer hides the cover in its folder.
 
 ## [1.4.2] — 2026-12-16
 
