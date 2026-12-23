@@ -129,8 +129,8 @@ pub struct ArtistInfo {
     pub bio: Option<String>,
     /// In priority order: Deezer, then Wikimedia Commons.
     pub portraits: Vec<PortraitCandidate>,
-    /// A portrait source couldn't be asked (offline, Deezer's quota):
-    /// worth trying again soon.
+    /// A source couldn't be asked (offline, Deezer's quota): worth trying
+    /// again soon.
     pub incomplete: bool,
 }
 
@@ -176,7 +176,9 @@ impl Client {
             }
         }
         // Deezer goes by name: also for artists MusicBrainz doesn't know.
-        (info.portraits, info.incomplete) = self.portrait_candidates(query, &info.links, providers);
+        let (portraits, incomplete) = self.portrait_candidates(query, &info.links, providers);
+        info.portraits = portraits;
+        info.incomplete |= incomplete;
         Ok(info)
     }
 
@@ -193,7 +195,10 @@ impl Client {
         if providers.wikidata && info.links.wikidata_id.is_none() {
             match self.wikidata_by_mbid(mbid) {
                 Ok(qid) => info.links.wikidata_id = qid,
-                Err(err) => tracing::info!("Wikidata search for {mbid} failed: {err}"),
+                Err(err) => {
+                    tracing::info!("Wikidata search for {mbid} failed: {err}");
+                    info.incomplete |= !err.is_refused();
+                }
             }
         }
         if providers.wikidata
@@ -206,13 +211,19 @@ impl Client {
                         wikidata.wikipedia_url.or(info.links.wikipedia_url.take());
                     info.links.commons_file = wikidata.image_file;
                 }
-                Err(err) => tracing::info!("Wikidata lookup of {qid} failed: {err}"),
+                Err(err) => {
+                    tracing::info!("Wikidata lookup of {qid} failed: {err}");
+                    info.incomplete |= !err.is_refused();
+                }
             }
             if let Some(url) = &info.links.wikipedia_url {
-                info.bio = self.wikipedia_summary(url).unwrap_or_else(|err| {
-                    tracing::info!("Wikipedia summary failed: {err}");
-                    None
-                });
+                match self.wikipedia_summary(url) {
+                    Ok(bio) => info.bio = bio,
+                    Err(err) => {
+                        tracing::info!("Wikipedia summary failed: {err}");
+                        info.incomplete |= !err.is_refused();
+                    }
+                }
             }
         }
         Ok(())

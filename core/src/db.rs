@@ -1040,10 +1040,16 @@ impl Database {
         Ok(())
     }
 
-    /// Forgets the lookup result, so the next lookup starts over.
+    /// Forgets the lookup result, so the next lookup starts over. With the
+    /// artist the user chose (`mbid`), the other one's biography goes too.
     pub fn reset_artist_lookup(&mut self, artist_id: i64, mbid: Option<&str>) -> Result<()> {
         self.conn.execute(
-            "UPDATE artist SET lookup_state = NULL, looked_up = NULL, lookup_mbid = ?2 WHERE id = ?1",
+            "UPDATE artist SET lookup_state = NULL, looked_up = NULL, lookup_mbid = ?2,
+               wikidata_id = iif(?2 IS NULL, wikidata_id, NULL),
+               wikipedia_url = iif(?2 IS NULL, wikipedia_url, NULL),
+               website = iif(?2 IS NULL, website, NULL),
+               bio = iif(?2 IS NULL, bio, NULL)
+             WHERE id = ?1",
             params![artist_id, mbid],
         )?;
         Ok(())
@@ -3360,6 +3366,25 @@ mod tests {
         // A file that can't be analyzed isn't tried again.
         db.save_analysis("bad", None, 6).unwrap();
         assert!(db.has_analysis("bad").unwrap());
+    }
+
+    #[test]
+    fn choosing_another_artist_forgets_the_biography() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.upsert_tracks(&[file("/m/a/01.flac", "1", "One", 1)], 1)
+            .unwrap();
+        rebuild(&mut db);
+        let id = db.artists().unwrap()[0].id;
+        let meta = ArtistMeta {
+            bio: Some("A band.".into()),
+            ..ArtistMeta::default()
+        };
+        db.set_artist_meta(id, &meta).unwrap();
+        let bio = |db: &Database| db.artist(id).unwrap().unwrap().meta.bio;
+        db.reset_artist_lookup(id, None).unwrap();
+        assert_eq!(bio(&db), meta.bio);
+        db.reset_artist_lookup(id, Some("other")).unwrap();
+        assert_eq!(bio(&db), None);
     }
 
     #[test]

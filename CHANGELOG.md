@@ -66,6 +66,8 @@ All notable changes to Jewelcase are documented here. The format follows
   online information is turned off for longer than a month.
 - Songs on a drive or network folder that wasn't mounted when Jewelcase started are
   analysed once it is there.
+- An artist's biography and links no longer disappear for a month when Wikidata or
+  Wikipedia doesn't answer.
 
 ## [1.4.2] — 2026-12-16
 

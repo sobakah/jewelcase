@@ -14,7 +14,7 @@ use jewelcase_core::db::{ArtistMeta, Database, SpotifyArtistBio};
 use jewelcase_core::library::covers::{self, CoverCache};
 use jewelcase_core::library::grouping::album_folder;
 use jewelcase_metadata::{
-    ArtistQuery, Candidate, Client, Identity, Links, PortraitCandidate, Providers,
+    ArtistInfo, ArtistQuery, Candidate, Client, Identity, Links, PortraitCandidate, Providers,
 };
 
 use crate::config;
@@ -489,15 +489,10 @@ impl Worker {
                         }
                         .into(),
                     );
-                    if let Identity::Found(mbid) = info.identity {
-                        meta.lookup_mbid = Some(mbid);
+                    if let Identity::Found(mbid) = &info.identity {
+                        meta.lookup_mbid = Some(mbid.clone());
                     }
-                    // The ID found earlier stays unless Wikidata has one.
-                    info.links.spotify_id = info
-                        .links
-                        .spotify_id
-                        .take()
-                        .or(artist.meta.spotify_id.clone());
+                    keep_known(&mut info, &artist.meta);
                     // Spotify's picture first (by that ID, else by name).
                     let mut spotify_missing = false;
                     if let Some(client) = spotify {
@@ -888,6 +883,23 @@ impl Worker {
     }
 }
 
+/// Fills in what an earlier lookup found: the Spotify ID unless Wikidata
+/// has one, and the biography and links while a source can't be asked.
+fn keep_known(info: &mut ArtistInfo, earlier: &ArtistMeta) {
+    fn keep(new: &mut Option<String>, earlier: &Option<String>) {
+        if new.is_none() {
+            new.clone_from(earlier);
+        }
+    }
+    keep(&mut info.links.spotify_id, &earlier.spotify_id);
+    if info.incomplete && matches!(info.identity, Identity::Found(_)) {
+        keep(&mut info.links.wikidata_id, &earlier.wikidata_id);
+        keep(&mut info.links.website, &earlier.website);
+        keep(&mut info.links.wikipedia_url, &earlier.wikipedia_url);
+        keep(&mut info.bio, &earlier.bio);
+    }
+}
+
 /// What is known of an artist, with the local portrait if there is one.
 fn with_local_portrait(earlier: &ArtistMeta, local: Option<String>) -> ArtistMeta {
     let mut meta = earlier.clone();
@@ -1010,6 +1022,24 @@ mod tests {
             wikipedia_url: found.then(|| "https://de.wikipedia.org/wiki/A".into()),
             checked,
         }
+    }
+
+    #[test]
+    fn a_source_that_doesnt_answer_costs_no_biography() {
+        let found = |incomplete| ArtistInfo {
+            identity: Identity::Found("chosen".into()),
+            links: Links::default(),
+            bio: None,
+            portraits: Vec::new(),
+            incomplete,
+        };
+        let mut partial = found(true);
+        keep_known(&mut partial, &looked_up());
+        assert_eq!(partial.bio, looked_up().bio);
+        // Everyone answered: there is none any more.
+        let mut whole = found(false);
+        keep_known(&mut whole, &looked_up());
+        assert_eq!(whole.bio, None);
     }
 
     fn looked_up() -> ArtistMeta {
