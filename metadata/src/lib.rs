@@ -869,7 +869,9 @@ pub fn sings_cantonese(genres: &[String]) -> bool {
 }
 
 pub fn parse_wikidata(json: &Value, qid: &str, language: &str) -> Option<WikidataInfo> {
-    let entity = json.get("entities")?.get(qid)?;
+    let entities = json.get("entities")?.as_object()?;
+    // A merged item is given under the ID of the one it went into.
+    let entity = entities.get(qid).or_else(|| entities.values().next())?;
     let claim = |property: &str| {
         entity
             .get("claims")?
@@ -1300,6 +1302,18 @@ mod tests {
         assert!(sings_cantonese(&genres(&["Q5895294"])));
         assert!(!sings_cantonese(&genres(&["Q973150"])));
         assert!(!sings_cantonese(&[]));
+    }
+
+    #[test]
+    fn a_merged_wikidata_item_is_found_under_its_new_id() {
+        let json = json!({"entities": {"Q2": {"sitelinks": {
+            "enwiki": {"url": "https://en.wikipedia.org/wiki/A"}
+        }}}});
+        let info = parse_wikidata(&json, "Q1", "en").unwrap();
+        assert_eq!(
+            info.wikipedia_url.as_deref(),
+            Some("https://en.wikipedia.org/wiki/A")
+        );
     }
 
     #[test]
