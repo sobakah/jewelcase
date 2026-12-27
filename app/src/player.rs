@@ -233,6 +233,8 @@ mod imp {
                     Signal::builder("queue-changed").build(),
                     // A song was added to the play history.
                     Signal::builder("history-changed").build(),
+                    // Covers of streamed songs were downloaded.
+                    Signal::builder("covers-arrived").build(),
                     // The position jumped (seek or new track); for MPRIS.
                     Signal::builder("seeked").build(),
                     // A message for the user (toast).
@@ -1627,9 +1629,7 @@ impl Player {
         if self.current_track().is_some_and(|t| t.is_stand_in()) {
             self.notify_current_track();
         }
-        if !self.is_remote() {
-            self.queue_changed();
-        }
+        self.emit_by_name::<()>("covers-arrived", &[]);
     }
 
     /// Streaming was turned off: a streamed song stops.

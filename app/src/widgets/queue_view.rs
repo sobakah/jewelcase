@@ -248,6 +248,20 @@ impl QueueView {
             );
             None
         });
+        player.connect_local(
+            "covers-arrived",
+            false,
+            glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                #[upgrade_or]
+                None,
+                move |_| {
+                    view.show_arrived_covers();
+                    None
+                }
+            ),
+        );
         // Remote mode: Spotify's queue, read-only (the API can only add).
         imp.remote_list.set_selection_mode(gtk::SelectionMode::None);
         imp.remote_list.set_valign(gtk::Align::Start);
@@ -387,6 +401,22 @@ impl QueueView {
         imp.history_tracks.replace(tracks);
     }
 
+    /// Fills the covers of the queue's rows that had none when they were
+    /// built. The rows stay (`queue_splices`), also with a menu open or
+    /// while one is dragged.
+    fn show_arrived_covers(&self) {
+        let list = &self.imp().list;
+        let player = JewelcaseApplication::get().player();
+        let rows = (0..).map_while(|index| list.row_at_index(index));
+        for row in rows {
+            if let Some(cover) = empty_cover(&row)
+                && let Some(entry) = entry_of(&player, &row)
+            {
+                cover.set_cover(entry.entry().track.cover_key());
+            }
+        }
+    }
+
     /// "Now Playing" sits right below the latest history (at the top with
     /// no history), but never lower than the middle of the view. Waits for
     /// the frame in which the refilled history is laid out: before that,
@@ -455,6 +485,18 @@ fn song_line(track: &TrackObject, streamed: bool, subtitle: Option<&str>) -> gtk
             .build(),
     );
     line
+}
+
+/// The cover of a row made of a [`song_line`] while it shows none.
+fn empty_cover(row: &gtk::ListBoxRow) -> Option<CoverImage> {
+    let mut child = row.child()?.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        if let Ok(cover) = widget.downcast::<CoverImage>() {
+            return cover.key().is_none().then_some(cover);
+        }
+    }
+    None
 }
 
 fn history_row(track: &TrackObject) -> gtk::ListBoxRow {
