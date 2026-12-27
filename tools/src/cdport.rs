@@ -39,8 +39,6 @@ const STATE_FILE: &str = ".cdimport.json";
 pub struct Config {
     pub library_dir: Option<PathBuf>,
     pub work_dir: Option<PathBuf>,
-    /// The preferred tag editor's name in `editors` ("eartag", …).
-    pub editor: Option<String>,
 }
 
 impl Config {
@@ -68,10 +66,6 @@ impl Config {
         Self {
             library_dir: dir("library_dir"),
             work_dir: dir("work_dir"),
-            editor: json
-                .get("editor")
-                .and_then(|v| v.as_str())
-                .map(str::to_owned),
         }
     }
 }
@@ -105,10 +99,6 @@ pub fn edit_tags_args(program: &Path, album_dir: &Path) -> Vec<OsString> {
         "--web".into(),
         "--no-browser".into(),
     ]
-}
-
-pub fn version_args(program: &Path) -> Vec<OsString> {
-    vec![program.into(), "--version".into()]
 }
 
 /// The `-l` to pass: `None` if cdport's library folder is inside one of
@@ -160,15 +150,10 @@ mod tests {
     fn reads_config_and_expands_home() {
         let dir = tempfile::TempDir::new().unwrap();
         let path = dir.path().join("config.json");
-        fs::write(
-            &path,
-            r#"{"work_dir": "~/Temp", "library_dir": "/m/Redo", "editor": "eartag"}"#,
-        )
-        .unwrap();
+        fs::write(&path, r#"{"work_dir": "~/Temp", "library_dir": "/m/Redo"}"#).unwrap();
         let config = Config::from_path(&path);
         assert!(config.work_dir.unwrap().ends_with("Temp"));
         assert_eq!(config.library_dir, Some(PathBuf::from("/m/Redo")));
-        assert_eq!(config.editor.as_deref(), Some("eartag"));
     }
 
     #[test]

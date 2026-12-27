@@ -1921,7 +1921,6 @@ fn detect_cdport(program: impl FnOnce() -> Option<ToolInfo> + Send) -> Cdport {
         cdport::Config {
             library_dir: info_text(info, "LibraryDir").map(PathBuf::from),
             work_dir: info_text(info, "WorkDir").map(PathBuf::from),
-            editor: info_text(info, "Editor"),
         }
     })
 }
@@ -1935,11 +1934,6 @@ fn detect_lyrembed(program: impl FnOnce() -> Option<ToolInfo> + Send) -> Lyrembe
         lyrembed::Config::read,
         |info| lyrembed::Config {
             romanization_layout: info_text(info, "RomanizationLayout"),
-            max_file_count: info
-                .lookup::<u32>("MaxFileCount")
-                .ok()
-                .flatten()
-                .map(u64::from),
             romanizes: info
                 .lookup::<Vec<String>>("Romanizes")
                 .ok()

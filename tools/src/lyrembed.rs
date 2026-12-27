@@ -7,7 +7,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use crate::{Version, config_path, read_json};
+use crate::{config_path, read_json};
 
 /// How to install it (pipx, from its repository, with romanization).
 pub const INSTALL_COMMAND: &str =
@@ -38,10 +38,6 @@ pub fn page_args(program: &Path, album_dir: &Path) -> Vec<OsString> {
     vec![program.into(), album_dir.into(), "--no-browser".into()]
 }
 
-pub fn version_args(program: &Path) -> Vec<OsString> {
-    vec![program.into(), "--version".into()]
-}
-
 /// What a `--auto` run's exit code means (§10.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutoResult {
@@ -70,7 +66,6 @@ pub fn auto_result(exit_code: i32) -> AutoResult {
 pub struct Config {
     /// "below" keeps the original script for dual-line display.
     pub romanization_layout: Option<String>,
-    pub max_file_count: Option<u64>,
     /// The languages its D-Bus service romanizes (`GetInfo`'s `Romanizes`:
     /// `ko`, `ja`, `zh`, `yue`, `any`); empty when read from the config.
     pub romanizes: Vec<String>,
@@ -91,7 +86,6 @@ impl Config {
                 .get("romanization_layout")
                 .and_then(|v| v.as_str())
                 .map(str::to_owned),
-            max_file_count: settings.get("max_file_count").and_then(|v| v.as_u64()),
             romanizes: Vec::new(),
         }
     }
@@ -116,16 +110,6 @@ pub fn understands_cantonese_hint(help: &str) -> bool {
     help.contains("\"yue\"")
 }
 
-/// Shown when automatic romanization isn't possible.
-pub fn romanize_requirement(version: Option<Version>) -> String {
-    match version {
-        Some(version) => format!(
-            "lyrembed {version} has no “romanize --stdio”, which automatic romanization needs"
-        ),
-        None => "Automatic romanization needs lyrembed".to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,14 +127,9 @@ mod tests {
     fn reads_config() {
         let dir = tempfile::TempDir::new().unwrap();
         let path = dir.path().join("config.json");
-        std::fs::write(
-            &path,
-            r#"{"settings": {"romanization_layout": "below", "max_file_count": 250}}"#,
-        )
-        .unwrap();
+        std::fs::write(&path, r#"{"settings": {"romanization_layout": "below"}}"#).unwrap();
         let config = Config::from_path(&path);
         assert!(config.keeps_original());
-        assert_eq!(config.max_file_count, Some(250));
         assert!(!Config::from_path(&dir.path().join("missing.json")).keeps_original());
     }
 

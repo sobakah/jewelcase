@@ -18,7 +18,3 @@ pub use folder::{DavLibrary, FolderTarget, MountedLibrary, is_inside, is_network
 pub use plan::{LocalFile, PullPlan, Pulled, RemoteFile};
 pub use pull::{Progress, PullError, PullResult, PulledFiles, Puller};
 pub use webdav::{DavError, WebDav};
-
-/// The music folder on the NAS's WebDAV server (nas-services' compose file
-/// serves the music at `/Music`).
-pub const DEFAULT_MUSIC_FOLDER: &str = "Music";

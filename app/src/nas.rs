@@ -165,7 +165,7 @@ pub enum State {
     Checking,
     Ready(PullPlan),
     Pulling(Progress),
-    Done(PullResult, PullPlan),
+    Done(PullResult),
     NoRoom {
         needed: u64,
         free: u64,
@@ -461,9 +461,9 @@ impl NasPull {
             Message::Pulled(result) => {
                 let state = match result {
                     Ok((result, plan)) => {
-                        self.imp().gone.replace(plan.gone.clone());
+                        self.imp().gone.replace(plan.gone);
                         self.message(&done_message(&result));
-                        State::Done(result, plan)
+                        State::Done(result)
                     }
                     Err(err) => self.failed(err),
                 };
@@ -685,7 +685,7 @@ pub fn state_text(state: &State, setup: &Result<Setup, NotOffered>) -> String {
             text
         }
         State::Pulling(progress) => progress_text(progress),
-        State::Done(result, _) => done_message(result),
+        State::Done(result) => done_message(result),
         State::NoRoom { needed, free } => {
             // Translators: {needed} and {free} are sizes ("12 GB").
             gettext("Not enough space: {needed} needed (including 1 GB that stays free), {free} free. Nothing was copied.")

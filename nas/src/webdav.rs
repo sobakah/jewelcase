@@ -162,11 +162,6 @@ impl WebDav {
         })
     }
 
-    /// The address as normalized (`https://nas.local:8447/`).
-    pub fn address(&self) -> &str {
-        &self.base
-    }
-
     /// The URL of `path` below the address, each segment encoded.
     pub fn url(&self, path: &str) -> String {
         let mut url = self.base.clone();

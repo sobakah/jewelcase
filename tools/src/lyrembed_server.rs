@@ -99,7 +99,6 @@ pub struct Info {
     /// The server's root, as the server sees it.
     pub music_folder: PathBuf,
     pub romanization_layout: Option<String>,
-    pub max_file_count: Option<u64>,
     /// The languages it can romanize (`ko`, `ja`, `zh`, `yue`, `any`).
     pub romanizes: Vec<String>,
 }
@@ -335,18 +334,6 @@ impl Server {
             .and_then(Value::as_i64)
             .and_then(|code| i32::try_from(code).ok()))
     }
-
-    /// As Ctrl+C: the current track finishes first.
-    pub fn stop_run(&self, id: &str) -> Result<(), ServerError> {
-        match self.call(
-            "POST",
-            &format!("/api/v1/runs/{}/stop", path_part(id)),
-            None,
-        ) {
-            Ok(_) | Err(ServerError::NotFound(_)) => Ok(()),
-            Err(err) => Err(err),
-        }
-    }
 }
 
 /// `https://` added when no scheme is given, no trailing `/`.
@@ -391,7 +378,6 @@ fn parse_info(answer: &Value) -> Result<Info, ServerError> {
             .unwrap_or(0),
         music_folder,
         romanization_layout: text("romanizationLayout"),
-        max_file_count: answer.get("maxFileCount").and_then(Value::as_u64),
         romanizes: answer
             .get("romanizes")
             .and_then(Value::as_array)
@@ -616,7 +602,6 @@ mod tests {
             !info.romanizes_cantonese(),
             "1.2.0 refuses the hint \"yue\""
         );
-        assert_eq!(info.max_file_count, Some(500));
         let seen = server.seen.lock().unwrap();
         assert_eq!(seen[0].0, "GET /api/v1/info HTTP/1.1");
         assert_eq!(seen[0].1, "Bearer k3y");
@@ -682,19 +667,14 @@ mod tests {
             (200, r#"{"run": "r1", "running": true}"#),
             (200, r#"{"run": "r1", "running": true, "exitCode": null}"#),
             (200, r#"{"run": "r1", "running": false, "exitCode": 1}"#),
-            (200, r#"{"run": "r1"}"#),
-            (404, r#"{"error": "There is no such run (any more)."}"#),
         ]);
         let api = Server::new(&server.address, "k", "").unwrap();
         assert_eq!(api.start_run("Artist/Album").unwrap(), "r1");
         assert_eq!(api.run_exit_code("r1").unwrap(), None);
         assert_eq!(api.run_exit_code("r1").unwrap(), Some(1));
-        assert!(api.stop_run("r1").is_ok());
-        assert!(api.stop_run("r1").is_ok(), "ended meanwhile");
         let seen = server.seen.lock().unwrap();
         assert_eq!(seen[0].0, "POST /api/v1/runs HTTP/1.1");
         assert_eq!(seen[0].2, r#"{"folder":"Artist/Album"}"#);
-        assert_eq!(seen[3].0, "POST /api/v1/runs/r1/stop HTTP/1.1");
     }
 
     #[test]
@@ -752,7 +732,6 @@ mod tests {
             api_version: 1,
             music_folder: "/music".into(),
             romanization_layout: None,
-            max_file_count: None,
             romanizes: romanizes.iter().map(|&lang| lang.to_owned()).collect(),
         };
         assert!(info(&["ko", "ja", "zh", "yue"]).romanizes_cantonese());
