@@ -87,8 +87,16 @@ pub struct RemoteState {
     /// them again (covers arrived) without asking again.
     last_state: Option<jewelcase_spotify::PlaybackState>,
     last_queue: Vec<jewelcase_spotify::Track>,
-    /// Stand-in track ID → Spotify URI, for the player's links.
-    stand_ins: HashMap<i64, String>,
+    /// Stand-in track ID → the song on Spotify, for the player's links and
+    /// to keep it (`durable_id`).
+    stand_ins: HashMap<i64, StreamInfo>,
+}
+
+impl RemoteState {
+    /// Remembers which song the stand-in `id` is.
+    fn remember(&mut self, id: i64, track: &jewelcase_spotify::Track) {
+        self.stand_ins.insert(id, super::sync::stream_info(track));
+    }
 }
 
 impl Spotify {
@@ -677,8 +685,7 @@ impl Spotify {
             self.imp()
                 .remote
                 .borrow_mut()
-                .stand_ins
-                .insert(stand_in.record.id, track.uri.clone());
+                .remember(stand_in.record.id, track);
             objects.push(TrackObject::new(stand_in));
         }
         self.want_covers(missing);
@@ -691,8 +698,8 @@ impl Spotify {
         if track_id >= 0 {
             return None;
         }
-        if let Some(uri) = self.imp().remote.borrow().stand_ins.get(&track_id) {
-            return Some(uri.clone());
+        if let Some(uri) = self.device_song_uri(track_id) {
+            return Some(uri);
         }
         JewelcaseApplication::get()
             .library()
@@ -705,26 +712,23 @@ impl Spotify {
     /// A device's song (shown while it plays on a Spotify device) by its
     /// URI, `None` for others.
     pub fn device_song_uri(&self, track_id: i64) -> Option<String> {
-        self.imp().remote.borrow().stand_ins.get(&track_id).cloned()
+        let remote = self.imp().remote.borrow();
+        remote.stand_ins.get(&track_id).map(|song| song.uri.clone())
     }
 
     /// The ID a song is kept under (history, playlists): library and
     /// streamed songs keep theirs; a device's song becomes a streamed one
     /// (`stream_track`), as its stand-in ID is only a hash of its URI.
     pub fn durable_id(&self, track: &TrackObject) -> Option<i64> {
-        let Some(uri) = self.device_song_uri(track.id()) else {
+        let song = self
+            .imp()
+            .remote
+            .borrow()
+            .stand_ins
+            .get(&track.id())
+            .cloned();
+        let Some(info) = song else {
             return Some(track.id());
-        };
-        let tags = &track.track().record.tags;
-        let info = StreamInfo {
-            uri,
-            title: track.title(),
-            artist: tags.artist.clone(),
-            first_artist: track.track().album_artist.clone(),
-            album: tags.album.clone(),
-            duration_ms: tags.duration_ms,
-            isrc: tags.isrc.clone(),
-            image_url: None,
         };
         let id = JewelcaseApplication::get()
             .library()
@@ -915,6 +919,24 @@ fn playlist_context(spotify_id: &str, user_id: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A device's song in Recently Played had no cover, though Spotify had
+    /// named it: asking again cost a request.
+    #[test]
+    fn a_devices_song_is_kept_with_its_picture() {
+        let mut state = RemoteState::default();
+        state.remember(
+            -5,
+            &jewelcase_spotify::Track {
+                uri: "spotify:track:1".into(),
+                image_url: Some("https://i/x".into()),
+                ..Default::default()
+            },
+        );
+        let kept = &state.stand_ins[&-5];
+        assert_eq!(kept.uri, "spotify:track:1");
+        assert_eq!(kept.image_url.as_deref(), Some("https://i/x"));
+    }
 
     /// Liked Songs plays as the account's collection on a Spotify device
     /// ("spotify:playlist:liked" was refused).

@@ -6,6 +6,10 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Songs that played on another Spotify device keep their cover under *Recently Played*.
+
 ## [1.5.0] — 2026-12-27
 
 The library database changes: 1.4.2 can't open it afterwards. The first scan after the
