@@ -8,6 +8,9 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Fixed
 
+- **Spotify songs show their cover in the player wherever they were started.** It was
+  missing for songs from *Popular on Deezer*, and for songs in the queue or under *Recently
+  Played* whose picture had been removed after a month.
 - Covers that arrive while a song is already in the queue show there as well.
 - Songs that played on another Spotify device keep their cover under *Recently Played*.
 

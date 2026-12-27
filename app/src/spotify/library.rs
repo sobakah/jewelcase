@@ -352,6 +352,7 @@ impl Spotify {
     /// the next sync (the playlists' never came back).
     pub fn reload_pictures(&self) {
         self.emit_by_name::<()>("pictures-removed", &[]);
+        JewelcaseApplication::get().player().want_covers();
         let urls: Vec<String> = JewelcaseApplication::get()
             .library()
             .db()

@@ -12,12 +12,14 @@ use gtk::glib::subclass::Signal;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 use jewelcase_core::library::artists::track_artist_names;
+use jewelcase_core::library::covers::CoverSize;
 use jewelcase_core::playback::{self, PlayerEvent};
 use jewelcase_core::queue::{Origin, Queue, RepeatMode};
 use jewelcase_core::similar::{self, Criteria, SongFeatures};
 use jewelcase_core::spread::SpreadKey;
 
 use crate::config::APP_ID;
+use crate::covers;
 use crate::library::Library;
 use crate::objects::{QueueEntry, TrackObject};
 use crate::spotify::RemoteCommand;
@@ -127,6 +129,18 @@ fn queue_splices<K: PartialEq>(
     splices
 }
 
+/// The streamed songs (negative IDs) among `songs` whose cover is known but
+/// not `there`, in their order.
+fn without_cover<'a>(
+    songs: impl Iterator<Item = (i64, Option<&'a str>)>,
+    there: impl Fn(&str) -> bool,
+) -> Vec<i64> {
+    songs
+        .filter(|(id, key)| *id < 0 && key.is_some_and(|key| !there(key)))
+        .map(|(id, _)| id)
+        .collect()
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum State {
     #[default]
@@ -203,6 +217,9 @@ mod imp {
         /// Queue entries from the current one on, for the queue view.
         pub queue_model: OnceCell<gio::ListStore>,
         pub tracks: RefCell<HashMap<i64, TrackObject>>,
+        /// The current song is shown without its cover, which isn't
+        /// downloaded yet (its cache key).
+        pub cover_awaited: RefCell<Option<String>>,
         /// The library's similarity data, loaded when first needed.
         pub similarity: RefCell<Option<std::rc::Rc<Vec<SongFeatures>>>>,
         /// Related artists for "same artist" (ListenBrainz, §7).
@@ -1626,10 +1643,65 @@ impl Player {
     /// Covers of streamed songs were downloaded: the player and the queue
     /// show them.
     pub fn covers_arrived(&self) {
-        if self.current_track().is_some_and(|t| t.is_stand_in()) {
+        self.emit_by_name::<()>("covers-arrived", &[]);
+        // The current song's, and more than the downloads take at once.
+        self.want_covers();
+    }
+
+    /// Downloads the covers of the streamed songs the queue shows that
+    /// aren't there (any more), wherever the songs came from.
+    pub fn want_covers(&self) {
+        if self.is_remote() {
+            return;
+        }
+        let model = self.queue_model();
+        let songs: Vec<TrackObject> = (0..model.n_items())
+            .filter_map(|i| model.item(i).and_downcast::<QueueEntry>())
+            .map(|e| e.entry().track.clone())
+            .collect();
+        let there = |key: &str| covers::has(key, CoverSize::Grid);
+        let missing = without_cover(songs.iter().map(|t| (t.id(), t.cover_key())), there);
+        let current = songs.first();
+        let key = current.and_then(|t| t.cover_key()).map(str::to_owned);
+        let awaited = key.clone().filter(|key| !there(key));
+        let before = self.imp().cover_awaited.replace(awaited.clone());
+        // Only for its own cover: the lyrics and more follow the song.
+        if awaited.is_none() && before.is_some() && before == key {
             self.notify_current_track();
         }
-        self.emit_by_name::<()>("covers-arrived", &[]);
+        if !missing.is_empty() {
+            self.spotify().want_stream_covers(&missing);
+        }
+        // Played on the phone or another device first: its picture isn't
+        // known. One question for a song that plays, and it's kept.
+        if let Some(song) = current.filter(|t| t.is_stand_in() && t.cover_key().is_none()) {
+            self.find_picture(song.id());
+        }
+    }
+
+    /// Asks Spotify for the picture of the current song.
+    fn find_picture(&self, id: i64) {
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = player)]
+            self,
+            async move {
+                player.spotify().load_stream_covers(vec![id]).await;
+                let found = player.library().tracks(&[id]).remove(&id);
+                let Some(track) = found
+                    .map(TrackObject::new)
+                    .filter(|t| t.cover_key().is_some())
+                else {
+                    return;
+                };
+                player.cache_tracks(vec![track.clone()]);
+                if player.is_remote() || player.current_track().is_none_or(|t| t.id() != id) {
+                    return;
+                }
+                player.imp().current_track.replace(Some(track));
+                player.notify_current_track();
+                player.queue_changed();
+            }
+        ));
     }
 
     /// Streaming was turned off: a streamed song stops.
@@ -2176,7 +2248,7 @@ impl Player {
             .collect();
         let splices = queue_splices(&shown, &wanted);
         // The new rows' covers, read ahead in parallel.
-        crate::covers::preload(
+        covers::preload(
             splices
                 .iter()
                 .flat_map(|(_, _, added)| wanted[added.clone()].iter())
@@ -2191,6 +2263,7 @@ impl Player {
                 .collect();
             model.splice(at as u32, removed as u32, &objects);
         }
+        self.want_covers();
 
         // In remote mode, shuffle and repeat show the device's.
         if !self.is_remote() {
@@ -2298,7 +2371,22 @@ impl Player {
 
 #[cfg(test)]
 mod tests {
-    use super::{Failures, queue_splices};
+    use super::{Failures, queue_splices, without_cover};
+
+    /// A song found on Spotify for an artist's popular songs: only
+    /// playlists fetched the covers of what they played, so it had none.
+    #[test]
+    fn covers_are_wanted_for_streamed_songs_from_anywhere() {
+        let songs = [
+            (-3, Some("s-new")),
+            (7, Some("e-library")),
+            (-1, Some("s-there")),
+            (-2, None),
+            (-4, Some("s-next")),
+        ];
+        let wanted = without_cover(songs.into_iter(), |key| key == "s-there");
+        assert_eq!(wanted, [-3, -4], "the current song first");
+    }
 
     /// The music folder's drive is gone: playback stops after three songs,
     /// at the first of them, instead of going through the whole queue.

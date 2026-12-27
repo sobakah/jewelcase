@@ -745,8 +745,9 @@ impl Spotify {
 
     /// Downloads Spotify's covers in the background, in the order given
     /// and before ones wished for earlier (the song playing comes first,
-    /// then what's next). The view is shown again as they arrive.
-    fn want_covers(&self, urls: Vec<String>) {
+    /// then what's next). The view is shown again as they arrive. For the
+    /// songs of a device and those streamed here.
+    pub(super) fn want_covers(&self, urls: Vec<String>) {
         if urls.is_empty() {
             return;
         }
@@ -837,6 +838,8 @@ impl Spotify {
                         glib::spawn_future_local(async move {
                             spotify.show_remote_again().await;
                         });
+                    } else {
+                        JewelcaseApplication::get().player().covers_arrived();
                     }
                 }
             ),

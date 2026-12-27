@@ -112,6 +112,7 @@ The library and the player are two layers of an `AdwBottomSheet`: the mini playe
 
 - The cover's main colour becomes the accent, only inside the player, adjusted until its contrast meets WCAG AA (`theme.rs`).
 - The lyrics and the queue open beside the cover, or in its place when the window is narrow.
+- The player fetches the covers of the streamed songs in the queue itself (`Player::want_covers`), wherever they were started.
 - A cover comes from the file, else from `cover.*`, `folder.*` or `front.*` in its folder. Thumbnails are kept in three sizes; a picture is never stored larger than it is. Pictures the user chose exist nowhere else, so they are kept with the data, not in the cache.
 - The visualizer reads a `spectrum` element at the end of the audio filters. Its bars wait until the sound is heard. It stays still for Spotify songs, which Soloist plays itself.
 

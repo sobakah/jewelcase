@@ -92,30 +92,15 @@ impl Spotify {
         load_covers(urls).await;
     }
 
-    /// Downloads the covers of streamed songs into the cover cache, in the
-    /// background (their cache keys are known in advance).
-    pub fn fetch_stream_covers(&self, ids: Vec<i64>) {
-        let library = JewelcaseApplication::get().library();
-        let wanted: Vec<String> = library
+    /// Downloads the covers of these streamed songs in the background, the
+    /// first ones first (`want_covers`); `Player::covers_arrived` shows them.
+    pub fn want_stream_covers(&self, ids: &[i64]) {
+        let covers = JewelcaseApplication::get()
+            .library()
             .db()
-            .and_then(|db| db.stream_covers(&ids).ok())
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(_, url)| url)
-            .collect();
-        if wanted.is_empty() {
-            return;
-        }
-        gtk::glib::spawn_future_local(async move {
-            let fetched = gtk::gio::spawn_blocking(move || fetch_into_cache(&wanted))
-                .await
-                .unwrap_or_default();
-            // Shown before they arrived: show them now (the queue is
-            // redrawn, so not when all were there already).
-            if fetched.downloaded > 0 {
-                JewelcaseApplication::get().player().covers_arrived();
-            }
-        });
+            .and_then(|db| db.stream_covers(ids).ok())
+            .unwrap_or_default();
+        self.want_covers(covers.into_iter().map(|(_, url)| url).collect());
     }
 }
 
@@ -128,24 +113,15 @@ pub fn image_cover_key(url: &str) -> String {
 /// quota; one at a time, a search's 40 images took many seconds).
 const PARALLEL_DOWNLOADS: usize = 6;
 
-/// What a round of downloads left in the cache.
-#[derive(Debug, Default, PartialEq, Eq)]
-struct Fetched {
-    /// The URLs whose cover is in the cache now: there already, or
-    /// downloaded (in the order asked).
-    ready: Vec<String>,
-    /// How many of them were downloaded.
-    downloaded: usize,
-}
-
 /// Puts the images of `urls` into the cover cache: `has` tells which are
 /// there already, `download` fetches and stores one (`true`: stored),
-/// `PARALLEL_DOWNLOADS` at a time.
+/// `PARALLEL_DOWNLOADS` at a time. Returns the URLs whose cover is in the
+/// cache now: there already, or downloaded (in the order asked).
 fn fetch_all(
     urls: &[String],
     has: impl Fn(&str) -> bool,
     download: impl Fn(&str) -> bool + Sync,
-) -> Fetched {
+) -> Vec<String> {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let missing: Vec<&String> = urls.iter().filter(|url| !has(url)).collect();
     let stored: Vec<std::sync::atomic::AtomicBool> =
@@ -168,19 +144,14 @@ fn fetch_all(
         .filter(|(_, ok)| ok.load(Ordering::Relaxed))
         .map(|(url, _)| url.as_str())
         .collect();
-    let ready = urls
-        .iter()
+    urls.iter()
         .filter(|url| downloaded.contains(url.as_str()) || has(url))
         .cloned()
-        .collect();
-    Fetched {
-        ready,
-        downloaded: downloaded.len(),
-    }
+        .collect()
 }
 
 /// `fetch_all` with the cover cache and Spotify's image server.
-fn fetch_into_cache(urls: &[String]) -> Fetched {
+fn fetch_into_cache(urls: &[String]) -> Vec<String> {
     let covers = crate::config::cover_cache();
     fetch_all(
         urls,
@@ -212,11 +183,11 @@ pub fn fetch_covers_in_batches(urls: Vec<String>, done: impl Fn(Vec<String>) + '
     gtk::glib::spawn_future_local(async move {
         for chunk in urls.chunks(BATCH) {
             let chunk = chunk.to_vec();
-            let fetched = gtk::gio::spawn_blocking(move || fetch_into_cache(&chunk))
+            let ready = gtk::gio::spawn_blocking(move || fetch_into_cache(&chunk))
                 .await
                 .unwrap_or_default();
-            if !fetched.ready.is_empty() {
-                done(fetched.ready);
+            if !ready.is_empty() {
+                done(ready);
             }
         }
     });
@@ -230,10 +201,10 @@ pub fn fetch_covers(urls: Vec<String>, done: impl FnOnce() + 'static) {
         return;
     }
     gtk::glib::spawn_future_local(async move {
-        let fetched = gtk::gio::spawn_blocking(move || fetch_into_cache(&urls))
+        let ready = gtk::gio::spawn_blocking(move || fetch_into_cache(&urls))
             .await
             .unwrap_or_default();
-        if !fetched.ready.is_empty() {
+        if !ready.is_empty() {
             done();
         }
     });
@@ -642,7 +613,7 @@ mod tests {
     #[test]
     fn cached_images_count_as_ready() {
         let asked = Mutex::new(Vec::new());
-        let fetched = fetch_all(
+        let ready = fetch_all(
             &urls(&["a", "b"]),
             |_| true,
             |url| {
@@ -650,21 +621,19 @@ mod tests {
                 true
             },
         );
-        assert_eq!(fetched.ready, urls(&["a", "b"]));
-        assert_eq!(fetched.downloaded, 0);
+        assert_eq!(ready, urls(&["a", "b"]));
         assert!(asked.lock().unwrap().is_empty(), "nothing downloaded again");
     }
 
     #[test]
     fn missing_images_are_downloaded_and_failures_left_out() {
         let all = urls(&["cached", "new", "broken"]);
-        let fetched = fetch_all(
+        let ready = fetch_all(
             &all,
             |url| url.ends_with("cached"),
             |url| url.ends_with("new"),
         );
-        assert_eq!(fetched.ready, urls(&["cached", "new"]));
-        assert_eq!(fetched.downloaded, 1);
+        assert_eq!(ready, urls(&["cached", "new"]));
     }
 
     /// One at a time, a search's images took many seconds to appear.
@@ -674,7 +643,7 @@ mod tests {
         let most = AtomicUsize::new(0);
         let names: Vec<String> = (0..12).map(|i| i.to_string()).collect();
         let all = urls(&names.iter().map(String::as_str).collect::<Vec<_>>());
-        let fetched = fetch_all(
+        let ready = fetch_all(
             &all,
             |_| false,
             |_| {
@@ -685,8 +654,7 @@ mod tests {
                 true
             },
         );
-        assert_eq!(fetched.ready, all, "in the order asked");
-        assert_eq!(fetched.downloaded, 12);
+        assert_eq!(ready, all, "in the order asked");
         assert!(most.load(Ordering::SeqCst) > 1, "more than one at once");
         assert!(most.load(Ordering::SeqCst) <= PARALLEL_DOWNLOADS);
     }

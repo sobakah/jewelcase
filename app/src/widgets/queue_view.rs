@@ -393,9 +393,18 @@ impl QueueView {
         let imp = self.imp();
         let tracks = JewelcaseApplication::get().player().history(HISTORY_SHOWN);
         imp.history.remove_all();
+        // Streamed songs whose cover isn't there (any more).
+        let mut missing = Vec::new();
         for track in &tracks {
-            imp.history.append(&history_row(track));
+            let row = history_row(track);
+            if track.is_stand_in()
+                && let Some(cover) = empty_cover(&row)
+            {
+                missing.push((track.id(), cover.downgrade()));
+            }
+            imp.history.append(&row);
         }
+        super::load_song_covers(missing);
         let remote = JewelcaseApplication::get().player().is_remote();
         imp.history_box.set_visible(!tracks.is_empty() && !remote);
         imp.history_tracks.replace(tracks);

@@ -1728,10 +1728,6 @@ impl PlaylistPanel {
         let stand_ins = app
             .library()
             .tracks(&streamed.values().copied().collect::<Vec<_>>());
-        if !stand_ins.is_empty() {
-            app.spotify()
-                .fetch_stream_covers(stand_ins.keys().copied().collect());
-        }
         let skipped = Skipped::of(
             entries
                 .iter()
@@ -2356,8 +2352,8 @@ fn entry_track_ids(entries: &[PlaylistItem]) -> Vec<Option<i64>> {
         .collect()
 }
 
-/// `entry_object` for many entries at once: Spotify songs are read and
-/// their covers fetched in one go, not one by one.
+/// `entry_object` for many entries at once: Spotify songs are read in one
+/// go, not one by one.
 fn entry_objects(entries: &[PlaylistItem]) -> Vec<TrackObject> {
     let ids = entry_track_ids(entries);
     let streams: Vec<i64> = entries
@@ -2366,11 +2362,7 @@ fn entry_objects(entries: &[PlaylistItem]) -> Vec<TrackObject> {
         .filter(|(e, _)| e.track.is_none())
         .filter_map(|(_, id)| *id)
         .collect();
-    let app = JewelcaseApplication::get();
-    let found = app.library().tracks(&streams);
-    if !streams.is_empty() {
-        app.spotify().fetch_stream_covers(streams);
-    }
+    let found = JewelcaseApplication::get().library().tracks(&streams);
     entry_songs(entries, &ids, &found)
         .into_iter()
         .map(TrackObject::new)

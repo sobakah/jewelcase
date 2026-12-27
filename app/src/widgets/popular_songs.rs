@@ -253,20 +253,7 @@ fn played_column(name: &str, played: Vec<(TrackObject, u32)>) -> gtk::Widget {
             .filter(|(index, _, _)| rows.contains(index))
             .map(|(_, id, cover)| (*id, cover.clone()))
             .collect();
-        if missing.is_empty() {
-            return;
-        }
-        glib::spawn_future_local(async move {
-            let app = JewelcaseApplication::get();
-            let ids: Vec<i64> = missing.iter().map(|(id, _)| *id).collect();
-            app.spotify().load_stream_covers(ids.clone()).await;
-            let tracks = app.library().tracks(&ids);
-            for (id, cover) in missing {
-                if let (Some(track), Some(cover)) = (tracks.get(&id), cover.upgrade()) {
-                    cover.set_cover(track.album_cover_key.as_deref());
-                }
-            }
-        });
+        super::load_song_covers(missing);
     };
     let tracks: Vec<TrackObject> = played.into_iter().map(|(track, _)| track).collect();
     let name = name.to_owned();

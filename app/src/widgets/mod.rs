@@ -256,6 +256,25 @@ pub fn song_lines(title: &str, from_spotify: bool, subtitle: Option<&str>) -> gt
     song_lines_with(title, from_spotify, subtitle, None)
 }
 
+/// Downloads the covers of streamed songs whose rows show none (any more),
+/// and shows them.
+pub fn load_song_covers(missing: Vec<(i64, gtk::glib::WeakRef<CoverImage>)>) {
+    if missing.is_empty() {
+        return;
+    }
+    gtk::glib::spawn_future_local(async move {
+        let app = crate::application::JewelcaseApplication::get();
+        let ids: Vec<i64> = missing.iter().map(|(id, _)| *id).collect();
+        app.spotify().load_stream_covers(ids.clone()).await;
+        let tracks = app.library().tracks(&ids);
+        for (id, cover) in missing {
+            if let (Some(track), Some(cover)) = (tracks.get(&id), cover.upgrade()) {
+                cover.set_cover(track.album_cover_key.as_deref());
+            }
+        }
+    });
+}
+
 /// `song_lines` with `after_title` right after the title (the album panel's
 /// playlist dot), not at the row's end.
 pub fn song_lines_with(
