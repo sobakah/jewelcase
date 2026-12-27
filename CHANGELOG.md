@@ -13,6 +13,7 @@ All notable changes to Jewelcase are documented here. The format follows
 - Playing long Spotify playlists, opening Spotify albums and syncing with the phone
   start quicker, as changes to the library database no longer wait for the disk each
   time.
+- Removing many songs from a long playlist no longer holds up the window.
 
 ### Fixed
 

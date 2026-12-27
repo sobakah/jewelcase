@@ -1548,12 +1548,7 @@ impl Library {
             }
             None => Vec::new(),
         };
-        self.playlist_op_quiet(|db, now| {
-            for item in items {
-                db.remove_playlist_item(id, *item, now)?;
-            }
-            Ok(())
-        });
+        self.playlist_op_quiet(|db, now| db.remove_playlist_items(id, items, now));
         if !uris.is_empty() {
             // Spotify removes every occurrence; entries left go back in.
             let current = self

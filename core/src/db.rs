@@ -1393,9 +1393,36 @@ impl Database {
     }
 
     pub fn remove_playlist_item(&mut self, playlist_id: i64, item_id: i64, now: i64) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM playlist_item WHERE id = ?1", [item_id])?;
-        self.renumber(playlist_id, now)
+        self.remove_playlist_items(playlist_id, &[item_id], now)
+    }
+
+    /// Removes entries; the others close up.
+    pub fn remove_playlist_items(
+        &mut self,
+        playlist_id: i64,
+        item_ids: &[i64],
+        now: i64,
+    ) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut delete = tx.prepare_cached("DELETE FROM playlist_item WHERE id = ?1")?;
+            for id in item_ids {
+                delete.execute([id])?;
+            }
+        }
+        tx.execute(
+            "UPDATE playlist_item SET position = place.position
+             FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY position) - 1 AS position
+                   FROM playlist_item WHERE playlist_id = ?1) AS place
+             WHERE playlist_item.id = place.id AND playlist_item.position != place.position",
+            [playlist_id],
+        )?;
+        tx.execute(
+            "UPDATE playlist SET modified = ?2 WHERE id = ?1",
+            params![playlist_id, now],
+        )?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Moves an entry to another position (drag & drop).
@@ -1432,36 +1459,6 @@ impl Database {
             params![playlist_id, now],
         )?;
         tx.commit()?;
-        Ok(())
-    }
-
-    fn renumber(&mut self, playlist_id: i64, now: i64) -> Result<()> {
-        let count: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM playlist_item WHERE playlist_id = ?1",
-            [playlist_id],
-            |row| row.get(0),
-        )?;
-        if count > 0 {
-            let order: Vec<i64> = {
-                let mut stmt = self.conn.prepare(
-                    "SELECT id FROM playlist_item WHERE playlist_id = ?1 ORDER BY position",
-                )?;
-                stmt.query_map([playlist_id], |row| row.get(0))?
-                    .collect::<rusqlite::Result<_>>()?
-            };
-            let tx = self.conn.transaction()?;
-            for (position, id) in order.iter().enumerate() {
-                tx.execute(
-                    "UPDATE playlist_item SET position = ?2 WHERE id = ?1",
-                    params![id, position as i64],
-                )?;
-            }
-            tx.commit()?;
-        }
-        self.conn.execute(
-            "UPDATE playlist SET modified = ?2 WHERE id = ?1",
-            params![playlist_id, now],
-        )?;
         Ok(())
     }
 
@@ -3173,6 +3170,38 @@ mod tests {
         assert_eq!(titles(&db), ["Send My Love", "Hello"]);
         db.delete_playlist(playlist).unwrap();
         assert!(db.playlists().unwrap().is_empty());
+    }
+
+    #[test]
+    fn removing_entries_closes_the_gaps() {
+        let mut db = Database::open_in_memory().unwrap();
+        let names = ["a", "b", "c", "d", "e"];
+        let files: Vec<_> = names
+            .iter()
+            .map(|name| file(&format!("/m/{name}.flac"), "Album", name, 1))
+            .collect();
+        db.upsert_tracks(&files, 1).unwrap();
+        let ids: HashMap<String, i64> = db
+            .all_tracks()
+            .unwrap()
+            .into_iter()
+            .map(|t| (t.tags.title.clone().unwrap(), t.id))
+            .collect();
+        let songs: Vec<i64> = names.iter().map(|name| ids[*name]).collect();
+        let playlist = db.create_playlist("Mine", 1).unwrap();
+        db.add_to_playlist(playlist, &songs, None, 2).unwrap();
+        let items = db.playlist_items(playlist).unwrap();
+        db.remove_playlist_items(playlist, &[items[1].id, items[3].id], 3)
+            .unwrap();
+        let left: Vec<(i64, i64)> = db
+            .conn
+            .prepare("SELECT id, position FROM playlist_item ORDER BY position")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(left, [(items[0].id, 0), (items[2].id, 1), (items[4].id, 2)]);
     }
 
     #[test]
