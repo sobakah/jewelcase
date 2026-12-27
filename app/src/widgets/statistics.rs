@@ -63,9 +63,9 @@ struct Cover {
 }
 
 impl Cover {
-    /// The cover cache keys it may be found under, best first, and
-    /// Spotify's picture of the album (the last key) to download.
-    fn sources(&self, db: &Database) -> (Vec<String>, Option<String>) {
+    /// The cover cache keys it may be found under in the library, best
+    /// first.
+    fn keys(&self, db: &Database) -> Vec<String> {
         let mut song: Vec<String> = db
             .tracks(&[self.track_id])
             .ok()
@@ -74,26 +74,32 @@ impl Cover {
             .into_iter()
             .flatten()
             .collect();
-        let mut keys = Vec::new();
-        let mut url = None;
-        if let Some((title, artist)) = &self.album {
-            let artist = artist.as_deref();
-            keys.extend(
-                db.album_named(title, artist)
-                    .ok()
-                    .flatten()
-                    .and_then(|(_, key)| key),
-            );
-            url = db.spotify_album_picture(title, artist).ok().flatten();
-        }
+        let album = self.album.as_ref().and_then(|(title, artist)| {
+            let (_, key) = db.album_named(title, artist.as_deref()).ok()??;
+            key
+        });
         if self.album_first {
-            keys.append(&mut song);
+            album.into_iter().chain(song).collect()
         } else {
-            song.append(&mut keys);
-            keys = song;
+            song.extend(album);
+            song
         }
-        keys.extend(url.as_deref().map(crate::spotify::image_cover_key));
-        (keys, url)
+    }
+
+    /// Spotify's picture of the album. Looked for in every song and album
+    /// kept from Spotify, so only where the library has no cover.
+    fn spotify_picture(&self, db: &Database) -> Option<String> {
+        let (title, artist) = self.album.as_ref()?;
+        db.spotify_album_picture(title, artist.as_deref()).ok()?
+    }
+
+    /// The key of the cover that's on disk.
+    fn on_disk(&self, db: &Database) -> Option<String> {
+        let there = |key: &String| covers::has(key, CoverSize::Grid);
+        self.keys(db).into_iter().find(there).or_else(|| {
+            let url = self.spotify_picture(db)?;
+            Some(crate::spotify::image_cover_key(&url)).filter(there)
+        })
     }
 }
 
@@ -124,11 +130,7 @@ impl Pictures {
             if let Some(cover) = cover.upgrade()
                 && cover.key().is_none()
             {
-                let keys = library.db().map(|db| source.sources(&db).0);
-                let key = keys
-                    .into_iter()
-                    .flatten()
-                    .find(|key| covers::has(key, CoverSize::Grid));
+                let key = library.db().and_then(|db| source.on_disk(&db));
                 cover.set_cover(key.as_deref());
             }
         }
@@ -169,7 +171,7 @@ impl Pictures {
             let db = library.db();
             missing
                 .map(|source| {
-                    let url = db.as_ref().and_then(|db| source.sources(db).1);
+                    let url = db.as_ref().and_then(|db| source.spotify_picture(db));
                     (source.track_id, url)
                 })
                 .fold(Default::default(), |(mut ids, mut urls), (id, url)| {
@@ -215,7 +217,7 @@ impl Pictures {
             }
             let url = artist.and_then(|a| a.image_url);
             crate::spotify::load_covers(url.into_iter().collect()).await;
-            self.show();
+            self.show_artists();
         }
     }
 }
@@ -1169,16 +1171,15 @@ mod tests {
             album: Some((album.into(), Some("Björk".into()))),
             album_first: false,
         };
-        let (keys, url) = cover(one, "Vulnicura").sources(&db);
-        assert_eq!(keys.first(), Some(&key));
-        assert_eq!(url.as_deref(), Some("u1"));
+        let kept = cover(one, "Vulnicura").keys(&db);
+        assert_eq!(kept.first(), Some(&key));
         // No picture of its own, or not there any more: the album's.
         for id in [bare, 0, 987] {
-            let (keys, url) = cover(id, "Vulnicura").sources(&db);
-            assert_eq!(keys, std::slice::from_ref(&key));
-            assert_eq!(url.as_deref(), Some("u1"));
+            let cover = cover(id, "Vulnicura");
+            assert!(cover.keys(&db).is_empty());
+            assert_eq!(cover.spotify_picture(&db).as_deref(), Some("u1"));
         }
-        assert_eq!(cover(0, "Homogenic").sources(&db), (vec![], None));
+        assert_eq!(cover(0, "Homogenic").spotify_picture(&db), None);
         let asked = db.streams_without_image(&[one, bare, 5]).unwrap();
         assert_eq!(asked, [(bare, "2".to_owned())]);
     }
