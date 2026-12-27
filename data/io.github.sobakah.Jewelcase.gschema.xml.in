@@ -594,5 +594,9 @@
       <summary>Volume before muting</summary>
       <description>What the speaker button brings back; 0 while not muted by it.</description>
     </key>
+    <key name="show-volume-percent" type="b">
+      <default>false</default>
+      <summary>Show the volume in percent beside the player’s speaker button</summary>
+    </key>
   </schema>
 </schemalist>

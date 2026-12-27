@@ -52,6 +52,8 @@ mod imp {
         #[template_child]
         pub visualizer_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
+        pub volume_percent_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
         pub delete_stats_row: TemplateChild<adw::ButtonRow>,
         #[template_child]
         pub storage_group: TemplateChild<adw::PreferencesGroup>,
@@ -237,6 +239,9 @@ mod imp {
                 .build();
             settings
                 .bind("visualizer", &*self.visualizer_row, "active")
+                .build();
+            settings
+                .bind("show-volume-percent", &*self.volume_percent_row, "active")
                 .build();
             crate::storage::fill(obj.upcast_ref(), &self.storage_group);
             self.delete_stats_row.connect_activated(glib::clone!(

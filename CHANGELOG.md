@@ -18,6 +18,8 @@ update reads every file once more.
 - **Songs can be added to Liked Songs** and taken out again with *Add to Playlist…*,
   like in your other Spotify playlists. Liked Songs come right after the playlists that
   already have the song.
+- The volume can be shown in percent beside the speaker button in the player:
+  Preferences → Playback → *Volume in Percent*.
 
 ### Changed
 

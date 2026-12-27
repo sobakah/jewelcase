@@ -289,6 +289,18 @@ template $JewelcasePlayerView: Adw.Bin {
             };
 
             end-widget: Gtk.Box {
+              // Only with the setting show-volume-percent.
+              Gtk.Label volume_percent {
+                width-chars: 5;
+                xalign: 1;
+                visible: false;
+
+                styles [
+                  "caption",
+                  "numeric",
+                ]
+              }
+
               Gtk.MenuButton volume_button {
                 icon-name: "audio-volume-high-symbolic";
                 valign: center;

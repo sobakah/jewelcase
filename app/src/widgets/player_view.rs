@@ -167,6 +167,8 @@ mod imp {
         #[template_child]
         pub volume_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
+        pub volume_percent: TemplateChild<gtk::Label>,
+        #[template_child]
         pub mute_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub volume_scale: TemplateChild<gtk::Scale>,
@@ -508,6 +510,11 @@ impl PlayerView {
                 adjustment.set_value(volume);
             }
         ));
+        player
+            .settings()
+            .bind("show-volume-percent", &*imp.volume_percent, "visible")
+            .get()
+            .build();
         player.settings().connect_changed(
             Some("volume"),
             glib::clone!(
@@ -787,6 +794,7 @@ impl PlayerView {
         super::set_accessible_label(&*imp.volume_button, &label);
         // Translators: {} is the volume in percent.
         let percent = gettext("{}%").replace("{}", &number);
+        imp.volume_percent.set_label(&percent);
         imp.volume_scale.set_tooltip_text(Some(&percent));
     }
 
