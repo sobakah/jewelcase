@@ -1,9 +1,10 @@
-//! "Folders to Leave Out" (Preferences → Integrations → NAS): the folders
-//! of the NAS's music folder, one level a page and read when it's opened.
-//! The ones ticked aren't pulled (CONCEPT.md §6.5).
+//! "Folders to Pull" (Preferences → Integrations → NAS): the folders of the
+//! NAS's music folder, one level a page and read when it's opened. The ones
+//! without a tick aren't pulled (CONCEPT.md §6.5); a dash: only some of
+//! what's in it, as on Jewelcase Mobile.
 
 use adw::prelude::*;
-use gettextrs::{gettext, ngettext};
+use gettextrs::gettext;
 use gtk::glib;
 
 use crate::application::JewelcaseApplication;
@@ -12,7 +13,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>) {
     let navigation = adw::NavigationView::new();
     navigation.add(&page(&navigation, ""));
     adw::Dialog::builder()
-        .title(gettext("Folders to Leave Out"))
+        .title(gettext("Folders to Pull"))
         .content_width(480)
         .content_height(560)
         .child(&navigation)
@@ -27,7 +28,7 @@ fn page(navigation: &adw::NavigationView, folder: &str) -> adw::NavigationPage {
     let view = adw::ToolbarView::builder().content(&stack).build();
     view.add_top_bar(&adw::HeaderBar::new());
     let title = match folder.rsplit('/').next() {
-        None | Some("") => gettext("Folders to Leave Out"),
+        None | Some("") => gettext("Folders to Pull"),
         Some(name) => name.to_owned(),
     };
     let page = adw::NavigationPage::builder()
@@ -73,7 +74,7 @@ fn list(navigation: &adw::NavigationView, folder: &str, names: &[String]) -> gtk
     let group = adw::PreferencesGroup::new();
     if folder.is_empty() {
         group.set_description(Some(&gettext(
-            "Ticked folders aren’t copied from the NAS. What was copied before stays here.",
+            "Folders without a tick aren’t copied. What’s already on this computer stays.",
         )));
     }
     let nas = JewelcaseApplication::get().nas();
@@ -86,7 +87,7 @@ fn list(navigation: &adw::NavigationView, folder: &str, names: &[String]) -> gtk
         row.set_title(name);
         let check = gtk::CheckButton::builder()
             .valign(gtk::Align::Center)
-            .active(nas.left_out().contains(&path))
+            .active(!nas.left_out().contains(&path))
             .build();
         super::set_accessible_label(&check, name);
         row.add_prefix(&check);
@@ -103,20 +104,10 @@ fn list(navigation: &adw::NavigationView, folder: &str, names: &[String]) -> gtk
             path,
             move || {
                 // A folder left out as a whole has nothing to choose in it.
-                row.set_activatable(!check.is_active());
-                arrow.set_visible(!check.is_active());
+                row.set_activatable(check.is_active());
+                arrow.set_visible(check.is_active());
                 let left_out = JewelcaseApplication::get().nas().left_out();
-                let inside = left_out.iter().filter(|p| is_in(p, &path)).count();
-                row.set_subtitle(&if inside == 0 {
-                    String::new()
-                } else {
-                    ngettext(
-                        "{} folder in it is left out",
-                        "{} folders in it are left out",
-                        inside as u32,
-                    )
-                    .replace("{}", &inside.to_string())
-                });
+                check.set_inconsistent(left_out.iter().any(|p| is_in(p, &path)));
             }
         );
         show();
@@ -127,7 +118,7 @@ fn list(navigation: &adw::NavigationView, folder: &str, names: &[String]) -> gtk
             show,
             move |check| {
                 let nas = JewelcaseApplication::get().nas();
-                nas.set_left_out(&toggled(nas.left_out(), &path, check.is_active()));
+                nas.set_left_out(&toggled(nas.left_out(), &path, !check.is_active()));
                 show();
             }
         ));
@@ -178,11 +169,11 @@ fn with_left_out(mut names: Vec<String>, folder: &str, left_out: &[String]) -> V
     names
 }
 
-/// The folders to leave out once `path` is ticked or not: a folder stands
-/// for all in it.
-fn toggled(mut left_out: Vec<String>, path: &str, active: bool) -> Vec<String> {
-    left_out.retain(|p| p != path && !(active && is_in(p, path)));
-    if active {
+/// The folders left out once `path` is (`out`) or no longer: a folder
+/// stands for all in it.
+fn toggled(mut left_out: Vec<String>, path: &str, out: bool) -> Vec<String> {
+    left_out.retain(|p| p != path && !(out && is_in(p, path)));
+    if out {
         left_out.push(path.to_owned());
         left_out.sort();
     }

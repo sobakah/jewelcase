@@ -11,9 +11,9 @@ update reads every file once more.
 
 ### Added
 
-- **Folders to leave out of the pull from a NAS**, such as audiobooks: tick them in
-  Preferences → Integrations → NAS → *Folders to Leave Out*. What was copied from them
-  before stays.
+- **Folders can be left out of the pull from a NAS**, such as audiobooks: untick them in
+  Preferences → Integrations → NAS → *Folders to Pull*. What was copied from them before
+  stays.
 - **Up to 20 popular songs on artist pages** with *Show More*, instead of five.
 - **Songs can be added to Liked Songs** and taken out again with *Add to Playlist…*,
   like in your other Spotify playlists. Liked Songs come right after the playlists that

@@ -492,8 +492,8 @@ msgstr ""
 "Alles, was du bisher gehört hast, wird aus der Statistik gelöscht. Das lässt "
 "sich nicht rückgängig machen. „Zuletzt wiedergegeben“ bleibt."
 
-#: app/src/preferences_dialog.rs:819 app/src/preferences_dialog.rs:1181
-#: app/src/preferences_dialog.rs:1222 app/src/spotify/preferences.rs:608
+#: app/src/preferences_dialog.rs:819 app/src/preferences_dialog.rs:1182
+#: app/src/preferences_dialog.rs:1223 app/src/spotify/preferences.rs:608
 #: app/src/spotify/soloistd_prefs.rs:543 app/src/spotify/sync.rs:1945
 #: app/src/storage.rs:420 app/src/storage.rs:480 app/src/tools.rs:667
 #: app/src/widgets/playlist_panel.rs:2076
@@ -598,36 +598,41 @@ msgstr ""
 "Ordner"
 
 #: app/src/preferences_dialog.rs:1129
-msgid "None: everything is copied"
-msgstr "Keine: alles wird kopiert"
+msgid "All folders"
+msgstr "Alle Ordner"
 
-#: app/src/preferences_dialog.rs:1138
+#. Translators: {} are the folders left out, "Audiobooks, Pop/Old".
+#: app/src/preferences_dialog.rs:1132
+msgid "Without {}"
+msgstr "Ohne {}"
+
+#: app/src/preferences_dialog.rs:1139
 msgid "_Stop"
 msgstr "_Anhalten"
 
-#: app/src/preferences_dialog.rs:1139
+#: app/src/preferences_dialog.rs:1140
 msgid "_Pull"
 msgstr "_Kopieren"
 
-#: app/src/preferences_dialog.rs:1140
+#: app/src/preferences_dialog.rs:1141
 msgid "_Copy Again…"
 msgstr "Erneut _kopieren …"
 
-#: app/src/preferences_dialog.rs:1141
+#: app/src/preferences_dialog.rs:1142
 msgid "_Check"
 msgstr "_Prüfen"
 
-#: app/src/preferences_dialog.rs:1155
+#: app/src/preferences_dialog.rs:1156
 msgid "{} file the pull copied isn’t on the NAS any more"
 msgid_plural "{} files the pull copied aren’t on the NAS any more"
 msgstr[0] "{} vom NAS kopierte Datei gibt es dort nicht mehr"
 msgstr[1] "{} vom NAS kopierte Dateien gibt es dort nicht mehr"
 
-#: app/src/preferences_dialog.rs:1170
+#: app/src/preferences_dialog.rs:1171
 msgid "Copy Everything Again?"
 msgstr "Alles erneut kopieren?"
 
-#: app/src/preferences_dialog.rs:1172
+#: app/src/preferences_dialog.rs:1173
 msgid ""
 "The music folder is empty, but {} file was copied into it before. If the "
 "folder is on a disk that isn’t connected, connect it first: else the music "
@@ -645,80 +650,80 @@ msgstr[1] ""
 "Falls er auf einem Datenträger liegt, der nicht verbunden ist, verbinde ihn "
 "zuerst: Sonst landet die Musik auf der Festplatte dieses Rechners."
 
-#: app/src/preferences_dialog.rs:1182
+#: app/src/preferences_dialog.rs:1183
 msgid "_Copy Again"
 msgstr "Erneut _kopieren"
 
 #. Translators: {} is a number of files.
-#: app/src/preferences_dialog.rs:1202
+#: app/src/preferences_dialog.rs:1203
 msgid "and {} more"
 msgid_plural "and {} more"
 msgstr[0] "und {} weitere"
 msgstr[1] "und {} weitere"
 
-#: app/src/preferences_dialog.rs:1208
+#: app/src/preferences_dialog.rs:1209
 msgid "Move {} File to the Trash?"
 msgid_plural "Move {} Files to the Trash?"
 msgstr[0] "{} Datei in den Papierkorb verschieben?"
 msgstr[1] "{} Dateien in den Papierkorb verschieben?"
 
-#: app/src/preferences_dialog.rs:1217
+#: app/src/preferences_dialog.rs:1218
 msgid "These files are no longer on the NAS. Your own files stay."
 msgstr ""
 "Diese Dateien sind nicht mehr auf dem NAS. Deine eigenen Dateien bleiben."
 
-#: app/src/preferences_dialog.rs:1223
+#: app/src/preferences_dialog.rs:1224
 msgid "_Move to Trash"
 msgstr "_In den Papierkorb verschieben"
 
-#: app/src/preferences_dialog.rs:1239
+#: app/src/preferences_dialog.rs:1240
 msgid "Only needed if your server uses its own certificate"
 msgstr "Nur nötig, wenn dein Server ein eigenes Zertifikat verwendet"
 
 #. Translators: {} is a number of certificates.
-#: app/src/preferences_dialog.rs:1242
+#: app/src/preferences_dialog.rs:1243
 msgid "{} certificate added"
 msgid_plural "{} certificates added"
 msgstr[0] "{} Zertifikat hinzugefügt"
 msgstr[1] "{} Zertifikate hinzugefügt"
 
-#: app/src/preferences_dialog.rs:1257
+#: app/src/preferences_dialog.rs:1258
 msgid "Certificates"
 msgstr "Zertifikate"
 
-#: app/src/preferences_dialog.rs:1264
+#: app/src/preferences_dialog.rs:1265
 msgid "Choose the Server’s Certificate"
 msgstr "Zertifikat des Servers wählen"
 
-#: app/src/preferences_dialog.rs:1282
+#: app/src/preferences_dialog.rs:1283
 msgid "The file couldn't be read"
 msgstr "Die Datei konnte nicht gelesen werden"
 
-#: app/src/preferences_dialog.rs:1288
+#: app/src/preferences_dialog.rs:1289
 msgid "This file contains no certificate (PEM format needed)"
 msgstr "Diese Datei enthält kein Zertifikat (PEM-Format nötig)"
 
-#: app/src/preferences_dialog.rs:1300
+#: app/src/preferences_dialog.rs:1301
 msgid "None set"
 msgstr "Keiner eingerichtet"
 
 #. Translators: {version} is lyrembed's, {folder} the server's music folder.
-#: app/src/preferences_dialog.rs:1308
+#: app/src/preferences_dialog.rs:1309
 msgid "lyrembed {version} · music folder {folder}"
 msgstr "lyrembed {version} · Musikordner {folder}"
 
 #. Translators: {} says why, e.g. "the server doesn't answer: …".
-#: app/src/preferences_dialog.rs:1313
+#: app/src/preferences_dialog.rs:1314
 msgid "Not usable: {}"
 msgstr "Nicht nutzbar: {}"
 
-#: app/src/preferences_dialog.rs:1338
+#: app/src/preferences_dialog.rs:1339
 msgid "Shows lyrics in Latin letters too; your files stay as they are"
 msgstr ""
 "Zeigt Liedtexte auch in lateinischer Schrift; deine Dateien bleiben "
 "unverändert"
 
-#: app/src/preferences_dialog.rs:1340
+#: app/src/preferences_dialog.rs:1341
 msgid ""
 "Shows lyrics in Latin letters too, made by lyrembed on the server; your "
 "files stay as they are"
@@ -726,14 +731,14 @@ msgstr ""
 "Zeigt Liedtexte auch in lateinischer Schrift, erstellt von lyrembed auf dem "
 "Server; deine Dateien bleiben unverändert"
 
-#: app/src/preferences_dialog.rs:1344
+#: app/src/preferences_dialog.rs:1345
 msgid ""
 "Not available: lyrembed on the server is missing its romanization packages"
 msgstr ""
 "Nicht verfügbar: Dem lyrembed auf dem Server fehlen die Pakete zum "
 "Romanisieren"
 
-#: app/src/preferences_dialog.rs:1347
+#: app/src/preferences_dialog.rs:1348
 msgid ""
 "Needs a newer lyrembed. Update it on its page, or with “pipx upgrade "
 "lyrembed”"
@@ -741,81 +746,81 @@ msgstr ""
 "Benötigt ein neueres lyrembed. Aktualisiere es auf seiner Seite oder mit "
 "„pipx upgrade lyrembed“"
 
-#: app/src/preferences_dialog.rs:1376
+#: app/src/preferences_dialog.rs:1377
 msgid "Asked on first use"
 msgstr "Wird bei der ersten Nutzung abgefragt"
 
-#: app/src/preferences_dialog.rs:1385
+#: app/src/preferences_dialog.rs:1386
 msgid "Installed"
 msgstr "Installiert"
 
-#: app/src/preferences_dialog.rs:1387
+#: app/src/preferences_dialog.rs:1388
 msgid "Not installed. Get it from GNOME Software."
 msgstr "Nicht installiert. Erhältlich in GNOME Software."
 
-#: app/src/preferences_dialog.rs:1419 app/src/spotify/preferences.rs:110
+#: app/src/preferences_dialog.rs:1420 app/src/spotify/preferences.rs:110
 #: app/src/spotify/streaming_guide.rs:71
 msgid "Copy"
 msgstr "Kopieren"
 
-#: app/src/preferences_dialog.rs:1425
+#: app/src/preferences_dialog.rs:1426
 msgid "Copied"
 msgstr "Kopiert"
 
-#: app/src/preferences_dialog.rs:1459
+#: app/src/preferences_dialog.rs:1460
 msgid "The folder doesn't exist"
 msgstr "Der Ordner existiert nicht"
 
-#: app/src/preferences_dialog.rs:1460
+#: app/src/preferences_dialog.rs:1461
 msgid "That's not a folder"
 msgstr "Das ist kein Ordner"
 
-#: app/src/preferences_dialog.rs:1461
+#: app/src/preferences_dialog.rs:1462
 msgid "Folder names must be valid UTF-8"
 msgstr "Ordnernamen müssen gültiges UTF-8 sein"
 
-#: app/src/preferences_dialog.rs:1462
+#: app/src/preferences_dialog.rs:1463
 msgid "Symlinked folders can't be library folders"
 msgstr "Symbolisch verknüpfte Ordner können keine Bibliotheksordner sein"
 
-#: app/src/preferences_dialog.rs:1463
+#: app/src/preferences_dialog.rs:1464
 msgid "This folder is already in the library"
 msgstr "Dieser Ordner ist schon in der Bibliothek"
 
 #. Translators: {} is a folder path.
-#: app/src/preferences_dialog.rs:1466
+#: app/src/preferences_dialog.rs:1467
 msgid "This folder is already part of “{}”"
 msgstr "Dieser Ordner gehört schon zu „{}“"
 
 #. Translators: {} is a folder path.
-#: app/src/preferences_dialog.rs:1470
+#: app/src/preferences_dialog.rs:1471
 msgid "This folder contains the library folder “{}”"
 msgstr "Dieser Ordner enthält den Bibliotheksordner „{}“"
 
-#: app/src/preferences_dialog.rs:1472
+#: app/src/preferences_dialog.rs:1473
 msgid "The folder can't be read"
 msgstr "Der Ordner kann nicht gelesen werden"
 
 #. Translators: {version} and {path} of a found program.
-#: app/src/preferences_dialog.rs:1546
+#: app/src/preferences_dialog.rs:1547
 msgid "Version {version} · {path}"
 msgstr "Version {version} · {path}"
 
 #. Translators: {} is a version number.
-#: app/src/preferences_dialog.rs:1550
+#: app/src/preferences_dialog.rs:1551
 msgid "Version {}"
 msgstr "Version {}"
 
-#: app/src/preferences_dialog.rs:1552
+#: app/src/preferences_dialog.rs:1553
 msgid "Found"
 msgstr "Gefunden"
 
-#: app/src/preferences_dialog.rs:1566
+#: app/src/preferences_dialog.rs:1567
 msgid "Install pipx into your home folder (the system image has none)"
 msgstr ""
 "pipx im persönlichen Ordner installieren (das Systemabbild enthält keines)"
 
-#: app/src/preferences_dialog.rs:1570 app/src/preferences_dialog.rs:1583
+#: app/src/preferences_dialog.rs:1571 app/src/preferences_dialog.rs:1584
 msgid ""
 "Let the terminal find the programs pipx installs (once, then open a new "
 "terminal)"
@@ -823,45 +828,45 @@ msgstr ""
 "Das Terminal die von pipx installierten Programme finden lassen (einmalig, "
 "danach ein neues Terminal öffnen)"
 
-#: app/src/preferences_dialog.rs:1579
+#: app/src/preferences_dialog.rs:1580
 msgid "Install pipx (on Fedora; other distributions have a pipx package too)"
 msgstr ""
 "pipx installieren (unter Fedora; auch andere Distributionen haben ein Paket "
 "pipx)"
 
 #. Translators: {} is "Version 1.0.0 · <path>" or "Version 1.0.0".
-#: app/src/preferences_dialog.rs:1596
+#: app/src/preferences_dialog.rs:1597
 msgid "{} · through D-Bus"
 msgstr "{} · über D-Bus"
 
 #. Translators: {} is the error message.
-#: app/src/preferences_dialog.rs:1600
+#: app/src/preferences_dialog.rs:1601
 msgid "Its D-Bus service doesn't start: {}"
 msgstr "Der D-Bus-Dienst startet nicht: {}"
 
-#: app/src/preferences_dialog.rs:1606
+#: app/src/preferences_dialog.rs:1607
 msgid "Not found: not installed, or its D-Bus service isn't set up"
 msgstr ""
 "Nicht gefunden: nicht installiert, oder der D-Bus-Dienst ist nicht "
 "eingerichtet"
 
-#: app/src/preferences_dialog.rs:1608 app/src/spotify/preferences.rs:534
+#: app/src/preferences_dialog.rs:1609 app/src/spotify/preferences.rs:534
 msgid "Not installed"
 msgstr "Nicht installiert"
 
-#: app/src/preferences_dialog.rs:1628
+#: app/src/preferences_dialog.rs:1629
 msgid "If lyrembed was removed, install it again"
 msgstr "Falls lyrembed entfernt wurde: erneut installieren"
 
-#: app/src/preferences_dialog.rs:1634 app/src/preferences_dialog.rs:1710
+#: app/src/preferences_dialog.rs:1635 app/src/preferences_dialog.rs:1711
 msgid "Set up its D-Bus service again"
 msgstr "Den D-Bus-Dienst erneut einrichten"
 
-#: app/src/preferences_dialog.rs:1639
+#: app/src/preferences_dialog.rs:1640
 msgid "Repair lyrembed’s D-Bus Service"
 msgstr "D-Bus-Dienst von lyrembed reparieren"
 
-#: app/src/preferences_dialog.rs:1640
+#: app/src/preferences_dialog.rs:1641
 msgid ""
 "The service is set up, but lyrembed didn't start. It may have been moved or "
 "removed."
@@ -869,11 +874,11 @@ msgstr ""
 "Der Dienst ist eingerichtet, aber lyrembed ist nicht gestartet. Vielleicht "
 "wurde es verschoben oder entfernt."
 
-#: app/src/preferences_dialog.rs:1648
+#: app/src/preferences_dialog.rs:1649
 msgid "Set Up lyrembed’s D-Bus Service"
 msgstr "D-Bus-Dienst von lyrembed einrichten"
 
-#: app/src/preferences_dialog.rs:1649
+#: app/src/preferences_dialog.rs:1650
 msgid ""
 "Recommended: lyrembed then keeps running when you close Jewelcase, and the "
 "Flatpak version of Jewelcase can use it too."
@@ -881,11 +886,11 @@ msgstr ""
 "Empfohlen: lyrembed läuft dann weiter, wenn du Jewelcase schließt, und auch "
 "die Flatpak-Version von Jewelcase kann es nutzen."
 
-#: app/src/preferences_dialog.rs:1654 app/src/preferences_dialog.rs:1730
+#: app/src/preferences_dialog.rs:1655 app/src/preferences_dialog.rs:1731
 msgid "Set up the D-Bus service"
 msgstr "Den D-Bus-Dienst einrichten"
 
-#: app/src/preferences_dialog.rs:1661
+#: app/src/preferences_dialog.rs:1662
 msgid ""
 "Run these commands in a terminal on your computer. The last one lets "
 "Jewelcase find lyrembed."
@@ -893,7 +898,7 @@ msgstr ""
 "Führe diese Befehle in einem Terminal auf deinem Rechner aus. Mit dem "
 "letzten findet Jewelcase lyrembed."
 
-#: app/src/preferences_dialog.rs:1665
+#: app/src/preferences_dialog.rs:1666
 msgid ""
 "Run these commands in a terminal. If Jewelcase doesn’t find lyrembed "
 "afterwards, press Look Again above."
@@ -901,31 +906,31 @@ msgstr ""
 "Führe diese Befehle in einem Terminal aus. Findet Jewelcase lyrembed danach "
 "nicht, drücke oben auf „Erneut suchen“."
 
-#: app/src/preferences_dialog.rs:1670
+#: app/src/preferences_dialog.rs:1671
 msgid "Install lyrembed"
 msgstr "lyrembed installieren"
 
-#: app/src/preferences_dialog.rs:1676
+#: app/src/preferences_dialog.rs:1677
 msgid "Install lyrembed, with romanization"
 msgstr "lyrembed mit Romanisierung installieren"
 
-#: app/src/preferences_dialog.rs:1680
+#: app/src/preferences_dialog.rs:1681
 msgid "Let Jewelcase reach lyrembed through D-Bus"
 msgstr "Jewelcase lyrembed über D-Bus erreichen lassen"
 
-#: app/src/preferences_dialog.rs:1693
+#: app/src/preferences_dialog.rs:1694
 msgid "Let Jewelcase reach cdport through D-Bus"
 msgstr "Jewelcase cdport über D-Bus erreichen lassen"
 
-#: app/src/preferences_dialog.rs:1704
+#: app/src/preferences_dialog.rs:1705
 msgid "If cdport was removed, install it again"
 msgstr "Falls cdport entfernt wurde: erneut installieren"
 
-#: app/src/preferences_dialog.rs:1715
+#: app/src/preferences_dialog.rs:1716
 msgid "Repair cdport’s D-Bus Service"
 msgstr "D-Bus-Dienst von cdport reparieren"
 
-#: app/src/preferences_dialog.rs:1716
+#: app/src/preferences_dialog.rs:1717
 msgid ""
 "The service is set up, but cdport didn't start. It may have been moved or "
 "removed."
@@ -933,11 +938,11 @@ msgstr ""
 "Der Dienst ist eingerichtet, aber cdport ist nicht gestartet. Vielleicht "
 "wurde es verschoben oder entfernt."
 
-#: app/src/preferences_dialog.rs:1724
+#: app/src/preferences_dialog.rs:1725
 msgid "Set Up cdport’s D-Bus Service"
 msgstr "D-Bus-Dienst von cdport einrichten"
 
-#: app/src/preferences_dialog.rs:1725
+#: app/src/preferences_dialog.rs:1726
 msgid ""
 "Recommended: imports then keep running when you close Jewelcase, and the "
 "Flatpak version of Jewelcase can use cdport too."
@@ -945,12 +950,12 @@ msgstr ""
 "Empfohlen: Importe laufen dann weiter, wenn du Jewelcase schließt, und auch "
 "die Flatpak-Version von Jewelcase kann cdport nutzen."
 
-#: app/src/preferences_dialog.rs:1739 app/src/preferences_dialog.rs:1749
-#: app/src/preferences_dialog.rs:1764 app/src/preferences_dialog.rs:1769
+#: app/src/preferences_dialog.rs:1740 app/src/preferences_dialog.rs:1750
+#: app/src/preferences_dialog.rs:1765 app/src/preferences_dialog.rs:1770
 msgid "Install cdport"
 msgstr "cdport installieren"
 
-#: app/src/preferences_dialog.rs:1740
+#: app/src/preferences_dialog.rs:1741
 msgid ""
 "Run these commands in a terminal. They install cdport in a toolbox, because "
 "your system can’t build cyanrip, which cdport copies CDs with."
@@ -959,15 +964,15 @@ msgstr ""
 "Toolbox, weil dein System cyanrip nicht bauen kann, mit dem cdport CDs "
 "einliest."
 
-#: app/src/preferences_dialog.rs:1745
+#: app/src/preferences_dialog.rs:1746
 msgid "Make a toolbox for cdport and enter it"
 msgstr "Eine Toolbox für cdport anlegen und betreten"
 
-#: app/src/preferences_dialog.rs:1748
+#: app/src/preferences_dialog.rs:1749
 msgid "Install pipx in it"
 msgstr "pipx darin installieren"
 
-#: app/src/preferences_dialog.rs:1755
+#: app/src/preferences_dialog.rs:1756
 msgid ""
 "Run these commands in a terminal on your computer. The last one lets "
 "Jewelcase find cdport. cdport later offers to install cyanrip, which it "
@@ -977,7 +982,7 @@ msgstr ""
 "letzten findet Jewelcase cdport. cdport bietet später an, cyanrip zu "
 "installieren, mit dem es CDs einliest."
 
-#: app/src/preferences_dialog.rs:1759
+#: app/src/preferences_dialog.rs:1760
 msgid ""
 "Run these commands in a terminal. If Jewelcase doesn’t find cdport "
 "afterwards, press Look Again above. cdport later offers to install cyanrip, "
@@ -987,7 +992,7 @@ msgstr ""
 "nicht, drücke oben auf „Erneut suchen“. cdport bietet später an, cyanrip zu "
 "installieren, mit dem es CDs einliest."
 
-#: app/src/preferences_dialog.rs:1783
+#: app/src/preferences_dialog.rs:1784
 msgid "_Set Up"
 msgstr "_Einrichten"
 
@@ -2794,30 +2799,24 @@ msgstr "Wird von Spotify wiedergegeben"
 msgid "Spotify can’t be asked right now"
 msgstr "Spotify kann gerade nicht gefragt werden"
 
-#: app/src/widgets/nas_folders.rs:15 app/src/widgets/nas_folders.rs:30
-msgid "Folders to Leave Out"
-msgstr "Ausgelassene Ordner"
+#: app/src/widgets/nas_folders.rs:16 app/src/widgets/nas_folders.rs:31
+msgid "Folders to Pull"
+msgstr "Ordner zum Kopieren"
 
-#: app/src/widgets/nas_folders.rs:51
+#: app/src/widgets/nas_folders.rs:52
 msgid "No Folders"
 msgstr "Keine Ordner"
 
-#: app/src/widgets/nas_folders.rs:60
+#: app/src/widgets/nas_folders.rs:61
 msgid "The Folders Can’t Be Read"
 msgstr "Die Ordner können nicht gelesen werden"
 
-#: app/src/widgets/nas_folders.rs:75
+#: app/src/widgets/nas_folders.rs:76
 msgid ""
-"Ticked folders aren’t copied from the NAS. What was copied before stays here."
+"Folders without a tick aren’t copied. What’s already on this computer stays."
 msgstr ""
-"Angekreuzte Ordner werden nicht vom NAS kopiert. Was schon kopiert wurde, "
-"bleibt hier."
-
-#: app/src/widgets/nas_folders.rs:113
-msgid "{} folder in it is left out"
-msgid_plural "{} folders in it are left out"
-msgstr[0] "{} Ordner darin wird ausgelassen"
-msgstr[1] "{} Ordner darin werden ausgelassen"
+"Ordner ohne Häkchen werden nicht kopiert. Was schon auf diesem Computer ist, "
+"bleibt."
 
 #: app/src/widgets/new_releases.rs:48 app/src/window.rs:1243
 msgid "New Releases"

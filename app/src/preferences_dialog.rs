@@ -1126,9 +1126,10 @@ impl PreferencesDialog {
         let setup = nas.setup();
         let left_out = nas.left_out();
         imp.nas_left_out_row.set_subtitle(&if left_out.is_empty() {
-            gettext("None: everything is copied")
+            gettext("All folders")
         } else {
-            left_out.join(", ")
+            // Translators: {} are the folders left out, "Audiobooks, Pop/Old".
+            gettext("Without {}").replace("{}", &left_out.join(", "))
         });
         imp.nas_left_out_choose
             .set_sensitive(setup.is_ok() && !nas.is_busy());

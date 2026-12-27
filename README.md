@@ -90,7 +90,7 @@ Two companion programs change music files for you, and Jewelcase shows the resul
 You can play from a mounted share: add it under Preferences → Library. To have the music on your computer as well, let Jewelcase copy it:
 
 1. In Preferences → Integrations → *NAS*, enter a WebDAV address with user and password, or choose the mounted share.
-2. If you don't want everything, tick the folders to skip under *Folders to Leave Out*.
+2. If you don't want everything, untick folders under *Folders to Pull*.
 3. Press *Check* to see what's new on the NAS, then *Pull* to copy it. A stopped pull goes on where it stopped.
 
 What happens to your files:
