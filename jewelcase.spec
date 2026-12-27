@@ -6,7 +6,7 @@
 %global app_id io.github.sobakah.Jewelcase
 
 Name:           jewelcase
-Version:        1.4.2
+Version:        1.5.0
 Release:        1%{?dist}
 Summary:        Album-focused local music player
 
@@ -105,6 +105,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Sun Dec 27 2026 sobakah - 1.5.0-1
+- Folders left out of the pull from a NAS, more popular songs, Liked Songs in
+  Add to Playlist, the volume back behind its button, many fixes
+
 * Wed Dec 16 2026 sobakah - 1.4.2-1
 - The volume always in sight in the player; updates offered again where gh can write
 
