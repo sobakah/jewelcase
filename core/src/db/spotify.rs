@@ -840,7 +840,8 @@ impl Database {
     }
 
     /// The Spotify version found for a library song in Liked Songs. False
-    /// when that was liked already: the entry goes, a song is there once.
+    /// when that was liked already (the entry goes, a song is there once),
+    /// or when the entry was removed while its version was looked for.
     pub fn set_liked_uri(
         &mut self,
         id: i64,
@@ -849,6 +850,9 @@ impl Database {
         by_user: bool,
         now: i64,
     ) -> Result<bool> {
+        if self.remote_position(item)?.is_none() {
+            return Ok(false);
+        }
         if self.spotify_uris(id)?.iter().any(|u| u == uri) {
             self.remove_playlist_items(id, &[item], now)?;
             return Ok(false);
@@ -2023,8 +2027,16 @@ mod tests {
             ["spotify:track:b", "spotify:track:a"]
         );
 
-        // A library song that turns out to be one of them.
+        // A library song removed again while Spotify was searched for it: it
+        // isn't liked there.
         let track = db.match_tracks().unwrap()[0].track_id;
+        db.like_songs(id, &[track], 4).unwrap();
+        let (item, _) = db.items_without_uri(id).unwrap()[0];
+        db.remove_playlist_items(id, &[item], 4).unwrap();
+        let found = db.set_liked_uri(id, item, "spotify:track:d", false, 4);
+        assert!(!found.unwrap());
+
+        // One that turns out to be one of them.
         for (uri, new) in [("spotify:track:a", false), ("spotify:track:c", true)] {
             db.like_songs(id, &[track], 4).unwrap();
             let (item, _) = db.items_without_uri(id).unwrap()[0];

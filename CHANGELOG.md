@@ -22,6 +22,7 @@ All notable changes to Jewelcase are documented here. The format follows
 - Covers that arrive while a song is already in the queue show there as well.
 - Songs that played on another Spotify device keep their cover under *Recently Played*.
 - Choosing a song under *Recently Played* no longer makes the list jump to its top.
+- A song added to Liked Songs and removed again right away isn't liked on Spotify after all.
 
 ## [1.5.0] — 2026-12-27
 
