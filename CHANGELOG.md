@@ -219,6 +219,8 @@ All notable changes to Jewelcase are documented here. The format follows
   once more for this.
 - The picture in an artist's own folder is found also when accented letters differ in
   case ("BJÖRK", "Björk").
+- The song analysis no longer goes over the same songs again and again when the disk is
+  full.
 
 ## [1.4.2] — 2026-12-16
 

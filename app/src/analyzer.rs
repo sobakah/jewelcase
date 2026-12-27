@@ -314,9 +314,9 @@ fn worker(
             std::thread::sleep(std::time::Duration::from_millis(300));
             continue;
         }
-        if batch == Batch::Empty {
+        if matches!(batch, Batch::Empty | Batch::Failed) {
             progress(&db, updates);
-            if control.fast.load(Ordering::SeqCst) {
+            if batch == Batch::Empty && control.fast.load(Ordering::SeqCst) {
                 let _ = updates.send_blocking(Update::FullDone);
             }
             let _ = updates.send_blocking(Update::Idle);
@@ -351,6 +351,9 @@ enum Batch {
     Busy,
     /// Nothing left.
     Empty,
+    /// A result couldn't be saved (the disk is full): the next wake tries
+    /// again. Going on would analyze the same songs over and over.
+    Failed,
 }
 
 /// Analyzes one batch of songs.
@@ -373,9 +376,13 @@ fn work_through_batch(
             continue;
         }
         did_any = true;
-        analyze_one(db, track_id, &path);
+        let saved = analyze_one(db, track_id, &path);
         if let Ok(mut claimed) = control.claimed.lock() {
             claimed.remove(&track_id);
+        }
+        if let Err(err) = saved {
+            tracing::warn!("Cannot save the analysis: {err}");
+            return Batch::Failed;
         }
         progress(db, updates);
         // In the background, leave the CPU some air between songs.
@@ -398,7 +405,11 @@ fn progress(db: &Database, updates: &async_channel::Sender<Update>) {
     }
 }
 
-fn analyze_one(db: &mut Database, track_id: i64, path: &std::path::Path) {
+fn analyze_one(
+    db: &mut Database,
+    track_id: i64,
+    path: &std::path::Path,
+) -> jewelcase_core::db::Result<()> {
     // A file that can't be read gets a key of its own, so it's marked as
     // failed and not tried again until it can be opened.
     let unreadable = analysis::unreadable_key(track_id);
@@ -420,14 +431,9 @@ fn analyze_one(db: &mut Database, track_id: i64, path: &std::path::Path) {
                 key = unreadable;
             }
         }
-        if let Err(err) = db.save_analysis(&key, result.as_ref().ok(), crate::metadata::now()) {
-            tracing::warn!("Cannot save the analysis: {err}");
-            return;
-        }
+        db.save_analysis(&key, result.as_ref().ok(), crate::metadata::now())?;
     }
-    if let Err(err) = db.set_content_key(track_id, &key) {
-        tracing::warn!("Cannot save the content key: {err}");
-    }
+    db.set_content_key(track_id, &key)
 }
 
 /// Sets the calling thread's CPU priority ("nice": 19 is the lowest).
