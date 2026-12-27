@@ -78,6 +78,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("db/038_spotify_artist_cantonese.sql")),
     M::up(include_str!("db/039_song_language.sql")),
     M::up(include_str!("db/040_first_artist.sql")),
+    M::up(include_str!("db/041_read_tags_again.sql")),
 ];
 
 /// Rebuilds the album table with AUTOINCREMENT, once
@@ -2809,7 +2810,7 @@ mod tests {
     fn the_isrc_migration_rereads_files_with_one_and_asks_musicbrainz_again() {
         let mut conn = Connection::open_in_memory().unwrap();
         let migrations = Migrations::from_slice(MIGRATIONS);
-        // Up to before 034_all_isrcs (the 34th), whatever came after it.
+        // Up to before 034_all_isrcs, the 34th.
         migrations.to_version(&mut conn, 33).unwrap();
         conn.execute_batch(
             "INSERT INTO track (path, mtime, size, added, album_artists, genres,
@@ -2820,7 +2821,7 @@ mod tests {
              INSERT INTO mb_isrc_release VALUES ('r', 7);",
         )
         .unwrap();
-        migrations.to_latest(&mut conn).unwrap();
+        migrations.to_version(&mut conn, 34).unwrap();
         let mtimes: Vec<i64> = conn
             .prepare("SELECT mtime FROM track ORDER BY path")
             .unwrap()

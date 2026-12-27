@@ -164,7 +164,15 @@ fn fill_from_tag(tags: &mut TrackTags, tag: &Tag) {
     };
 
     tags.title = text(ItemKey::TrackTitle);
-    tags.artist = text(ItemKey::TrackArtist);
+    // Several values are several people (Picard, some shops), as a credit
+    // names them.
+    let credit = |key: ItemKey| {
+        let mut names = texts(key);
+        let mut seen = std::collections::HashSet::new();
+        names.retain(|name| seen.insert(name.clone()));
+        (!names.is_empty()).then(|| names.join(", "))
+    };
+    tags.artist = credit(ItemKey::TrackArtist);
     tags.album = text(ItemKey::AlbumTitle);
     tags.album_artist = text(ItemKey::AlbumArtist);
     tags.album_artists = texts(ItemKey::AlbumArtists);
@@ -180,7 +188,7 @@ fn fill_from_tag(tags: &mut TrackTags, tag: &Tag) {
     .into_iter()
     .find_map(|key| text(key).as_deref().and_then(parse_year));
     tags.genres = texts(ItemKey::Genre);
-    tags.composer = text(ItemKey::Composer);
+    tags.composer = credit(ItemKey::Composer);
     tags.mb_album_id = text(ItemKey::MusicBrainzReleaseId).and_then(|v| mbid(&v));
     tags.mb_release_group_id = text(ItemKey::MusicBrainzReleaseGroupId).and_then(|v| mbid(&v));
     tags.mb_track_id = text(ItemKey::MusicBrainzTrackId).and_then(|v| mbid(&v));
@@ -188,7 +196,8 @@ fn fill_from_tag(tags: &mut TrackTags, tag: &Tag) {
         .iter()
         .filter_map(|v| mbid(v))
         .collect();
-    tags.release_type = text(ItemKey::MusicBrainzReleaseType);
+    let types = texts(ItemKey::MusicBrainzReleaseType);
+    tags.release_type = (!types.is_empty()).then(|| types.join("; "));
     tags.compilation = text(ItemKey::FlagCompilation).is_some_and(|v| v == "1" || v == "true");
     tags.isrcs = texts(ItemKey::Isrc);
     if tags.isrcs.is_empty() {
@@ -548,6 +557,26 @@ mod tests {
 
         std::fs::write(&opus, opus_with_comments(&["TITLE=Airbag"])).unwrap();
         assert_eq!(read_tags(&opus).unwrap().0.release_comment, None);
+    }
+
+    #[test]
+    fn several_artists_and_release_types_are_all_kept() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("a.flac");
+        let comments = [
+            "ARTIST=A",
+            "ARTIST=B",
+            "ARTIST=A",
+            "COMPOSER=C",
+            "COMPOSER=D",
+            "RELEASETYPE=album",
+            "RELEASETYPE=soundtrack",
+        ];
+        std::fs::write(&path, flac_with_comments(&comments)).unwrap();
+        let (tags, _) = read_tags(&path).unwrap();
+        assert_eq!(tags.artist.as_deref(), Some("A, B"));
+        assert_eq!(tags.composer.as_deref(), Some("C, D"));
+        assert_eq!(tags.release_type.as_deref(), Some("album; soundtrack"));
     }
 
     #[test]

@@ -213,6 +213,9 @@ All notable changes to Jewelcase are documented here. The format follows
   and queueing it twice.
 - A song that was **stopped**, or replaced by one chosen in the Spotify app, now counts
   in Recently Played and the statistics.
+- Songs whose tags name each artist separately show all of them, and soundtracks tagged
+  by MusicBrainz Picard are recognised. The first scan after the update reads every file
+  once more for this.
 
 ## [1.4.2] — 2026-12-16
 
