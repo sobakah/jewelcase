@@ -1020,10 +1020,10 @@ impl Spotify {
     }
 
     /// Liked Songs: the first page (50 songs) each time, the rest only when
-    /// the total or the newest song changed (`LikedPage::snapshot`), or,
-    /// after changes were `sent`, when the page has other songs than the
-    /// mirror (their order may differ: Spotify promises none for songs
-    /// liked together).
+    /// the total or the newest song changed (`LikedPage::snapshot`), when a
+    /// change was refused (`UNREAD`), or, after changes were `sent`, when
+    /// the page has other songs than the mirror (their order may differ:
+    /// Spotify promises none for songs liked together).
     async fn read_liked_songs(&self, sent: bool) {
         let first = match self.call(|client| client.liked_first_page()).await {
             Ok(first) => first,
@@ -1073,7 +1073,7 @@ impl Spotify {
                 return;
             }
             let mirror = db.spotify_uris(id).unwrap_or_default();
-            if sent && same_liked_songs(&mirror, &first) {
+            if sent && liked_songs_hold(read.as_deref(), &mirror, &first) {
                 let _ = db.add_isrcs(id, &remote_entries(&first.entries));
                 let _ = db.set_snapshot(id, &snapshot);
                 drop(db);
@@ -1328,8 +1328,13 @@ impl Spotify {
             }
         }
         if liked && !refused.is_empty() {
-            // Read back below, as Spotify has them.
+            // Read back below, as Spotify has them: there nothing changed,
+            // and only the mirror here is wrong.
             self.message(&gettext("Spotify didn’t accept the change to Liked Songs"));
+            snapshot = Some(UNREAD.to_owned());
+            if let Some(mut db) = library.db() {
+                let _ = db.set_snapshot(id, UNREAD);
+            }
             drop_ops(&refused_ids);
         } else if !refused.is_empty() {
             match self.reapply_by_uri(&linked.spotify_id, refused).await {
@@ -2128,9 +2133,21 @@ fn merge_adds(ops: Vec<(Vec<i64>, Op)>) -> Vec<(Vec<i64>, Op)> {
     merged
 }
 
+/// The snapshot of Liked Songs whose mirror is known to be wrong: none of
+/// Spotify's, so they're read again, also if that fails at first.
+const UNREAD: &str = "";
+
 /// Whether the mirror has as many songs as Spotify and those of its first
-/// page, in whatever order.
-fn same_liked_songs(mirror: &[String], first: &jewelcase_spotify::LikedPage) -> bool {
+/// page, in whatever order. Not one with a refused change (`UNREAD`): what
+/// differs may be further down.
+fn liked_songs_hold(
+    snapshot: Option<&str>,
+    mirror: &[String],
+    first: &jewelcase_spotify::LikedPage,
+) -> bool {
+    if snapshot == Some(UNREAD) {
+        return false;
+    }
     let mut page: Vec<&str> = first
         .entries
         .iter()
@@ -2327,9 +2344,15 @@ mod tests {
             next: None,
         };
         let mine = uris(&["b", "a", "old", "older"]);
-        assert!(same_liked_songs(&mine, &page(&["a", "b", "old"], 4)));
-        assert!(!same_liked_songs(&mine, &page(&["c", "b", "a"], 4)));
-        assert!(!same_liked_songs(&mine, &page(&["a", "b", "old"], 5)));
+        let hold = |page: &_| liked_songs_hold(Some("3:x"), &mine, page);
+        assert!(hold(&page(&["a", "b", "old"], 4)));
+        assert!(!hold(&page(&["c", "b", "a"], 4)));
+        assert!(!hold(&page(&["a", "b", "old"], 5)));
+        // Spotify refused a change: the page looks the same, and the mirror
+        // may be wrong further down.
+        let same = page(&["a", "b", "old"], 4);
+        assert!(!liked_songs_hold(Some(UNREAD), &mine, &same));
+        assert_ne!(same.snapshot(), UNREAD);
     }
 
     #[test]
