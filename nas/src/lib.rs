@@ -10,6 +10,7 @@
 //! the user agreed. No GTK here: the app runs it on a thread.
 
 pub mod folder;
+pub mod names;
 pub mod plan;
 pub mod pull;
 pub mod webdav;

@@ -5,13 +5,30 @@
 
 use std::collections::{HashMap, HashSet};
 
-/// A file in the NAS's music folder; `path` relative to it, `/`-separated.
+/// A file in the NAS's music folder; paths relative to it, `/`-separated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteFile {
+    /// Where it is, or goes, in the music folder here: the NAS's path,
+    /// unless the filesystem here can't store that (`names.rs`).
     pub path: String,
+    /// Where the NAS has it.
+    pub nas_path: String,
     pub size: u64,
     /// Unix ms.
     pub modified: i64,
+}
+
+impl RemoteFile {
+    /// A file with the same path here as on the NAS.
+    pub fn new(path: impl Into<String>, size: u64, modified: i64) -> Self {
+        let path = path.into();
+        Self {
+            nas_path: path.clone(),
+            path,
+            size,
+            modified,
+        }
+    }
 }
 
 /// A file in the music folder here.
@@ -84,13 +101,13 @@ pub(crate) fn is_below(path: &str, folder: &str) -> bool {
 }
 
 impl PullPlan {
-    /// `unread`: folders or files the NAS has but that couldn't be read. What
-    /// was pulled from them isn't gone.
+    /// `unknown`: whether nothing is known of the NAS's file for a path here,
+    /// as its folder couldn't be read. What was pulled from there isn't gone.
     pub fn of(
         remote: &[RemoteFile],
         local: &HashMap<String, LocalFile>,
         pulled: &HashMap<String, Pulled>,
-        unread: &[String],
+        unknown: impl Fn(&str) -> bool,
     ) -> Self {
         let mut plan = Self::default();
         for file in remote {
@@ -117,7 +134,7 @@ impl PullPlan {
         let mut missing: Vec<&String> = pulled
             .keys()
             .filter(|p| !on_nas.contains(p.as_str()))
-            .filter(|p| !unread.iter().any(|folder| is_below(p, folder)))
+            .filter(|p| !unknown(p))
             .collect();
         missing.sort();
         for path in missing {
@@ -150,11 +167,7 @@ mod tests {
     use super::*;
 
     fn remote(path: &str, size: u64, modified: i64) -> RemoteFile {
-        RemoteFile {
-            path: path.to_owned(),
-            size,
-            modified,
-        }
+        RemoteFile::new(path, size, modified)
     }
 
     fn local(size: u64, modified: i64) -> LocalFile {
@@ -185,7 +198,7 @@ mod tests {
             ("changed.flac".to_owned(), copy(20, 1_500)),
             ("lost.flac".to_owned(), copy(5, 50)),
         ]);
-        let plan = PullPlan::of(&nas, &here, &pulled, &[]);
+        let plan = PullPlan::of(&nas, &here, &pulled, |_| false);
         let names: Vec<_> = plan.download.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(names, ["new.flac", "changed.flac", "lost.flac"]);
         assert_eq!(plan.bytes(), 35);
@@ -197,7 +210,7 @@ mod tests {
         let nas = [remote("a.flac", 10, 100)];
         let here = HashMap::from([("a.flac".to_owned(), local(10, 999))]);
         let pulled = HashMap::from([("a.flac".to_owned(), copy(10, 100))]);
-        let plan = PullPlan::of(&nas, &here, &pulled, &[]);
+        let plan = PullPlan::of(&nas, &here, &pulled, |_| false);
         assert_eq!(plan.up_to_date, 1);
         assert!(plan.nothing_to_do());
     }
@@ -211,11 +224,11 @@ mod tests {
             // Lyrics embedded here since.
             let here = HashMap::from([("a.flac".to_owned(), local(14, pulled_as + 5_000))]);
             let nas = [remote("a.flac", 10, listed_as)];
-            let plan = PullPlan::of(&nas, &here, &pulled, &[]);
+            let plan = PullPlan::of(&nas, &here, &pulled, |_| false);
             assert_eq!((plan.up_to_date, plan.download.len()), (1, 0));
             // Copied by hand: not older either.
             let here = HashMap::from([("a.flac".to_owned(), local(10, pulled_as))]);
-            let plan = PullPlan::of(&nas, &here, &HashMap::new(), &[]);
+            let plan = PullPlan::of(&nas, &here, &HashMap::new(), |_| false);
             assert_eq!((plan.adopt.len(), plan.download.len()), (1, 0));
         }
     }
@@ -226,10 +239,10 @@ mod tests {
     fn a_pulled_copy_changed_here_stays_until_the_nas_file_changes() {
         let pulled = HashMap::from([("a.flac".to_owned(), copy(10, 100))]);
         let here = HashMap::from([("a.flac".to_owned(), local(14, 500))]);
-        let plan = PullPlan::of(&[remote("a.flac", 10, 100)], &here, &pulled, &[]);
+        let plan = PullPlan::of(&[remote("a.flac", 10, 100)], &here, &pulled, |_| false);
         assert_eq!(plan.up_to_date, 1);
         assert!(plan.download.is_empty());
-        let plan = PullPlan::of(&[remote("a.flac", 12, 200)], &here, &pulled, &[]);
+        let plan = PullPlan::of(&[remote("a.flac", 12, 200)], &here, &pulled, |_| false);
         assert_eq!(plan.download, [remote("a.flac", 12, 200)]);
     }
 
@@ -245,7 +258,7 @@ mod tests {
             ("older.flac".to_owned(), local(10, 1_999)),
             ("other.flac".to_owned(), local(11, 200)),
         ]);
-        let plan = PullPlan::of(&nas, &here, &HashMap::new(), &[]);
+        let plan = PullPlan::of(&nas, &here, &HashMap::new(), |_| false);
         assert_eq!(plan.adopt, [remote("same.flac", 10, 2_000)]);
         let names: Vec<_> = plan.download.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(names, ["older.flac", "other.flac"]);
@@ -264,7 +277,7 @@ mod tests {
             ("gone.flac".to_owned(), copy(1, 1)),
             ("forgotten.flac".to_owned(), copy(1, 1)),
         ]);
-        let plan = PullPlan::of(&nas, &here, &pulled, &[]);
+        let plan = PullPlan::of(&nas, &here, &pulled, |_| false);
         // mine.flac was never pulled: never offered.
         assert_eq!(plan.gone, ["gone.flac"]);
         assert_eq!(plan.forget, ["forgotten.flac"]);
@@ -281,8 +294,9 @@ mod tests {
             .map(|p| (p.to_string(), local(1, 1)))
             .collect();
         let gone = |unread: &[&str]| {
-            let unread: Vec<String> = unread.iter().map(|u| u.to_string()).collect();
-            let plan = PullPlan::of(&[], &here, &pulled, &unread);
+            let plan = PullPlan::of(&[], &here, &pulled, |path| {
+                unread.iter().any(|folder| is_below(path, folder))
+            });
             (plan.gone, plan.forget)
         };
         let owned = |paths: &[&str]| paths.iter().map(|p| p.to_string()).collect::<Vec<_>>();

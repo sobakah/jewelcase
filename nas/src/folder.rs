@@ -142,6 +142,8 @@ pub struct FolderTarget {
     root: PathBuf,
     /// How a gone file's copy is removed (the app moves it to the trash).
     remover: Box<Remover>,
+    /// On FAT or exFAT.
+    pub fat: bool,
 }
 
 impl FolderTarget {
@@ -155,6 +157,7 @@ impl FolderTarget {
         remover: impl Fn(&Path) -> io::Result<()> + Send + Sync + 'static,
     ) -> Self {
         Self {
+            fat: is_fat_folder(&root),
             root,
             remover: Box::new(remover),
         }
@@ -270,6 +273,10 @@ impl PullTarget for FolderTarget {
     fn free_bytes(&self) -> io::Result<u64> {
         free_bytes(&self.root)
     }
+
+    fn is_fat(&self) -> bool {
+        self.fat
+    }
 }
 
 /// Free space for this user where `path` is.
@@ -321,11 +328,7 @@ impl RemoteLibrary for DavLibrary {
                 }
                 safe
             })
-            .map(|e| RemoteFile {
-                path: e.path,
-                size: e.size,
-                modified: e.modified,
-            })
+            .map(|e| RemoteFile::new(e.path, e.size, e.modified))
             .collect();
         if files.is_empty() {
             // As with an unmounted share: the NAS's disk may be missing.
@@ -340,7 +343,7 @@ impl RemoteLibrary for DavLibrary {
     fn open(&self, file: &RemoteFile, from: u64) -> io::Result<Opened> {
         let download = self
             .dav
-            .download(&self.below(&file.path), from, file.modified)?;
+            .download(&self.below(&file.nas_path), from, file.modified)?;
         Ok(Opened {
             reader: download.reader,
             partial: download.partial,
@@ -372,17 +375,13 @@ impl RemoteLibrary for MountedLibrary {
         }
         let files = files
             .into_iter()
-            .map(|(path, f)| RemoteFile {
-                path,
-                size: f.size,
-                modified: f.modified,
-            })
+            .map(|(path, f)| RemoteFile::new(path, f.size, f.modified))
             .collect();
         Ok(RemoteListing { files, unread })
     }
 
     fn open(&self, file: &RemoteFile, from: u64) -> io::Result<Opened> {
-        let mut opened = File::open(self.root.join(&file.path))?;
+        let mut opened = File::open(self.root.join(&file.nas_path))?;
         let meta = opened.metadata()?;
         // As If-Range: a file changed since the listing comes whole.
         let same = meta.len() == file.size && modified_ms(&meta) == file.modified;
@@ -394,6 +393,31 @@ impl RemoteLibrary for MountedLibrary {
             reader: Box::new(opened),
             partial,
         })
+    }
+}
+
+/// Whether `folder` is on FAT or exFAT. In a Flatpak, a folder from the
+/// folder chooser is seen through the document portal, and the mount table
+/// doesn't say what's behind it: there, a name FAT refuses is tried.
+fn is_fat_folder(folder: &Path) -> bool {
+    let Ok(table) = fs::read_to_string("/proc/self/mountinfo") else {
+        return false;
+    };
+    match filesystem_of(&table, folder).as_deref() {
+        Some("vfat" | "exfat" | "msdos" | "fuse.exfat") => true,
+        Some("fuse.portal") => refuses_a_colon(folder),
+        _ => false,
+    }
+}
+
+fn refuses_a_colon(folder: &Path) -> bool {
+    let trial = folder.join(format!("{PART_PREFIX}:"));
+    match OpenOptions::new().create_new(true).write(true).open(&trial) {
+        Ok(_) => {
+            let _ = fs::remove_file(trial);
+            false
+        }
+        Err(err) => err.raw_os_error() == Some(libc::EINVAL),
     }
 }
 

@@ -46,6 +46,9 @@ update reads every file once more.
   also when the tag editor kept the file's date. It leaves folders alone that are only
   linked into the music folder; it moved their files to the trash and copied them again
   each time.
+- **The pull from a NAS** works into a folder on FAT or exFAT, such as on a memory card:
+  characters these can't store become `_` ("Who?" is "Who_"), as in Jewelcase Mobile,
+  and the songs are still known as the NAS's. Such files failed at each pull.
 - The pull from a NAS ends when the NAS stops answering, instead of waiting up to 15
   seconds for each remaining file. A pull cut short could join the start of a file's old
   version to the rest of its new one, or leave a hidden, unfinished file in the music

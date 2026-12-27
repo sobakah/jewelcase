@@ -4,7 +4,7 @@
 //! checked against the NAS's size, then renamed into place; the record is
 //! saved after each, so a stopped pull keeps what it finished.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use serde_json::{Map, Value, json};
 
+use crate::names::local_names;
 use crate::plan::{LocalFile, PullPlan, Pulled, RemoteFile, is_below};
 use crate::webdav::DavError;
 
@@ -78,6 +79,12 @@ pub trait PullTarget: Send + Sync {
 
     /// Free space where the folder is, bytes.
     fn free_bytes(&self) -> io::Result<u64>;
+
+    /// Whether the folder is on FAT or exFAT, which refuse some names,
+    /// ignore case and round dates (`names.rs`).
+    fn is_fat(&self) -> bool {
+        false
+    }
 }
 
 /// The files the pull wrote, with the NAS's size and date for each, and
@@ -94,6 +101,15 @@ pub struct PulledFiles {
 pub struct Record {
     pub files: HashMap<String, Pulled>,
     pub parts: HashMap<String, Pulled>,
+    /// The NAS's path of each file and part whose path here is another one.
+    pub names: HashMap<String, String>,
+}
+
+impl Record {
+    /// Where the NAS has the file pulled to `path`.
+    fn nas_path<'a>(&'a self, path: &'a str) -> &'a str {
+        self.names.get(path).map_or(path, String::as_str)
+    }
 }
 
 impl PulledFiles {
@@ -136,9 +152,17 @@ impl PulledFiles {
                 })
                 .unwrap_or_default()
         };
+        let names = json
+            .get("names")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(path, nas)| Some((path.clone(), nas.as_str()?.to_owned())))
+            .collect();
         Record {
             files: read("files"),
             parts: read("parts"),
+            names,
         }
     }
 
@@ -157,10 +181,18 @@ impl PulledFiles {
             }
             Value::Object(map)
         };
+        let names: BTreeMap<&String, &String> = record
+            .names
+            .iter()
+            .filter(|(path, _)| {
+                record.files.contains_key(*path) || record.parts.contains_key(*path)
+            })
+            .collect();
         let json = json!({
             "folder": self.folder,
             "files": write(&record.files),
             "parts": write(&record.parts),
+            "names": names,
         });
         if let Some(parent) = self.file.parent() {
             std::fs::create_dir_all(parent)?;
@@ -225,14 +257,28 @@ impl From<io::Error> for PullError {
     }
 }
 
+/// FAT keeps dates to two seconds, ms.
+const FAT_DATES: u64 = 2000;
+
 /// The file here is the pull's copy as it wrote it. Size and date alone
 /// don't say so: a tag editor may keep both.
 fn is_own_copy(record: &Record, path: &str, here: &LocalFile) -> bool {
     record.files.get(path).is_some_and(|copy| {
         copy.size == here.size
-            && copy.modified == here.modified
+            && copy.modified.abs_diff(here.modified) < FAT_DATES
             && copy.changed == Some(here.changed)
     })
+}
+
+/// Remembers which of the NAS's files the one at `file.path` is.
+fn keep_name(record: &mut Record, file: &RemoteFile) {
+    if file.path == file.nas_path {
+        record.names.remove(&file.path);
+    } else {
+        record
+            .names
+            .insert(file.path.clone(), file.nas_path.clone());
+    }
 }
 
 /// Room kept free besides the pull.
@@ -290,14 +336,22 @@ impl Puller {
                 here,
             )
         });
-        let (mut nas, here) = (nas?, here?);
+        let (mut nas, mut here) = (nas?, here?);
         tracing::debug!(
             "NAS pull: {} files there, {} here, listed in {} ms",
             nas.files.len(),
             here.files.len(),
             start.elapsed().as_millis()
         );
-        let pulled = self.record.load().files;
+        let record = self.record.load();
+        if self.target.is_fat() {
+            nas.files = local_names(nas.files, here.files.keys(), &record.names);
+            // Rounded down when written: a copy made by hand isn't older.
+            for file in here.files.values_mut() {
+                file.modified += FAT_DATES as i64 - 1;
+            }
+        }
+        let pulled = &record.files;
         // Pulled before, and now nothing of it: the music folder is missing
         // for the moment, and these are the share's other files.
         if let Some(folder) = &self.missing
@@ -310,9 +364,13 @@ impl Puller {
             tracing::info!("NAS pull: leaving out the symlinks {:?}", here.links);
             nas.files
                 .retain(|file| !here.links.iter().any(|link| is_below(&file.path, link)));
-            nas.unread.extend(here.links);
         }
-        Ok(PullPlan::of(&nas.files, &here.files, &pulled, &nas.unread))
+        Ok(PullPlan::of(&nas.files, &here.files, pulled, |path| {
+            let below = |path: &str, folders: &[String]| {
+                folders.iter().any(|folder| is_below(path, folder))
+            };
+            below(path, &here.links) || below(record.nas_path(path), &nas.unread)
+        }))
     }
 
     /// `NoRoom` before anything is written when there isn't room for `plan`.
@@ -358,6 +416,7 @@ impl Puller {
         self.check_room(plan)?;
         for file in &plan.adopt {
             record.files.insert(file.path.clone(), self.copy_of(file));
+            keep_name(&mut record, file);
         }
         for path in &plan.forget {
             record.files.remove(path);
@@ -504,6 +563,7 @@ impl Puller {
                 self.target.open_part(&file.path, false)?;
             }
             record.parts.insert(file.path.clone(), version);
+            keep_name(record, file);
             self.record.save(record)?;
         }
         // All there already: what came after it failed (no trash to move the

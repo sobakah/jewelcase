@@ -900,6 +900,86 @@ fn a_file_that_cant_go_to_the_trash_stays() {
     assert_eq!(gets.iter().filter(|s| s.0 == "GET").count(), 1);
 }
 
+/// A memory card with FAT: names it refuses, and folders that differ only in
+/// case, come once, and stay the NAS's files later on.
+#[test]
+fn names_fat_cant_store_are_known_again() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "A/Live: Seoul/Who?.flac", b"one", DEC_3);
+    put(&nas.root, "TWICE/a.flac", b"two", DEC_3);
+    put(&nas.root, "Twice/b.flac", b"three", DEC_3);
+    let here = Here::new();
+    let puller = || {
+        let mut target = here.target();
+        target.fat = true;
+        let dav = WebDav::new(&nas.address, USER, PASSWORD, "").unwrap();
+        let mut puller = Puller::new(
+            Box::new(DavLibrary::new(dav, "Music")),
+            Box::new(target),
+            PulledFiles::new(here.record.clone(), &here.music()),
+            Arc::new(AtomicBool::new(false)),
+        );
+        puller.reserve = 0;
+        puller
+    };
+    let result = pull(&puller());
+    assert_eq!((result.downloaded, result.failed.len()), (3, 0));
+    let read = |path: &str| fs::read(here.music().join(path)).unwrap();
+    assert_eq!(read("A/Live_ Seoul/Who_.flac"), b"one");
+    assert_eq!(read("TWICE/b.flac"), b"three");
+    let plan = puller().plan().unwrap();
+    assert_eq!((plan.up_to_date, plan.nothing_to_do()), (3, true));
+
+    // A file that would get the same name comes beside it, not in its place.
+    put(&nas.root, "A/Live: Seoul/Who:.flac", b"four", DEC_3);
+    let plan = puller().plan().unwrap();
+    assert_eq!((plan.up_to_date, plan.download.len()), (3, 1));
+    assert_eq!(pull(&puller()).downloaded, 1);
+    assert_eq!(read("A/Live_ Seoul/Who_.flac"), b"one");
+    assert_eq!(read("A/Live_ Seoul/Who_ (2).flac"), b"four");
+
+    // Changed on the NAS: replaced here. Gone there: offered for removal.
+    put(
+        &nas.root,
+        "A/Live: Seoul/Who?.flac",
+        b"one, new",
+        DEC_3 + 60,
+    );
+    fs::remove_file(nas.root.join("Music/A/Live: Seoul/Who:.flac")).unwrap();
+    let plan = puller().plan().unwrap();
+    assert_eq!(plan.gone, ["A/Live_ Seoul/Who_ (2).flac"]);
+    assert_eq!(pull(&puller()).downloaded, 1);
+    assert_eq!(read("A/Live_ Seoul/Who_.flac"), b"one, new");
+}
+
+/// FAT rounds dates down to two seconds: a copy made by hand isn't older.
+#[test]
+fn a_copy_made_by_hand_is_adopted_from_fat_too() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "a.flac", b"one", DEC_3 + 1);
+    let here = Here::new();
+    let copy = here.music().join("a.flac");
+    fs::write(&copy, b"one").unwrap();
+    let file = fs::File::options().write(true).open(&copy).unwrap();
+    file.set_modified(UNIX_EPOCH + Duration::from_secs(DEC_3))
+        .unwrap();
+    let plan = |fat: bool| {
+        let mut target = here.target();
+        target.fat = fat;
+        let dav = WebDav::new(&nas.address, USER, PASSWORD, "").unwrap();
+        Puller::new(
+            Box::new(DavLibrary::new(dav, "Music")),
+            Box::new(target),
+            PulledFiles::new(here.record.clone(), &here.music()),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .plan()
+        .unwrap()
+    };
+    assert_eq!(plan(true).adopt.len(), 1);
+    assert_eq!(plan(false).download.len(), 1);
+}
+
 #[test]
 fn https_with_the_servers_own_authority() {
     let nas = stand_in(Behaviour::default(), true);
