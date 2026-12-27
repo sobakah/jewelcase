@@ -31,6 +31,9 @@ update reads every file once more.
 - Clicking one of your most played songs on an artist page plays it and keeps your
   queue, as Deezer's popular songs do. Preferences → Library → Artist Pages → *Clicking
   a Popular Song* makes the popular songs your queue instead, now also Deezer's.
+- **The volume is back behind the speaker button** to the right of the song's title, as
+  before 1.4.2. The slider that opens there has a button that mutes and brings the
+  volume back.
 
 ### Fixed
 

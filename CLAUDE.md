@@ -240,8 +240,10 @@ Spotify's request counts per kind, hourly and at quit.
   bring every place in line, or say why one can't follow.
 - Tooltips: common symbols (play, pause, next, volume, close, ⋮) have none, only an accessible
   label (`widgets::set_accessible_label`); less common icons keep one, with the key combination if
-  there is one. Shuffle's and repeat's name the current mode, and the volume sliders show the
-  percentage (the owner's choices). GTK's own timing (the owner had a one-second wait removed).
+  there is one. Shuffle's and repeat's name the current mode, and the volume slider shows the
+  percentage (the owner's choices). The volume stays behind the player's speaker button: the owner
+  had a slider that was always in sight taken out again.
+  GTK's own timing (the owner had a one-second wait removed).
 - **Translations** (`po/`, German complete): a commit that adds or changes a text also has its
   German. `make po` brings the texts into `po/de.po`; `make test` fails while one is missing or
   lost a placeholder or mnemonic. Never Meson's `jewelcase-update-po`: xgettext doesn't see texts

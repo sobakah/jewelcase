@@ -76,35 +76,6 @@ fn sends_volume(remote: bool, local: f64, wanted: f64) -> bool {
     remote || (local - wanted).abs() > f64::EPSILON
 }
 
-/// Room between the cover and the volume beside it.
-const SIDE_VOLUME_GAP: i32 = 12;
-
-/// Where the volume beside the cover goes, in an area `width` × `height`
-/// whose cover is the centred square that fits: right of the cover, its
-/// bottom on the cover's bottom. None when it doesn't fit there.
-fn side_volume_position(width: i32, height: i32, child: (i32, i32)) -> Option<(i32, i32)> {
-    let side = width.min(height);
-    let x = (width + side) / 2 + SIDE_VOLUME_GAP;
-    let y = (height + side) / 2 - child.1;
-    (x + child.0 <= width && y >= 0).then_some((x, y))
-}
-
-/// Shows or hides one of the two volume controls, keeping its space.
-fn set_volume_shown(widget: &gtk::Widget, shown: bool) {
-    widget.set_opacity(if shown { 1.0 } else { 0.0 });
-    widget.set_can_target(shown);
-    widget.set_can_focus(shown);
-    widget.update_state(&[gtk::accessible::State::Hidden(!shown)]);
-}
-
-/// Which of the controls being hidden (slider, button) has the focus, in
-/// it or on it.
-fn moved_focus(focus: &gtk::Widget, hidden: &[gtk::Widget; 2]) -> Option<usize> {
-    hidden
-        .iter()
-        .position(|widget| focus == widget || focus.is_ancestor(widget))
-}
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Width {
     #[default]
@@ -194,23 +165,13 @@ mod imp {
         #[template_child]
         pub queue_content: TemplateChild<adw::ButtonContent>,
         #[template_child]
-        pub volume_button: TemplateChild<gtk::Button>,
+        pub volume_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
-        pub volume_adjustment: TemplateChild<gtk::Adjustment>,
+        pub mute_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub volume_scale: TemplateChild<gtk::Scale>,
         #[template_child]
-        pub row_volume: TemplateChild<gtk::Box>,
-        #[template_child]
-        pub cover_overlay: TemplateChild<gtk::Overlay>,
-        #[template_child]
-        pub side_volume: TemplateChild<gtk::Box>,
-        #[template_child]
-        pub side_volume_scale: TemplateChild<gtk::Scale>,
-        #[template_child]
-        pub side_volume_button: TemplateChild<gtk::Button>,
-        /// The volume is beside the cover, not in the row under it.
-        pub volume_beside: Cell<bool>,
+        pub volume_adjustment: TemplateChild<gtk::Adjustment>,
         pub width: Cell<Width>,
         /// The window's width (see set_available_width).
         pub available: Cell<i32>,
@@ -532,24 +493,21 @@ impl PlayerView {
                 }
             }
         ));
-        for button in [&*imp.volume_button, &*imp.side_volume_button] {
-            button.connect_clicked(glib::clone!(
-                #[weak(rename_to = view)]
-                self,
-                move |_| {
-                    // Saved, so a restart while muted still brings it back.
-                    let player = JewelcaseApplication::get().player();
-                    let settings = player.settings();
-                    let saved = settings.double(BEFORE_MUTE);
-                    let adjustment = &view.imp().volume_adjustment;
-                    let (volume, unmuted) =
-                        toggle_mute(adjustment.value(), (saved > 0.0).then_some(saved));
-                    let _ = settings.set_double(BEFORE_MUTE, unmuted.unwrap_or(0.0));
-                    adjustment.set_value(volume);
-                }
-            ));
-        }
-        self.setup_side_volume();
+        imp.mute_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move |_| {
+                // Saved, so a restart while muted still brings it back.
+                let player = JewelcaseApplication::get().player();
+                let settings = player.settings();
+                let saved = settings.double(BEFORE_MUTE);
+                let adjustment = &view.imp().volume_adjustment;
+                let (volume, unmuted) =
+                    toggle_mute(adjustment.value(), (saved > 0.0).then_some(saved));
+                let _ = settings.set_double(BEFORE_MUTE, unmuted.unwrap_or(0.0));
+                adjustment.set_value(volume);
+            }
+        ));
         player.settings().connect_changed(
             Some("volume"),
             glib::clone!(
@@ -795,7 +753,7 @@ impl PlayerView {
         self.queue_resize();
     }
 
-    /// The speaker's icon and the slider's percentage for this volume.
+    /// The speaker's icon and the percentage for this volume.
     fn update_volume_icon(&self, volume: f64) {
         let imp = self.imp();
         if volume > 0.0 {
@@ -820,81 +778,16 @@ impl PlayerView {
         } else {
             gettext("Mute")
         };
-        for button in [&*imp.volume_button, &*imp.side_volume_button] {
-            button.set_icon_name(icon);
-            super::set_accessible_label(button, &label);
-        }
+        imp.volume_button.set_icon_name(icon);
+        imp.mute_button.set_icon_name(icon);
+        super::set_accessible_label(&*imp.mute_button, &label);
+        let number = format!("{:.0}", volume * 100.0);
         // Translators: {} is the volume in percent.
-        let percent = gettext("{}%").replace("{}", &format!("{:.0}", volume * 100.0));
+        let label = gettext("Volume: {}%").replace("{}", &number);
+        super::set_accessible_label(&*imp.volume_button, &label);
+        // Translators: {} is the volume in percent.
+        let percent = gettext("{}%").replace("{}", &number);
         imp.volume_scale.set_tooltip_text(Some(&percent));
-        imp.side_volume_scale.set_tooltip_text(Some(&percent));
-    }
-
-    /// The volume beside the cover, placed where the cover is drawn; where
-    /// it doesn't fit (or the cover is hidden), the row under the cover
-    /// shows it instead. Both keep their space, so switching only redraws.
-    fn setup_side_volume(&self) {
-        let imp = self.imp();
-        imp.side_volume_scale
-            .set_adjustment(&*imp.volume_adjustment);
-        imp.cover_overlay.connect_get_child_position(glib::clone!(
-            #[weak(rename_to = view)]
-            self,
-            #[upgrade_or]
-            None,
-            move |overlay, child| {
-                let (_, width, _, _) = child.measure(gtk::Orientation::Horizontal, -1);
-                let (_, height, _, _) = child.measure(gtk::Orientation::Vertical, width);
-                let place =
-                    side_volume_position(overlay.width(), overlay.height(), (width, height));
-                view.show_volume_beside(place.is_some());
-                let (x, y) = place.unwrap_or((0, 0));
-                Some(gtk::gdk::Rectangle::new(x, y, width, height))
-            }
-        ));
-        imp.cover_overlay.connect_unmap(glib::clone!(
-            #[weak(rename_to = view)]
-            self,
-            move |_| view.show_volume_beside(false)
-        ));
-        imp.volume_beside.set(true);
-        self.show_volume_beside(false);
-    }
-
-    fn show_volume_beside(&self, beside: bool) {
-        let imp = self.imp();
-        if imp.volume_beside.replace(beside) == beside {
-            return;
-        }
-        // The slider and button that show, then those that hide.
-        let side: [gtk::Widget; 2] = [
-            imp.side_volume_scale.clone().upcast(),
-            imp.side_volume_button.clone().upcast(),
-        ];
-        let row: [gtk::Widget; 2] = [
-            imp.volume_scale.clone().upcast(),
-            imp.volume_button.clone().upcast(),
-        ];
-        let (shown, hidden) = if beside { (side, row) } else { (row, side) };
-        let (shown_box, hidden_box) = if beside {
-            (
-                imp.side_volume.upcast_ref::<gtk::Widget>(),
-                imp.row_volume.upcast_ref(),
-            )
-        } else {
-            (
-                imp.row_volume.upcast_ref::<gtk::Widget>(),
-                imp.side_volume.upcast_ref(),
-            )
-        };
-        set_volume_shown(shown_box, true);
-        // Focus doesn't leave a widget that can no longer take it: it
-        // moves to its twin, so the keys don't steer a hidden slider.
-        let focus = self.root().and_then(|root| root.focus());
-        if let Some(index) = focus.and_then(|focus| moved_focus(&focus, &hidden)) {
-            shown[index].grab_focus();
-        }
-        set_volume_shown(hidden_box, false);
     }
 
     /// "Artist — Album" under the title; both open their page: the
@@ -1096,18 +989,5 @@ mod tests {
         assert!(sends_volume(true, 0.6, 0.6));
         assert!(sends_volume(false, 0.6, 0.0));
         assert!(!sends_volume(false, 0.6, 0.6));
-    }
-
-    #[test]
-    fn the_volume_goes_beside_the_cover_where_there_is_room() {
-        // A wide area: the 500 px cover leaves 150 px each side; the
-        // volume sits 12 px right of it, its bottom on the cover's.
-        assert_eq!(side_volume_position(800, 500, (34, 160)), Some((662, 340)));
-        // A tall, narrow area: the cover takes the whole width.
-        assert_eq!(side_volume_position(400, 700, (34, 160)), None);
-        // Room for the cover, but not for the volume beside it.
-        assert_eq!(side_volume_position(540, 500, (34, 160)), None);
-        // A cover lower than the volume.
-        assert_eq!(side_volume_position(800, 100, (34, 160)), None);
     }
 }
