@@ -40,7 +40,7 @@ const LOCAL_PORTRAIT_NAMES: &[&str] = &["artist", "folder"];
 const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp"];
 
 /// Songs in an artist page's Popular section from Deezer.
-const POPULAR_SONGS: u32 = 5;
+const POPULAR_SONGS: u32 = 20;
 /// An artist's Deezer top list is read again after a day.
 const POPULAR_AGE_S: i64 = 24 * 3600;
 

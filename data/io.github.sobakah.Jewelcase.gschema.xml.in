@@ -190,6 +190,15 @@
       <summary>Popular songs on artist pages</summary>
       <description>“local”: the artist’s songs you played most (from the play log); “deezer”: also their most popular songs on Deezer beside them (only those when you haven’t played the artist); “off”: no Popular section.</description>
     </key>
+    <key name="popular-click" type="s">
+      <choices>
+        <choice value="keep"/>
+        <choice value="all"/>
+      </choices>
+      <default>"keep"</default>
+      <summary>What clicking a popular song on an artist page does</summary>
+      <description>“keep”: the song plays now and the queue goes on after it; “all”: the popular songs shown become the new queue.</description>
+    </key>
     <key name="playlist-picker-sort" type="s">
       <choices>
         <choice value="changed"/>

@@ -196,6 +196,19 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
           ]
         };
       }
+
+      Adw.ComboRow popular_click_row {
+        title: _("_Clicking a Popular Song");
+        subtitle: _("The song plays at once, and your queue goes on after it or is replaced");
+        use-underline: true;
+
+        model: Gtk.StringList {
+          strings [
+            _("Keep the Queue"),
+            _("Play All Popular Songs"),
+          ]
+        };
+      }
     }
 
     // Smart shuffle's analysis (CONCEPT.md §7), filled in from

@@ -26,8 +26,17 @@ use crate::player::Player;
 /// The `popular-songs` setting's values, in the order of Preferences' row.
 pub const POPULAR_CHOICES: [&str; 3] = ["off", "local", "deezer"];
 
-/// Songs in each column.
+/// The `popular-click` setting's values, in the order of Preferences' row.
+pub const POPULAR_CLICKS: [&str; 2] = ["keep", "all"];
+
+/// Songs in each column, and with Show More.
 const SHOWN: usize = 5;
+const MOST: usize = 20;
+
+/// Whether a click plays the whole list instead of only its song.
+fn plays_all() -> bool {
+    gtk::gio::Settings::new(APP_ID).string("popular-click") == "all"
+}
 
 /// What an artist page needs for its Popular section.
 pub struct Artist {
@@ -59,7 +68,7 @@ pub fn section(artist: Artist) -> Option<gtk::Widget> {
         return None;
     }
     let library = JewelcaseApplication::get().library();
-    let played = library.most_played(artist.id, &artist.name, SHOWN);
+    let played = library.most_played(artist.id, &artist.name, MOST);
     let deezer = mode == "deezer" && library.online_enabled();
     if played.is_empty() && !deezer {
         return None;
@@ -86,6 +95,7 @@ pub fn section(artist: Artist) -> Option<gtk::Widget> {
         let section = section.downgrade();
         let columns = columns.downgrade();
         let name = artist.name.clone();
+        let list_name = name.clone();
         glib::spawn_future_local(async move {
             let found = JewelcaseApplication::get()
                 .library()
@@ -102,7 +112,7 @@ pub fn section(artist: Artist) -> Option<gtk::Widget> {
                 return;
             }
             if let (Some(section), Some(columns)) = (section.upgrade(), columns.upgrade()) {
-                columns.append(&deezer_column(songs));
+                columns.append(&deezer_column(list_name, songs));
                 section.set_visible(true);
             }
         });
@@ -110,8 +120,18 @@ pub fn section(artist: Artist) -> Option<gtk::Widget> {
     Some(section.upcast())
 }
 
-/// A column: its heading and a boxed list of songs.
-fn column(title: &str, list: &gtk::ListBox) -> gtk::Widget {
+/// How many songs a column shows, for a click that plays them all.
+type Shown = Rc<Cell<usize>>;
+
+/// A column: its heading and a boxed list of songs, the first `SHOWN` with
+/// a button for the others. `load_covers` gets the rows that show for the
+/// first time.
+fn column(
+    title: &str,
+    list: &gtk::ListBox,
+    shown: &Shown,
+    load_covers: impl Fn(std::ops::Range<usize>) + 'static,
+) -> gtk::Widget {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(6)
@@ -127,6 +147,44 @@ fn column(title: &str, list: &gtk::ListBox) -> gtk::Widget {
     list.set_selection_mode(gtk::SelectionMode::None);
     list.add_css_class("boxed-list");
     column.append(list);
+    let mut count = 0;
+    while let Some(row) = list.row_at_index(count as i32) {
+        row.set_visible(count < SHOWN);
+        count += 1;
+    }
+    shown.set(count.min(SHOWN));
+    load_covers(0..count.min(SHOWN));
+    if count > SHOWN {
+        let more = gtk::Button::builder()
+            .label(gettext("Show More"))
+            .halign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        let loaded = Cell::new(false);
+        let shown = shown.clone();
+        let list = list.downgrade();
+        more.connect_clicked(move |button| {
+            let Some(list) = list.upgrade() else {
+                return;
+            };
+            let all = shown.get() <= SHOWN;
+            for index in SHOWN..count {
+                if let Some(row) = list.row_at_index(index as i32) {
+                    row.set_visible(all);
+                }
+            }
+            shown.set(if all { count } else { SHOWN });
+            button.set_label(&if all {
+                gettext("Show Less")
+            } else {
+                gettext("Show More")
+            });
+            if all && !loaded.replace(true) {
+                load_covers(SHOWN..count);
+            }
+        });
+        column.append(&more);
+    }
     column.upcast()
 }
 
@@ -164,11 +222,11 @@ fn song_row(
     (row, line, cover)
 }
 
-/// "Your Most Played": a click plays them from there.
+/// "Your Most Played": a click plays the song, or all from there.
 fn played_column(name: &str, played: Vec<(TrackObject, u32)>) -> gtk::Widget {
     let list = gtk::ListBox::new();
-    let mut missing: Vec<(i64, glib::WeakRef<CoverImage>)> = Vec::new();
-    for (track, plays) in &played {
+    let mut missing: Vec<(usize, i64, glib::WeakRef<CoverImage>)> = Vec::new();
+    for (index, (track, plays)) in played.iter().enumerate() {
         // Translators: how often you played a song, on an artist page.
         let plays_text = ngettext("{} play", "{} plays", *plays).replace("{}", &plays.to_string());
         let (row, line, cover) = song_row(
@@ -179,7 +237,7 @@ fn played_column(name: &str, played: Vec<(TrackObject, u32)>) -> gtk::Widget {
             &plays_text,
         );
         if cover.key().is_none() {
-            missing.push((track.id(), cover.downgrade()));
+            missing.push((index, track.id(), cover.downgrade()));
         }
         // The queue's song menu (as for Recently Played).
         line.append(&super::queue_view::song_menu(
@@ -190,28 +248,45 @@ fn played_column(name: &str, played: Vec<(TrackObject, u32)>) -> gtk::Widget {
         list.append(&row);
     }
     // Streamed songs whose cover isn't there (any more).
-    glib::spawn_future_local(async move {
-        let app = JewelcaseApplication::get();
-        let ids: Vec<i64> = missing.iter().map(|(id, _)| *id).collect();
-        app.spotify().load_stream_covers(ids.clone()).await;
-        let tracks = app.library().tracks(&ids);
-        for (id, cover) in missing {
-            if let (Some(track), Some(cover)) = (tracks.get(&id), cover.upgrade()) {
-                cover.set_cover(track.album_cover_key.as_deref());
-            }
+    let load_covers = move |rows: std::ops::Range<usize>| {
+        let missing: Vec<_> = missing
+            .iter()
+            .filter(|(index, _, _)| rows.contains(index))
+            .map(|(_, id, cover)| (*id, cover.clone()))
+            .collect();
+        if missing.is_empty() {
+            return;
         }
-    });
+        glib::spawn_future_local(async move {
+            let app = JewelcaseApplication::get();
+            let ids: Vec<i64> = missing.iter().map(|(id, _)| *id).collect();
+            app.spotify().load_stream_covers(ids.clone()).await;
+            let tracks = app.library().tracks(&ids);
+            for (id, cover) in missing {
+                if let (Some(track), Some(cover)) = (tracks.get(&id), cover.upgrade()) {
+                    cover.set_cover(track.album_cover_key.as_deref());
+                }
+            }
+        });
+    };
     let tracks: Vec<TrackObject> = played.into_iter().map(|(track, _)| track).collect();
     let name = name.to_owned();
-    list.connect_row_activated(move |_, row| {
-        JewelcaseApplication::get().player().play_tracks(
-            tracks.clone(),
-            Some(row.index() as usize),
-            false,
-            Some(name.clone()),
-        );
-    });
-    column(&gettext("Your Most Played"), &list)
+    let shown = Shown::default();
+    list.connect_row_activated(glib::clone!(
+        #[strong]
+        shown,
+        move |_, row| {
+            let player = JewelcaseApplication::get().player();
+            let index = row.index() as usize;
+            if plays_all() {
+                let shown = tracks.iter().take(shown.get()).cloned().collect();
+                player.play_tracks(shown, Some(index), false, Some(name.clone()));
+            } else if let Some(track) = tracks.get(index) {
+                player.play_now(track.clone());
+            }
+        }
+    ));
+    column(&gettext("Your Most Played"), &list, &shown, load_covers)
 }
 
 /// A Deezer song: the library's copy if it has one, else (once found) its
@@ -231,16 +306,41 @@ impl DeezerSong {
     /// its ISRC from Deezer, then a search); `None` with a message if not
     /// found.
     async fn track(self: &Rc<Self>) -> Option<TrackObject> {
+        let spotify = JewelcaseApplication::get().spotify();
+        match self.find().await {
+            Ok(Some(track)) => Some(track),
+            Ok(None) => {
+                spotify.message(
+                    // Translators: {} is a song title.
+                    &gettext("“{}” wasn’t found on Spotify").replace("{}", &self.song.title),
+                );
+                None
+            }
+            Err(_) => {
+                spotify.message(&gettext("Spotify can’t be asked right now"));
+                None
+            }
+        }
+    }
+
+    /// The song if no question to Spotify is needed.
+    fn known(self: &Rc<Self>) -> Option<TrackObject> {
         if let Some(track) = self.track.borrow().clone() {
             return Some(track);
         }
+        let track = kept_match(self.song.id)?;
+        self.track.replace(Some(track.clone()));
+        self.set_menu(Some(&track));
+        Some(track)
+    }
+
+    /// As `track`, without messages.
+    async fn find(self: &Rc<Self>) -> Result<Option<TrackObject>, jewelcase_spotify::Error> {
+        if let Some(track) = self.known() {
+            return Ok(Some(track));
+        }
         let app = JewelcaseApplication::get();
         let song = &self.song;
-        if let Some(track) = kept_match(song.id) {
-            self.track.replace(Some(track.clone()));
-            self.set_menu(Some(&track));
-            return Some(track);
-        }
         let isrc = app.library().deezer_isrc(song.id).await.ok().flatten();
         let found = app
             .spotify()
@@ -251,15 +351,7 @@ impl DeezerSong {
                 song.duration_ms,
                 isrc,
             )
-            .await;
-        let found = match found {
-            Ok(found) => found,
-            Err(_) => {
-                app.spotify()
-                    .message(&gettext("Spotify can’t be asked right now"));
-                return None;
-            }
-        };
+            .await?;
         // Kept once found (a miss isn't: Spotify may get the song).
         if let Some(uri) = found
             .as_ref()
@@ -270,17 +362,11 @@ impl DeezerSong {
         {
             tracing::warn!("Cannot keep the song's Spotify match: {err}");
         }
-        match &found {
-            Some(track) => {
-                self.track.replace(Some(track.clone()));
-                self.set_menu(Some(track));
-            }
-            None => app.spotify().message(
-                // Translators: {} is a song title.
-                &gettext("“{}” wasn’t found on Spotify").replace("{}", &song.title),
-            ),
+        if let Some(track) = &found {
+            self.track.replace(Some(track.clone()));
+            self.set_menu(Some(track));
         }
-        found
+        Ok(found)
     }
 
     /// Its ⋮ button for `track` (known), or one that finds it first.
@@ -353,16 +439,46 @@ fn kept_match(deezer_id: u64) -> Option<TrackObject> {
     library.tracks(&[id]).remove(&id).map(TrackObject::new)
 }
 
+/// Plays `first`, then the songs of `rest`, each found while the ones
+/// before it play. Once Spotify can't be asked, only those known already
+/// follow: no request in vain for each song.
+async fn play_list(first: TrackObject, rest: Vec<Rc<DeezerSong>>, name: String) {
+    let player = JewelcaseApplication::get().player();
+    let list = player.play_open_list(first, name);
+    let mut ask = true;
+    let mut added = false;
+    for entry in rest {
+        let track = if ask {
+            entry.find().await.unwrap_or_else(|err| {
+                tracing::info!("Cannot look for the other popular songs: {err}");
+                ask = false;
+                None
+            })
+        } else {
+            entry.known()
+        };
+        if let Some(track) = track {
+            if !player.extend_list(list, track) {
+                return;
+            }
+            added = true;
+        }
+    }
+    if added {
+        player.finish_list(list);
+    }
+}
+
 /// "Popular on Deezer": library songs play from the library; the others
 /// from Spotify, looked up when clicked.
-fn deezer_column(songs: Vec<DeezerTrack>) -> gtk::Widget {
+fn deezer_column(name: String, songs: Vec<DeezerTrack>) -> gtk::Widget {
     let library = JewelcaseApplication::get().library();
     let index = library.match_index();
     let spotify = JewelcaseApplication::get().spotify();
     let list = gtk::ListBox::new();
     let mut entries = Vec::new();
     let mut downloads = Vec::new();
-    for song in songs {
+    for (row_index, song) in songs.into_iter().enumerate() {
         let local = index
             .find(&RemoteTrack {
                 title: song.title.clone(),
@@ -399,7 +515,7 @@ fn deezer_column(songs: Vec<DeezerTrack>) -> gtk::Widget {
         if local.is_none()
             && let Some(url) = song.cover_url.clone()
         {
-            downloads.push((url, cover, cover_key));
+            downloads.push((row_index, url, cover, cover_key));
         }
         list.append(&row);
         // Found on Spotify before: its full menu at once.
@@ -418,16 +534,29 @@ fn deezer_column(songs: Vec<DeezerTrack>) -> gtk::Widget {
         }
         entries.push(entry);
     }
-    for (url, cover, key) in downloads {
-        crate::spotify::fetch_covers(vec![url], move || cover.set_cover(key.as_deref()));
-    }
+    let load_covers = move |rows: std::ops::Range<usize>| {
+        for (_, url, cover, key) in downloads.iter().filter(|d| rows.contains(&d.0)) {
+            let (cover, key) = (cover.clone(), key.clone());
+            crate::spotify::fetch_covers(vec![url.clone()], move || {
+                cover.set_cover(key.as_deref());
+            });
+        }
+    };
     // Finding a song can take seconds: it doesn't interrupt what was
     // started meanwhile, here or elsewhere.
     let last_click = Rc::new(Cell::new(0_u64));
+    let shown = Shown::default();
+    let count = shown.clone();
     list.connect_row_activated(move |_, row| {
-        let Some(entry) = entries.get(row.index() as usize).cloned() else {
+        let index = row.index() as usize;
+        let Some(entry) = entries.get(index).cloned() else {
             return;
         };
+        let rest: Option<Vec<_>> = plays_all().then(|| {
+            let shown = entries.iter().take(count.get());
+            shown.skip(index + 1).cloned().collect()
+        });
+        let name = name.clone();
         let player = JewelcaseApplication::get().player();
         let playing = |player: &Player| player.current_track().map(|t| t.id());
         let before = playing(&player);
@@ -443,11 +572,14 @@ fn deezer_column(songs: Vec<DeezerTrack>) -> gtk::Widget {
                 && last_click.get() == click
                 && playing(&player) == before
             {
-                player.play_now(track);
+                match rest {
+                    Some(rest) => play_list(track, rest, name).await,
+                    None => player.play_now(track),
+                }
             }
         });
     });
-    column(&gettext("Popular on Deezer"), &list)
+    column(&gettext("Popular on Deezer"), &list, &shown, load_covers)
 }
 
 /// Narrower than this, the columns go one above the other.

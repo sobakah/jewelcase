@@ -12,6 +12,7 @@ Songs you own play from your files, also inside Spotify playlists. Songs you don
 
 - Albums as a grid of covers or as a list. Editions of an album (deluxe, remastered) are merged into one.
 - Artists are album artists only, so guests don't fill the list. If you allow online lookups, they get a portrait, a short biography and links.
+- An artist's page lists the songs of theirs you play most and, if you like, their most popular ones on Deezer.
 - One search (Ctrl+F) for artists, albums, songs and playlists, in your library and on Spotify.
 - Your music files are never changed.
 

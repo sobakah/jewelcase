@@ -112,6 +112,9 @@ pub struct Queue {
     repeat: RepeatMode,
     context_album: Option<i64>,
     next_uid: u64,
+    /// Which list it plays: counted up when another one replaces it or the
+    /// upcoming songs are cleared (`append_to_context`).
+    run: u64,
 }
 
 impl Queue {
@@ -176,6 +179,7 @@ impl Queue {
         shuffle: bool,
         rng: &mut impl Rng,
     ) {
+        self.run += 1;
         self.items = tracks
             .iter()
             .map(|&id| self.new_item(id, Origin::Context))
@@ -316,6 +320,37 @@ impl Queue {
         let unshuffled_position = self.unshuffled.as_ref().map(Vec::len);
         let end = self.items.len();
         self.insert_as(&[track_id], Origin::Suggested, end, unshuffled_position);
+    }
+
+    /// The list it plays now, for `append_to_context`.
+    pub fn run(&self) -> u64 {
+        self.run
+    }
+
+    /// Adds a song that was still looked for when the list was started
+    /// (`run`) to its end, before songs suggested meanwhile to keep the
+    /// music going. False when the queue has another list by now or its
+    /// upcoming songs were cleared.
+    pub fn append_to_context(&mut self, run: u64, track_id: i64) -> bool {
+        if run != self.run || self.current.is_none() {
+            return false;
+        }
+        let first_upcoming = self.current.map_or(0, |c| c + 1);
+        let suggested = self.items[first_upcoming..]
+            .iter()
+            .rev()
+            .take_while(|i| i.origin == Origin::Suggested)
+            .count();
+        let position = self.items.len() - suggested;
+        let before = self.items.get(position).map(|i| i.uid);
+        let unshuffled_position = self.unshuffled.as_ref().map(|order| {
+            order
+                .iter()
+                .position(|&uid| Some(uid) == before)
+                .unwrap_or(order.len())
+        });
+        self.insert_as(&[track_id], Origin::Context, position, unshuffled_position);
+        true
     }
 
     fn unshuffled_position_after_current(&self, after_user_block: bool) -> Option<usize> {
@@ -646,6 +681,7 @@ impl Queue {
     }
 
     pub fn clear_upcoming(&mut self) {
+        self.run += 1;
         let keep = self.current.map_or(0, |c| c + 1);
         let removed: Vec<u64> = self.items.drain(keep..).map(|i| i.uid).collect();
         if let Some(order) = self.unshuffled.as_mut() {
@@ -820,6 +856,44 @@ mod tests {
         assert_eq!(queue.current().unwrap().track_id, 3);
         queue.clear_upcoming();
         assert_eq!(ids(&queue), [2, 3]);
+    }
+
+    /// An artist's popular songs, found one by one while the first plays.
+    #[test]
+    fn songs_found_later_follow_at_the_end_of_their_list() {
+        let mut queue = Queue::new();
+        queue.play_context(&[1], None, None, false, &mut rng());
+        let run = queue.run();
+        assert!(queue.append_to_context(run, 2));
+        queue.add(&[10]);
+        queue.append_suggestion(20);
+        // After the user's songs, before what only keeps the music going.
+        assert!(queue.append_to_context(run, 3));
+        assert_eq!(ids(&queue), [1, 10, 2, 3, 20]);
+        assert_eq!(queue.items()[3].origin, Origin::Context);
+        assert_eq!(queue.current().unwrap().track_id, 1);
+
+        // Shuffled meanwhile: at the end of both orders.
+        queue.set_shuffle(true, &mut rng());
+        assert!(queue.append_to_context(run, 4));
+        queue.set_shuffle(false, &mut rng());
+        let order = ids(&queue);
+        let at = |id: i64| order.iter().position(|&i| i == id).unwrap();
+        assert!(at(4) > at(3), "{order:?}");
+        assert_eq!(order.len(), 6);
+    }
+
+    #[test]
+    fn songs_found_later_stay_out_of_another_list_and_a_cleared_one() {
+        let mut queue = Queue::new();
+        queue.play_context(&[1], None, None, false, &mut rng());
+        let run = queue.run();
+        queue.clear_upcoming();
+        assert!(!queue.append_to_context(run, 2));
+        let run = queue.run();
+        queue.play_context(&[7, 8], None, None, false, &mut rng());
+        assert!(!queue.append_to_context(run, 2));
+        assert_eq!(ids(&queue), [7, 8]);
     }
 
     #[test]

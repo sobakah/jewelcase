@@ -543,6 +543,34 @@ impl Player {
         self.queue_changed();
     }
 
+    /// Plays `first`, a list's first song, while the others are still
+    /// looked for. Returns the list for `extend_list`.
+    pub fn play_open_list(&self, first: TrackObject, name: String) -> u64 {
+        self.play_tracks(vec![first], None, false, Some(name));
+        self.imp().queue.borrow().run()
+    }
+
+    /// Adds a song found meanwhile to the end of the `list`. False when it
+    /// no longer plays (another one was started, or the queue cleared).
+    pub fn extend_list(&self, list: u64, track: TrackObject) -> bool {
+        let id = track.id();
+        self.cache_tracks(vec![track]);
+        if !self.imp().queue.borrow_mut().append_to_context(list, id) {
+            return false;
+        }
+        // A device got the songs known at the start.
+        self.forward(RemoteCommand::Queue(vec![id]));
+        self.queue_changed();
+        true
+    }
+
+    /// All songs of the `list` are in: similar ones are mixed in now.
+    pub fn finish_list(&self, list: u64) {
+        if self.imp().queue.borrow().run() == list {
+            self.remix();
+        }
+    }
+
     /// Inserts tracks after the current one.
     pub fn play_next(&self, tracks: Vec<TrackObject>) {
         let ids: Vec<i64> = tracks.iter().map(TrackObject::id).collect();

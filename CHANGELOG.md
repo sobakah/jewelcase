@@ -14,6 +14,7 @@ update reads every file once more.
 - **Folders to leave out of the pull from a NAS**, such as audiobooks: tick them in
   Preferences → Integrations → NAS → *Folders to Leave Out*. What was copied from them
   before stays.
+- **Up to 20 popular songs on artist pages** with *Show More*, instead of five.
 
 ### Changed
 
@@ -24,6 +25,9 @@ update reads every file once more.
   library database small.
 - The pull from a NAS asks before it fills your music folder again when that is empty,
   for example because its disk isn't connected.
+- Clicking one of your most played songs on an artist page plays it and keeps your
+  queue, as Deezer's popular songs do. Preferences → Library → Artist Pages → *Clicking
+  a Popular Song* makes the popular songs your queue instead, now also Deezer's.
 
 ### Fixed
 

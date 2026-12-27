@@ -49,7 +49,7 @@ pub use mini_player::MiniPlayer;
 pub use player_view::PlayerView;
 pub use playlist_panel::{DEFAULT_SORTS as DEFAULT_PLAYLIST_SORTS, PlaylistPanel};
 pub use playlist_tile::PlaylistTile;
-pub use popular_songs::POPULAR_CHOICES;
+pub use popular_songs::{POPULAR_CHOICES, POPULAR_CLICKS};
 pub use queue_view::QueueView;
 pub use search_view::SearchView;
 pub use sectioned_grid::SectionedGrid;
