@@ -226,6 +226,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - Turning on a phone connected over USB in Preferences syncs with it at once, and its
   switch stays there when you also use a sync folder. Until it's on, Jewelcase says so
   instead of “Synced”.
+- A song that crossfades into itself, as on *Repeat All* with a single song, counts as
+  played each time.
 
 ## [1.4.2] — 2026-12-16
 

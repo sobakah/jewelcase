@@ -1407,7 +1407,7 @@ impl Player {
         engine.set_album_gain(self.album_gain());
         self.apply_measured_gain(engine, track.id());
         engine.load(&uri, lead_in, true);
-        self.set_current_track(Some(track));
+        self.set_current_track_from(Some(track), true);
         self.set_position(lead_in);
         self.emit_by_name::<()>("seeked", &[]);
         let timer = glib::timeout_add_local(
@@ -1995,10 +1995,6 @@ impl Player {
             tracing::debug!("Measured gain for track {track_id}: {gain:.1} dB");
         }
         measured.unwrap_or(-playback::PREAMP_DB)
-    }
-
-    fn set_current_track(&self, track: Option<TrackObject>) {
-        self.set_current_track_from(track, false);
     }
 
     /// `from_start`: the song starts over from its beginning, so the same
