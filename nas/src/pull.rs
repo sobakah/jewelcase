@@ -270,7 +270,9 @@ impl From<io::Error> for PullError {
 const FAT_DATES: u64 = 2000;
 
 /// The file here is the pull's copy as it wrote it. Size and date alone
-/// don't say so: a tag editor may keep both.
+/// don't say so: a tag editor may keep both. When in doubt it isn't, and
+/// takes the detour through the trash: also on FAT, which stores no change
+/// time and has another one after the drive was unplugged.
 fn is_own_copy(record: &Record, path: &str, here: &LocalFile) -> bool {
     record.files.get(path).is_some_and(|copy| {
         copy.size == here.size
@@ -386,15 +388,16 @@ impl Puller {
             nas.files
                 .retain(|file| !here.links.iter().any(|link| is_below(&file.path, link)));
         }
-        Ok(PullPlan::of(&nas.files, &here.files, pulled, |path| {
-            let below = |path: &str, folders: &[String]| {
-                folders.iter().any(|folder| is_below(path, folder))
-            };
-            let nas_path = record.nas_path(path);
-            below(path, &here.links)
-                || below(nas_path, &nas.unread)
-                || below(nas_path, &self.left_out)
-        }))
+        let below =
+            |path: &str, folders: &[String]| folders.iter().any(|folder| is_below(path, folder));
+        let unread =
+            |path: &str| below(path, &here.links) || below(record.nas_path(path), &nas.unread);
+        let mut plan = PullPlan::of(&nas.files, &here.files, pulled, |path| {
+            unread(path) || below(record.nas_path(path), &self.left_out)
+        });
+        let parts = record.parts.keys().filter(|path| unread(path));
+        plan.keep_parts = parts.cloned().collect();
+        Ok(plan)
     }
 
     /// `NoRoom` before anything is written when there isn't room for `plan`.
@@ -547,9 +550,14 @@ impl Puller {
     }
 
     /// Removes the part files of downloads that aren't wanted any more: the
-    /// file is gone from the NAS, or here by other means.
+    /// file is gone from the NAS or left out, or here by other means.
     fn drop_parts(&self, plan: &PullPlan, record: &mut Record) -> Result<(), PullError> {
-        let wanted: HashSet<&str> = plan.download.iter().map(|f| f.path.as_str()).collect();
+        let wanted: HashSet<&str> = plan
+            .download
+            .iter()
+            .map(|f| f.path.as_str())
+            .chain(plan.keep_parts.iter().map(String::as_str))
+            .collect();
         let before = record.parts.len();
         record.parts.retain(|path, _| {
             if wanted.contains(path.as_str()) {

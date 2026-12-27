@@ -1159,6 +1159,52 @@ fn an_unreadable_folder_of_the_share_isnt_gone() {
     }
 }
 
+/// Nor is an unfinished download from there one that isn't wanted.
+#[test]
+fn an_unreadable_folder_of_the_share_keeps_its_parts() {
+    use std::os::unix::fs::PermissionsExt;
+    let share = tempfile::tempdir().unwrap();
+    let folder = share.path().join("B");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(share.path().join("a.flac"), data(500, 1)).unwrap();
+    fs::write(folder.join("b.flac"), data(300_000, 2)).unwrap();
+    let here = Here::new();
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut puller = Puller::new(
+        Box::new(MountedLibrary::new(share.path().to_path_buf())),
+        Box::new(here.target()),
+        PulledFiles::new(here.record.clone(), &here.music()),
+        stop.clone(),
+    );
+    puller.reserve = 0;
+    let plan = puller.plan().unwrap();
+    let stopped = puller.run(&plan, &mut |p| {
+        let current = p.current.as_deref();
+        if p.done_bytes > 500 && current == Some("B/b.flac") {
+            stop.store(true, Ordering::SeqCst);
+        }
+    });
+    assert_eq!(stopped, Err(PullError::Stopped));
+    stop.store(false, Ordering::SeqCst);
+    let part = here.music().join("B/.jcpull-b.flac");
+    assert!(part.exists());
+
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+    // Root (as in a CI container) reads it anyway; that case is left out.
+    let can_lock = fs::read_dir(&folder).is_err();
+    let plan = puller.plan();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    if can_lock {
+        puller.run(&plan.unwrap(), &mut |_| {}).unwrap();
+        assert!(part.exists());
+    }
+
+    // Left out by the user: not wanted any more.
+    puller.left_out = vec!["B".to_owned()];
+    pull(&puller);
+    assert!(!part.exists());
+}
+
 #[test]
 fn a_stopped_pull_keeps_its_part() {
     let nas = stand_in(Behaviour::default(), false);

@@ -90,6 +90,8 @@ pub struct PullPlan {
     /// Pulled and unchanged on the NAS since, whatever was done to the copy
     /// here.
     pub up_to_date: usize,
+    /// Unfinished downloads whose folder couldn't be read this time: kept.
+    pub keep_parts: Vec<String>,
 }
 
 /// `path` is `folder` or something in it (the empty one: the music folder).
