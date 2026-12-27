@@ -230,6 +230,8 @@ All notable changes to Jewelcase are documented here. The format follows
   played each time.
 - **Songs deleted while the queue plays** leave it. They used to end playback, and
   clicks, ✕ and dragging in the queue hit another song after them.
+- An album started on a Spotify device no longer begins in the middle of its first song
+  after a restart.
 
 ## [1.4.2] — 2026-12-16
 

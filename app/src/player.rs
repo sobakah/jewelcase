@@ -1243,6 +1243,7 @@ impl Player {
         // queue only feeds it.
         if self.is_remote() {
             if play {
+                self.leave_local_song();
                 let ids = self.upcoming_track_ids(REMOTE_HAND_OVER);
                 self.forward(RemoteCommand::Play(ids));
             }
@@ -1277,6 +1278,20 @@ impl Player {
         self.set_state(if play { State::Playing } else { State::Paused });
         self.emit_by_name::<()>("seeked", &[]);
         self.update_next();
+    }
+
+    /// The local queue moved on while a device plays: the song that waited
+    /// here is over, and its position isn't the new one's.
+    fn leave_local_song(&self) {
+        let imp = self.imp();
+        let uid = imp.queue.borrow().current().map(|item| item.uid);
+        let waits = |(local, _): &(u64, TrackObject)| Some(*local) == uid;
+        if imp.local_song.borrow().as_ref().is_none_or(waits) {
+            return;
+        }
+        if let Some((_, track)) = imp.local_song.take() {
+            self.record_history(&track, imp.local_position.replace(0));
+        }
     }
 
     // Crossfade -------------------------------------------------------
