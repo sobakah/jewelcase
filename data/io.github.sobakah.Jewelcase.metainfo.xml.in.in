@@ -49,6 +49,11 @@
 
   <!-- The releases stay in English, like the changelog. -->
   <releases>
+    <release version="1.5.1" date="2026-12-28" type="stable">
+      <description translate="no">
+        <p>Spotify songs show their cover in the player wherever they were started; choosing a song under Recently Played keeps the list in its place; Liked Songs can be changed in their own panel; songs that can't play from Spotify right now are left out instead of stopping the music.</p>
+      </description>
+    </release>
     <release version="1.5.0" date="2026-12-27" type="stable">
       <description translate="no">
         <p>Folders can be left out of the pull from a NAS, artist pages show up to 20 popular songs, and songs can be added to Spotify's Liked Songs; the volume is back behind the speaker button, with its percentage beside it if you like; many fixes for playback, Spotify playlists, the pull from a NAS and the sync with Jewelcase Mobile.</p>
