@@ -238,6 +238,8 @@ All notable changes to Jewelcase are documented here. The format follows
   Jewelcase's own queue.
 - GNOME's media controls show the length also of songs whose file doesn't tell it.
 - Changing *Shuffle Albums* no longer turns on shuffle on the Spotify device that plays.
+- When the last song of the queue can't be played, the player shows the song that Play
+  starts next.
 
 ## [1.4.2] — 2026-12-16
 

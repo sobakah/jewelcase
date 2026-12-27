@@ -1916,6 +1916,7 @@ impl Player {
                     self.queue_changed();
                 } else {
                     self.stop();
+                    self.show_queues_song();
                 }
             }
             PlayerEvent::AsyncDone => {
@@ -1944,10 +1945,15 @@ impl Player {
                 queue.jump(index);
             }
         }
-        let current = imp.queue.borrow().current().copied();
+        self.show_queues_song();
+        self.emit_by_name::<()>("message", &[&text]);
+    }
+
+    /// After a stop: shows the song the queue stands on, which Play starts.
+    fn show_queues_song(&self) {
+        let current = self.imp().queue.borrow().current().copied();
         self.set_current_track_from(current.and_then(|i| self.track(i.track_id)), true);
         self.queue_changed();
-        self.emit_by_name::<()>("message", &[&text]);
     }
 
     /// A local song the library has no length for (its file doesn't
