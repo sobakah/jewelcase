@@ -241,6 +241,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - When the last song of the queue can't be played, the player shows the song that Play
   starts next.
 - Songs playing on a Spotify device are matched with your library again after a scan.
+- Starting a playlist while Jewelcase is the Spotify device no longer asks Spotify every
+  three seconds what plays.
 
 ## [1.4.2] — 2026-12-16
 

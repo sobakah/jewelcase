@@ -490,12 +490,13 @@ impl Spotify {
     /// Asks Spotify what plays and shows it.
     async fn poll(&self) {
         let player = JewelcaseApplication::get().player();
-        if !player.is_remote() {
+        // Soloist reports what it receives by itself.
+        if !player.is_remote() || self.soloist_receiving() {
             return;
         }
         let result = self.call_quietly(|client| client.playback()).await;
         // "Play Here" while asking: the answer is for a mode that ended.
-        if !player.is_remote() {
+        if !player.is_remote() || self.soloist_receiving() {
             return;
         }
         match result {
