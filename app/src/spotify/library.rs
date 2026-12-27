@@ -738,9 +738,9 @@ impl Spotify {
         let result = self
             .call(move |client| {
                 if on {
-                    client.save_to_library(&call_uri)
+                    client.save_to_library(&[call_uri])
                 } else {
-                    client.remove_from_library(&call_uri)
+                    client.remove_from_library(&[call_uri])
                 }
             })
             .await;

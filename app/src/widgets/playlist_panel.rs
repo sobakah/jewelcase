@@ -1589,7 +1589,7 @@ impl PlaylistPanel {
             .build();
         row.append(&line);
         self.imp().selection.attach(&row, item_id);
-        if let Some(question) = suggestion(playlist_id, entry, editable) {
+        if let Some(question) = suggestion(info, entry) {
             row.append(&question);
         }
         let mut activatable = true;
@@ -2613,8 +2613,10 @@ type Answer = Box<dyn Fn()>;
 
 /// "Is this “Butterfly” from your library?" for likely matches (§9.5),
 /// both ways.
-fn suggestion(playlist_id: i64, entry: &PlaylistItem, editable: bool) -> Option<gtk::Box> {
+fn suggestion(playlist: &jewelcase_core::db::Playlist, entry: &PlaylistItem) -> Option<gtk::Box> {
     let item = entry.id;
+    let playlist_id = playlist.id;
+    let liked = playlist.is_liked_songs();
     let (text, accept, reject): (String, Answer, Answer) =
         if let Some(local) = &entry.suggested_track {
             let local = TrackObject::new(local.clone());
@@ -2647,7 +2649,7 @@ fn suggestion(playlist_id: i64, entry: &PlaylistItem, editable: bool) -> Option<
                 .suggested_spotify
                 .as_deref()
                 .and_then(crate::spotify::parse_suggestion)
-                .filter(|_| editable)?;
+                .filter(|_| playlist.editable || liked)?;
             let track_id = entry.track.as_ref().map(|t| t.record.id);
             (
                 // Translators: {} is "Song — Artist" on Spotify.
@@ -2658,9 +2660,12 @@ fn suggestion(playlist_id: i64, entry: &PlaylistItem, editable: bool) -> Option<
                         .accept_spotify_suggestion(playlist_id, item, &uri);
                 }),
                 Box::new(move || {
-                    JewelcaseApplication::get()
-                        .library()
-                        .dismiss_suggestion(item, track_id, true);
+                    let library = JewelcaseApplication::get().library();
+                    library.dismiss_suggestion(item, track_id, true);
+                    // Not on Spotify, so it can't be liked.
+                    if liked {
+                        library.remove_playlist_items(playlist_id, &[item]);
+                    }
                 }),
             )
         };

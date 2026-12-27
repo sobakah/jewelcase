@@ -81,7 +81,7 @@ pub async fn create_or_add(parent: &impl IsA<gtk::Widget>, name: &str, tracks: &
         let store = library.playlists();
         (0..store.n_items())
             .filter_map(|i| store.item(i).and_downcast::<PlaylistObject>())
-            // Liked Songs takes no songs from here (read-only).
+            // A new playlist of that name isn't Liked Songs.
             .filter(|p| !p.playlist().is_liked_songs())
             .find(|p| p.playlist().name.trim().to_lowercase() == name.trim().to_lowercase())
     };
@@ -156,14 +156,13 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
         let store = library.playlists();
         (0..store.n_items())
             .filter_map(|i| store.item(i).and_downcast::<PlaylistObject>())
-            // Read-only: liking a song is Spotify's.
-            .filter(|p| !p.playlist().is_liked_songs())
             .collect()
     };
     // Each playlist's row, made once; the sort only orders them.
     let mut rows: Vec<(i64, adw::ActionRow)> = Vec::new();
-    // What they're sorted by: has some of the songs, name, last change.
-    let mut keys: Vec<(bool, String, i64)> = Vec::new();
+    // What they're sorted by: has some of the songs, is Liked Songs, name,
+    // last change.
+    let mut keys: Vec<(bool, bool, String, i64)> = Vec::new();
     for playlist in &playlists {
         let info = playlist.playlist();
         let row = adw::ActionRow::builder()
@@ -204,7 +203,12 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
             format!("{note} · {count}")
         };
         row.set_subtitle(&subtitle);
-        keys.push((n > 0, info.name.clone(), info.modified));
+        keys.push((
+            n > 0,
+            info.is_liked_songs(),
+            info.name.clone(),
+            info.modified,
+        ));
         rows.push((playlist.id(), row));
     }
     let rows = Rc::new(rows);
@@ -217,8 +221,9 @@ pub fn show(parent: &impl IsA<gtk::Widget>, tracks: Vec<i64>) {
         move |sort: &str| {
             let key = |i: usize| crate::sorting::PickerKey {
                 has: keys[i].0,
-                name: &keys[i].1,
-                changed: keys[i].2,
+                liked: keys[i].1,
+                name: &keys[i].2,
+                changed: keys[i].3,
             };
             let mut order: Vec<usize> = (0..rows.len()).collect();
             order.sort_by(|&a, &b| crate::sorting::compare_picker(sort, &key(a), &key(b)));

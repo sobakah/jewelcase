@@ -195,6 +195,11 @@ impl Op {
         }
     }
 
+    /// A song for Liked Songs, which have no places to choose.
+    pub fn like(uri: String) -> Self {
+        Self::add(vec![uri], None, &[])
+    }
+
     /// The entry at `start` moved to `end`; `current` is the Spotify
     /// entries after the move.
     pub fn moved(start: u32, end: u32, current: &[String]) -> Self {
@@ -417,6 +422,13 @@ impl Op {
         snapshot: Option<&str>,
     ) -> jewelcase_spotify::Result<Option<String>> {
         match self {
+            // Liked Songs are Spotify's library, not a playlist.
+            Self::Add { uris, .. } if id == LIKED_SONGS => {
+                client.save_to_library(uris).map(|()| None)
+            }
+            Self::Remove { uris, .. } if id == LIKED_SONGS => {
+                client.remove_from_library(uris).map(|()| None)
+            }
             Self::Add { uris, position, .. } if !uris.is_empty() => {
                 client.add_items(id, uris, *position).map(Some)
             }
@@ -816,7 +828,7 @@ impl Spotify {
         // answers a kept block itself; skipping would leave Liked Songs
         // unread for as long as a playlists block lasts.
         if show_mirrors && self.is_connected() {
-            self.sync_liked_songs().await;
+            self.read_liked_songs(false).await;
         }
         library.reload_playlists();
         self.load_covers().await;
@@ -825,7 +837,7 @@ impl Spotify {
             .and_then(|db| db.linked_playlists().ok())
             .unwrap_or_default()
             .into_iter()
-            .filter(|p| p.editable)
+            .filter(|p| p.editable || p.spotify_id == LIKED_SONGS)
             .map(|p| p.id)
             .collect();
         for id in editable {
@@ -976,7 +988,8 @@ impl Spotify {
             return;
         };
         if linked.spotify_id == LIKED_SONGS {
-            self.sync_liked_songs().await;
+            self.read_liked_songs(false).await;
+            self.resolve_entries(id, false).await;
             return;
         }
         if !linked.readable {
@@ -1006,10 +1019,12 @@ impl Spotify {
         }
     }
 
-    /// Liked Songs, as a read-only mirror (as on Jewelcase Mobile): its
-    /// first page (50 songs) each time, the rest only when the total or
-    /// the newest song changed (`LikedPage::snapshot`).
-    async fn sync_liked_songs(&self) {
+    /// Liked Songs: the first page (50 songs) each time, the rest only when
+    /// the total or the newest song changed (`LikedPage::snapshot`), or,
+    /// after changes were `sent`, when the page has other songs than the
+    /// mirror (their order may differ: Spotify promises none for songs
+    /// liked together).
+    async fn read_liked_songs(&self, sent: bool) {
         let first = match self.call(|client| client.liked_first_page()).await {
             Ok(first) => first,
             Err(err) => {
@@ -1051,6 +1066,20 @@ impl Spotify {
         };
         if read.as_deref() == Some(snapshot.as_str()) {
             return;
+        }
+        if let Some(mut db) = library.db() {
+            // Changed here and not sent yet: read again after that.
+            if !db.spotify_ops(id).unwrap_or_default().is_empty() {
+                return;
+            }
+            let mirror = db.spotify_uris(id).unwrap_or_default();
+            if sent && same_liked_songs(&mirror, &first) {
+                let _ = db.add_isrcs(id, &remote_entries(&first.entries));
+                let _ = db.set_snapshot(id, &snapshot);
+                drop(db);
+                library.reload_playlists();
+                return;
+            }
         }
         let entries = if first.next.is_some() {
             let page = first.clone();
@@ -1184,10 +1213,13 @@ impl Spotify {
         // playlist changed since (elsewhere, or by an addition whose
         // answer got lost), its entries are read and the changes placed
         // by the songs they follow.
-        let positional = merged.iter().any(|(_, op)| op.is_positional());
-        let unsure = merged
-            .iter()
-            .any(|(_, op)| matches!(op, Op::Add { sent: true, .. }));
+        // Liked Songs have no places, and a song liked twice is there once.
+        let liked = linked.spotify_id == LIKED_SONGS;
+        let positional = !liked && merged.iter().any(|(_, op)| op.is_positional());
+        let unsure = !liked
+            && merged
+                .iter()
+                .any(|(_, op)| matches!(op, Op::Add { sent: true, .. }));
         let mut current: Option<Vec<String>> = None;
         if positional || unsure {
             let (sid, known) = (linked.spotify_id.clone(), snapshot.clone());
@@ -1295,7 +1327,11 @@ impl Spotify {
                 }
             }
         }
-        if !refused.is_empty() {
+        if liked && !refused.is_empty() {
+            // Read back below, as Spotify has them.
+            self.message(&gettext("Spotify didn’t accept the change to Liked Songs"));
+            drop_ops(&refused_ids);
+        } else if !refused.is_empty() {
             match self.reapply_by_uri(&linked.spotify_id, refused).await {
                 Ok(()) => drop_ops(&refused_ids),
                 Err(Error::LoggedOut) => return,
@@ -1328,6 +1364,10 @@ impl Spotify {
                 let _ = db.set_snapshot(id, snapshot);
             }
             library.reload_playlists();
+            return;
+        }
+        if liked {
+            self.read_liked_songs(true).await;
             return;
         }
         match self.read_items(id, &linked.spotify_id, None, true).await {
@@ -1613,8 +1653,15 @@ impl Spotify {
 
     /// Library songs in a linked playlist get their Spotify version: sure
     /// ones are added on Spotify, likely ones are suggested.
+    ///
+    /// Liked Songs keep none that isn't on Spotify: nobody would see there
+    /// that it's only liked here.
     async fn resolve_entries(&self, id: i64, announce: bool) {
         let library = JewelcaseApplication::get().library();
+        let liked = library
+            .db()
+            .and_then(|db| db.linked_playlist(id).ok().flatten())
+            .is_some_and(|p| p.spotify_id == LIKED_SONGS);
         let entries = library
             .db()
             .and_then(|db| db.items_without_uri(id).ok())
@@ -1641,6 +1688,15 @@ impl Spotify {
             };
             let Some(mut db) = library.db() else { break };
             match (version.uri, version.confidence) {
+                (Some(uri), Some(Confidence::Sure)) if liked => {
+                    if db
+                        .set_liked_uri(id, item, &uri, false, now())
+                        .unwrap_or(false)
+                    {
+                        let _ = db.queue_spotify_op(id, &Op::like(uri).to_json(), now());
+                        added += 1;
+                    }
+                }
                 (Some(uri), Some(Confidence::Sure)) => {
                     if db.set_item_spotify(item, &uri, false).is_ok()
                         && let Ok(Some(position)) = db.remote_position(item)
@@ -1660,7 +1716,12 @@ impl Spotify {
                     .to_string();
                     let _ = db.set_item_suggestion(item, Some(&suggestion));
                 }
-                _ => missing += 1,
+                _ => {
+                    missing += 1;
+                    if liked {
+                        let _ = db.remove_playlist_items(id, &[item], now());
+                    }
+                }
             }
         }
         library.reload_playlists();
@@ -1674,6 +1735,15 @@ impl Spotify {
             if err.is_temporary() {
                 self.retry_resolve_later(id, &err);
             }
+        } else if liked && missing > 0 {
+            self.message(
+                &ngettext(
+                    "{} song isn’t on Spotify and wasn’t added to Liked Songs",
+                    "{} songs aren’t on Spotify and weren’t added to Liked Songs",
+                    missing as u32,
+                )
+                .replace("{}", &missing.to_string()),
+            );
         } else if announce && missing > 0 {
             self.message(
                 &ngettext(
@@ -2058,6 +2128,20 @@ fn merge_adds(ops: Vec<(Vec<i64>, Op)>) -> Vec<(Vec<i64>, Op)> {
     merged
 }
 
+/// Whether the mirror has as many songs as Spotify and those of its first
+/// page, in whatever order.
+fn same_liked_songs(mirror: &[String], first: &jewelcase_spotify::LikedPage) -> bool {
+    let mut page: Vec<&str> = first
+        .entries
+        .iter()
+        .filter_map(|e| e.uri.as_deref())
+        .collect();
+    let mut mine: Vec<&str> = mirror.iter().take(page.len()).map(String::as_str).collect();
+    page.sort_unstable();
+    mine.sort_unstable();
+    mirror.len() == first.total as usize && mine == page
+}
+
 /// The request may have arrived though its answer didn't (a timeout, a
 /// reset, Spotify failing on its side).
 fn answer_lost(err: &Error) -> bool {
@@ -2223,6 +2307,29 @@ mod tests {
         assert!(!state.full && state.playlists.is_empty());
         assert!(state.create.is_empty() && state.remove.is_empty());
         assert!(state.publishing.insert(2));
+    }
+
+    /// Songs liked together may come back in another order: that's no
+    /// reason to read all Liked Songs again.
+    #[test]
+    fn liked_songs_are_compared_without_their_order() {
+        let uris = |ids: &[&str]| ids.iter().map(|i| (*i).to_owned()).collect::<Vec<_>>();
+        let page = |ids: &[&str], total| jewelcase_spotify::LikedPage {
+            entries: ids
+                .iter()
+                .map(|id| PlaylistEntry {
+                    uri: Some((*id).to_owned()),
+                    added_at: None,
+                    track: None,
+                })
+                .collect(),
+            total,
+            next: None,
+        };
+        let mine = uris(&["b", "a", "old", "older"]);
+        assert!(same_liked_songs(&mine, &page(&["a", "b", "old"], 4)));
+        assert!(!same_liked_songs(&mine, &page(&["c", "b", "a"], 4)));
+        assert!(!same_liked_songs(&mine, &page(&["a", "b", "old"], 5)));
     }
 
     #[test]

@@ -254,11 +254,12 @@ A playlist entry can have a library song, a Spotify URI or both. **The library s
 
 A sure match is taken. A likely one is offered (*Play "…" from your library?*). Matches are made again when the library changes, so a newly imported CD takes over its songs.
 
-**Reading.** A playlist is read again only when Spotify's `snapshot_id` changed. Liked Songs have none: their first 50 are read each time, the rest only if those differ. They can't be changed here.
+**Reading.** A playlist is read again only when Spotify's `snapshot_id` changed. Liked Songs have none: their first 50 are read each time, the rest only if those differ.
 
 ### 9.6 Editing Spotify playlists
 
 - A change shows at once, waits 4 seconds for others, and goes out together with them. Offline, it waits in the database.
+- **Liked Songs** take and give up songs through *Add to Playlist…*, over the same outbox but through Spotify's library (`/me/library`). They have no places and hold a song once, newest first, and none that isn't on Spotify.
 - **If the playlist was changed elsewhere,** Spotify's version is read first and the changes are placed by the song they followed, not by position.
 - An addition whose answer got lost is checked before it's sent again. A failed search never counts as "not on Spotify".
 - Library songs that Spotify doesn't have stay in the playlist as *Only in Jewelcase*.

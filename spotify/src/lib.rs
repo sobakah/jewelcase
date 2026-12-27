@@ -36,6 +36,8 @@ fn api_base() -> String {
 const MAX_JSON_BYTES: u64 = 8 * 1024 * 1024;
 /// Spotify's limit for adding or removing items in one call.
 const MAX_ITEMS_PER_CALL: usize = 100;
+/// Spotify's most in one change to the user's library.
+const MAX_LIBRARY_PER_CALL: usize = 40;
 /// Since 2026, a search returns at most 10 results (§9.1).
 pub const MAX_SEARCH_RESULTS: u32 = 10;
 /// The page size every list accepts.
@@ -810,20 +812,21 @@ impl Client {
     /// since February 2026): unfollows someone else's playlist, deletes
     /// one's own (Spotify keeps it restorable for a while).
     pub fn remove_playlist_from_library(&self, id: &str) -> Result<()> {
-        self.remove_from_library(&format!("spotify:playlist:{id}"))
+        self.remove_from_library(&[format!("spotify:playlist:{id}")])
     }
 
-    /// Saves an item to the user's library (`PUT /me/library`, since
-    /// February 2026): saves an album (`user-library-modify`), follows an
-    /// artist (`user-follow-modify`).
-    pub fn save_to_library(&self, uri: &str) -> Result<()> {
-        self.call(
-            Method::Put,
-            "/me/library",
-            &[("uris", uri.to_owned())],
-            None,
-        )
-        .map(drop)
+    /// Saves items to the user's library (`PUT /me/library`, since
+    /// February 2026): saves albums, likes songs (`user-library-modify`),
+    /// follows artists (`user-follow-modify`).
+    pub fn save_to_library(&self, uris: &[String]) -> Result<()> {
+        self.change_library(Method::Put, uris)
+    }
+
+    fn change_library(&self, method: Method, uris: &[String]) -> Result<()> {
+        for chunk in uris.chunks(MAX_LIBRARY_PER_CALL) {
+            self.call(method, "/me/library", &[("uris", chunk.join(","))], None)?;
+        }
+        Ok(())
     }
 
     /// Whether an item is in the user's library: an album saved, an
@@ -837,16 +840,10 @@ impl Client {
             .ok_or(Error::Format("library contains"))
     }
 
-    /// Takes an item out of the user's library (`DELETE /me/library`):
-    /// removes a saved album, unfollows an artist.
-    pub fn remove_from_library(&self, uri: &str) -> Result<()> {
-        self.call(
-            Method::Delete,
-            "/me/library",
-            &[("uris", uri.to_owned())],
-            None,
-        )
-        .map(drop)
+    /// Takes items out of the user's library (`DELETE /me/library`):
+    /// removes saved albums, unlikes songs, unfollows artists.
+    pub fn remove_from_library(&self, uris: &[String]) -> Result<()> {
+        self.change_library(Method::Delete, uris)
     }
 
     /// A new, private playlist of the user's.

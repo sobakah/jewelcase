@@ -1384,16 +1384,24 @@ impl Library {
 
     /// Others' Spotify playlists can't be changed; says so.
     fn refuse_read_only(&self, id: i64) -> bool {
-        let Some(link) = self.spotify_link(id).filter(|p| !p.editable) else {
+        if self.spotify_link(id).is_none_or(|p| p.editable) {
             return false;
-        };
-        let message = if link.spotify_id == jewelcase_core::db::LIKED_SONGS {
-            gettext("Liked Songs changes only on Spotify")
-        } else {
-            gettext("Only its owner can change this Spotify playlist")
-        };
+        }
+        let message = gettext("Only its owner can change this Spotify playlist");
         self.emit_by_name::<()>("message", &[&message]);
         true
+    }
+
+    /// Liked Songs takes and gives songs, but has no name, order or cover
+    /// to change (so it isn't `editable`).
+    fn is_liked_songs(&self, id: i64) -> bool {
+        self.spotify_link(id)
+            .is_some_and(|p| p.spotify_id == jewelcase_core::db::LIKED_SONGS)
+    }
+
+    /// As `refuse_read_only`, for changes to which songs there are.
+    fn refuse_song_change(&self, id: i64) -> bool {
+        !self.is_liked_songs(id) && self.refuse_read_only(id)
     }
 
     /// While a playlist's changes are on their way to Spotify, it waits
@@ -1438,12 +1446,17 @@ impl Library {
 
     /// `announce`: confirm with a toast (not needed where the list shows it).
     pub fn add_to_playlist(&self, id: i64, tracks: &[i64], announce: bool) {
-        if self.refuse_read_only(id) || self.refuse_while_sending(id) {
+        if self.refuse_song_change(id) || self.refuse_while_sending(id) {
             return;
         }
+        let liked = self.is_liked_songs(id);
         let mut added_streams = Vec::new();
         self.playlist_op_quiet(|db, now| {
-            added_streams = db.add_to_playlist(id, tracks, None, now)?;
+            added_streams = if liked {
+                db.like_songs(id, tracks, now)?
+            } else {
+                db.add_to_playlist(id, tracks, None, now)?
+            };
             Ok(())
         });
         if self.spotify_link(id).is_some() {
@@ -1453,7 +1466,11 @@ impl Library {
                     Some((db.item_uri(item).ok()??, db.remote_position(item).ok()??))
                 });
                 if let Some((uri, position)) = found {
-                    let op = self.spotify_add(id, vec![uri], position);
+                    let op = if liked {
+                        crate::spotify::Op::like(uri)
+                    } else {
+                        self.spotify_add(id, vec![uri], position)
+                    };
                     self.queue_spotify_op(id, op);
                 }
             }
@@ -1528,7 +1545,7 @@ impl Library {
     /// Removes these entries ("Add to Playlist…" for songs the playlist
     /// has already) at once: Spotify gets one removal per song.
     pub fn remove_playlist_items(&self, id: i64, items: &[i64]) {
-        if items.is_empty() || self.refuse_read_only(id) || self.refuse_while_sending(id) {
+        if items.is_empty() || self.refuse_song_change(id) || self.refuse_while_sending(id) {
             return;
         }
         let uris: Vec<String> = match self.spotify_link(id) {
@@ -1616,7 +1633,19 @@ impl Library {
 
     /// The suggested Spotify track is right: the entry goes to Spotify.
     pub fn accept_spotify_suggestion(&self, id: i64, item: i64, uri: &str) {
-        if self.refuse_read_only(id) || self.refuse_while_sending(id) {
+        if self.refuse_song_change(id) || self.refuse_while_sending(id) {
+            return;
+        }
+        if self.is_liked_songs(id) {
+            let mut added = false;
+            self.playlist_op_quiet(|db, now| {
+                added = db.set_liked_uri(id, item, uri, true, now)?;
+                Ok(())
+            });
+            if added {
+                self.queue_spotify_op(id, crate::spotify::Op::like(uri.to_owned()));
+            }
+            self.reload_playlists();
             return;
         }
         let linked = self.spotify_link(id).is_some();

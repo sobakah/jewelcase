@@ -111,11 +111,13 @@ pub fn sort_spotify<T, K>(
 }
 
 /// A playlist in "Add to Playlist…": whether it has any of the songs
-/// (those come first, sorted among themselves), its name and when it last
-/// changed (Unix seconds).
+/// (those come first, sorted among themselves), whether it's Liked Songs
+/// (right after those, the owner's wish), its name and when it last changed
+/// (Unix seconds).
 #[derive(Debug, Clone, Copy)]
 pub struct PickerKey<'a> {
     pub has: bool,
+    pub liked: bool,
     pub name: &'a str,
     pub changed: i64,
 }
@@ -134,8 +136,13 @@ pub fn compare_picker(sort: &str, a: &PickerKey, b: &PickerKey) -> Ordering {
         "name" => name().then(b.changed.cmp(&a.changed)),
         _ => b.changed.cmp(&a.changed).then_with(name),
     };
-    b.has
-        .cmp(&a.has)
+    let group = |key: &PickerKey| match (key.liked, key.has) {
+        (false, true) => 0,
+        (true, _) => 1,
+        (false, false) => 2,
+    };
+    group(a)
+        .cmp(&group(b))
         .then(if reversed { order.reverse() } else { order })
 }
 
@@ -147,7 +154,12 @@ mod tests {
     /// chosen; reversing doesn't move the groups.
     #[test]
     fn the_picker_keeps_playlists_with_the_songs_first() {
-        let key = |has, name, changed| PickerKey { has, name, changed };
+        let key = |has, name, changed| PickerKey {
+            has,
+            liked: name == "Liked",
+            name,
+            changed,
+        };
         let list = [
             key(false, "b", 30),
             key(true, "z", 10),
@@ -163,6 +175,16 @@ mod tests {
         assert_eq!(sorted("changed-reversed"), ["z", "c", "A", "b"]);
         assert_eq!(sorted("name"), ["c", "z", "A", "b"]);
         assert_eq!(sorted("name-reversed"), ["z", "c", "b", "A"]);
+
+        // Liked Songs in between, also when it has the song.
+        for has in [false, true] {
+            let liked = key(has, "Liked", 0);
+            for sort in ["changed", "changed-reversed", "name", "name-reversed"] {
+                let mut list = [&list[..], &[liked]].concat();
+                list.sort_by(|a, b| compare_picker(sort, a, b));
+                assert_eq!(list[2].name, "Liked", "{sort}, {has}");
+            }
+        }
     }
 
     fn saved(name: &str, artist: &str, year: i32) -> SpotifyAlbum {

@@ -825,6 +825,38 @@ impl Database {
         Ok(())
     }
 
+    /// Adds songs to Liked Songs (playlist `id`): at the top, where Spotify
+    /// has the newest, and only those that aren't there. Returns the new
+    /// entries of the Spotify songs, as `add_to_playlist`.
+    pub fn like_songs(&mut self, id: i64, track_ids: &[i64], now: i64) -> Result<Vec<i64>> {
+        let mut new = Vec::new();
+        for &track in track_ids {
+            let there = self.song_entries(track, None)?;
+            if !new.contains(&track) && there.iter().all(|(playlist, _)| *playlist != id) {
+                new.push(track);
+            }
+        }
+        self.add_to_playlist(id, &new, Some(0), now)
+    }
+
+    /// The Spotify version found for a library song in Liked Songs. False
+    /// when that was liked already: the entry goes, a song is there once.
+    pub fn set_liked_uri(
+        &mut self,
+        id: i64,
+        item: i64,
+        uri: &str,
+        by_user: bool,
+        now: i64,
+    ) -> Result<bool> {
+        if self.spotify_uris(id)?.iter().any(|u| u == uri) {
+            self.remove_playlist_items(id, &[item], now)?;
+            return Ok(false);
+        }
+        self.set_item_spotify(item, uri, by_user)?;
+        Ok(true)
+    }
+
     /// Library entries of a linked playlist without a Spotify version.
     pub fn items_without_uri(&self, playlist_id: i64) -> Result<Vec<(i64, i64)>> {
         let mut stmt = self.conn.prepare(
@@ -1956,6 +1988,46 @@ mod tests {
         let titles: Vec<_> = items.iter().filter_map(|i| i.title.as_deref()).collect();
         assert_eq!(titles, ["One", "Three", "Two", "Four"]);
         assert_eq!(added, [items[1].id, items[3].id]);
+    }
+
+    #[test]
+    fn a_song_is_liked_once_and_at_the_top() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.upsert_tracks(&[file("/m/ok/01.flac", "OK Computer", "Airbag", 1)], 1)
+            .unwrap();
+        rebuild(&mut db);
+        let id = db.upsert_spotify_playlist(&info(LIKED_SONGS), 1).unwrap();
+        let stream = |db: &mut Database, uri: &str| {
+            let info = StreamInfo {
+                uri: uri.into(),
+                title: uri.into(),
+                artist: None,
+                first_artist: None,
+                album: None,
+                duration_ms: 1000,
+                isrc: None,
+                image_url: None,
+            };
+            db.stream_track_id(&info).unwrap()
+        };
+        let a = stream(&mut db, "spotify:track:a");
+        let b = stream(&mut db, "spotify:track:b");
+        assert_eq!(db.like_songs(id, &[a], 2).unwrap().len(), 1);
+        assert_eq!(db.like_songs(id, &[b, a, b], 3).unwrap().len(), 1);
+        assert_eq!(
+            db.spotify_uris(id).unwrap(),
+            ["spotify:track:b", "spotify:track:a"]
+        );
+
+        // A library song that turns out to be one of them.
+        let track = db.match_tracks().unwrap()[0].track_id;
+        for (uri, new) in [("spotify:track:a", false), ("spotify:track:c", true)] {
+            db.like_songs(id, &[track], 4).unwrap();
+            let (item, _) = db.items_without_uri(id).unwrap()[0];
+            assert_eq!(db.set_liked_uri(id, item, uri, false, 5).unwrap(), new);
+            assert!(db.items_without_uri(id).unwrap().is_empty());
+        }
+        assert_eq!(db.spotify_uris(id).unwrap().len(), 3);
     }
 
     #[test]

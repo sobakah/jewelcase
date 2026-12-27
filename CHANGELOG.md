@@ -15,6 +15,9 @@ update reads every file once more.
   Preferences → Integrations → NAS → *Folders to Leave Out*. What was copied from them
   before stays.
 - **Up to 20 popular songs on artist pages** with *Show More*, instead of five.
+- **Songs can be added to Liked Songs** and taken out again with *Add to Playlist…*,
+  like in your other Spotify playlists. Liked Songs come right after the playlists that
+  already have the song.
 
 ### Changed
 
