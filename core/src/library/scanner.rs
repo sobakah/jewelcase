@@ -194,13 +194,19 @@ pub fn scan(
     Ok(summary)
 }
 
+/// The modification time migration 041 gave every file, to have it read
+/// again.
+const READ_AGAIN: i64 = -1;
+
 /// Gone paths that turn up elsewhere (a renamed or moved folder, cdport
 /// sorting files) are moved in the database instead of deleted and added
 /// again, so their songs keep their ID and with it the play history, the
 /// queue, playlists and Spotify matches. Same file name, size and
 /// modification time (kept by a rename) is a move; otherwise the audio
-/// fingerprint decides, where the analysis made one. Moved files that
-/// don't look unchanged are read again. Returns how many moved.
+/// fingerprint decides, where the analysis made one. While a file waits to
+/// be read again (`READ_AGAIN`), its name and size alone do, if no other
+/// has them. Moved files that don't look unchanged are read again. Returns
+/// how many moved.
 fn find_moves(
     db: &mut Database,
     changed: &mut Vec<FoundFile>,
@@ -245,6 +251,15 @@ fn find_moves(
             fingerprinted
                 .into_iter()
                 .find(|r| keys[&removed[*r]] == key)
+        });
+        let found = found.or_else(|| {
+            let mut waiting = free.iter().copied().filter(|r| {
+                let path = &removed[*r];
+                stamps[path].0 == READ_AGAIN
+                    && !keys.contains_key(path)
+                    && path.file_name() == file.path.file_name()
+            });
+            waiting.next().filter(|_| waiting.next().is_none())
         });
         if let Some(r) = found {
             taken[r] = true;
@@ -838,6 +853,53 @@ mod tests {
         // It couldn't be read: the next scan tries again.
         let summary = scan_now(&mut db);
         assert_eq!(summary.unread.len(), 1, "tried again");
+    }
+
+    /// A folder renamed between the update and its first scan: the files'
+    /// old times are gone, and most have no fingerprint.
+    #[test]
+    fn a_folder_renamed_while_its_files_wait_to_be_read_keeps_its_songs() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut db = Database::open_in_memory().unwrap();
+        let covers = CoverCache::new(dir.path().join("covers"));
+        let music = dir.path().join("Musik");
+        let new = music.join("New Name");
+        for disc in ["1", "2"] {
+            fs::create_dir_all(new.join(disc)).unwrap();
+        }
+        let song = |path: &str| ScannedFile {
+            path: music.join("Old Name").join(path),
+            mtime: READ_AGAIN,
+            size: 3,
+            tags: tags::TrackTags::default(),
+            cover_key: None,
+        };
+        let songs = [song("1/a.flac"), song("1/b.flac"), song("2/b.flac")];
+        db.upsert_tracks(&songs, 0).unwrap();
+        let id = |db: &Database, path: &Path| {
+            let tracks = db.all_tracks().unwrap();
+            tracks.iter().find(|t| t.path == path).map(|t| t.id)
+        };
+        let a = id(&db, &songs[0].path);
+        let bs = [id(&db, &songs[1].path), id(&db, &songs[2].path)];
+        for path in ["1/a.flac", "1/b.flac"] {
+            fs::write(new.join(path), b"abc").unwrap();
+        }
+        let summary = scan(
+            &mut db,
+            std::slice::from_ref(&music),
+            &Aliases::default(),
+            &covers,
+            false,
+            &|_| {},
+        )
+        .unwrap();
+        assert_eq!(summary.moved, 1);
+        assert_eq!(id(&db, &new.join("1/a.flac")), a);
+        // Two gone files it could be: not guessed.
+        assert!(!bs.contains(&id(&db, &new.join("1/b.flac"))));
+        // Still to be read (not decodable here).
+        assert!(summary.unread.contains(&new.join("1/a.flac")));
     }
 
     /// Also a scan that finds nothing new links plays to songs that came
