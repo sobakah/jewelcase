@@ -16,6 +16,8 @@ update reads every file once more.
   window.
 - Spotify songs you only looked at are forgotten at the next start, which keeps the
   library database small.
+- The pull from a NAS asks before it fills your music folder again when that is empty,
+  for example because its disk isn't connected.
 
 ### Fixed
 

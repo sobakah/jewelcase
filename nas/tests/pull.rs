@@ -900,6 +900,23 @@ fn a_file_that_cant_go_to_the_trash_stays() {
     assert_eq!(gets.iter().filter(|s| s.0 == "GET").count(), 1);
 }
 
+/// The disk with the music folder is missing: nothing is copied below its
+/// mount point before the user agrees.
+#[test]
+fn an_empty_music_folder_here_is_asked_about() {
+    let nas = stand_in(Behaviour::default(), false);
+    put(&nas.root, "A/a.flac", b"one", DEC_3);
+    let here = Here::new();
+    // Empty before the first pull: nothing to ask.
+    assert_eq!(pull(&here.puller(&nas, "")).downloaded, 1);
+    fs::remove_dir_all(here.music()).unwrap();
+    fs::create_dir(here.music()).unwrap();
+    let mut puller = here.puller(&nas, "");
+    assert_eq!(puller.plan().unwrap_err(), PullError::EmptyHere(1));
+    puller.refill = true;
+    assert_eq!(pull(&puller).downloaded, 1);
+}
+
 /// A memory card with FAT: names it refuses, and folders that differ only in
 /// case, come once, and stay the NAS's files later on.
 #[test]

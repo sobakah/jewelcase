@@ -622,10 +622,13 @@ mod imp {
             let nas = crate::application::JewelcaseApplication::get().nas();
             self.nas_pull_button.connect_clicked(glib::clone!(
                 #[weak]
+                obj,
+                #[weak]
                 nas,
                 move |_| match nas.state() {
                     crate::nas::State::Pulling(_) => nas.stop(),
                     crate::nas::State::Ready(plan) if plan.has_work() => nas.pull(),
+                    crate::nas::State::EmptyHere(files) => obj.ask_refill(files),
                     _ => nas.check(),
                 }
             ));
@@ -1108,6 +1111,7 @@ impl PreferencesDialog {
         let (label, offered) = match &state {
             State::Pulling(_) => (gettext("_Stop"), true),
             State::Ready(plan) if plan.has_work() => (gettext("_Pull"), setup.is_ok()),
+            State::EmptyHere(_) => (gettext("_Copy Again…"), setup.is_ok()),
             _ => (gettext("_Check"), setup.is_ok()),
         };
         imp.nas_pull_button.set_label(&label);
@@ -1117,7 +1121,8 @@ impl PreferencesDialog {
         let ready = matches!(&state, State::Ready(plan) if plan.has_work());
         imp.nas_pull_button
             .set_css_classes(if ready { &["suggested-action"] } else { &[] });
-        imp.nas_check_again.set_visible(ready && !nas.is_busy());
+        imp.nas_check_again
+            .set_visible((ready || matches!(state, State::EmptyHere(_))) && !nas.is_busy());
         let gone = nas.gone();
         imp.nas_gone_row.set_visible(!gone.is_empty());
         imp.nas_gone_row.set_subtitle(
@@ -1129,6 +1134,31 @@ impl PreferencesDialog {
             .replace("{}", &gone.len().to_string()),
         );
         imp.nas_gone_button.set_sensitive(!nas.is_busy());
+    }
+
+    /// The music folder is empty, though files were pulled into it: they come
+    /// again only if the user says so.
+    fn ask_refill(&self, files: usize) {
+        let nas = crate::application::JewelcaseApplication::get().nas();
+        let dialog = adw::AlertDialog::new(
+            Some(&gettext("Copy Everything Again?")),
+            Some(
+                &ngettext(
+                    "The music folder is empty, but {} file was copied into it before. If the folder is on a disk that isn’t connected, connect it first: else the music goes onto this computer’s own disk.",
+                    "The music folder is empty, but {} files were copied into it before. If the folder is on a disk that isn’t connected, connect it first: else the music goes onto this computer’s own disk.",
+                    files as u32,
+                )
+                .replace("{}", &files.to_string()),
+            ),
+        );
+        dialog.add_responses(&[
+            ("cancel", &gettext("_Cancel")),
+            ("copy", &gettext("_Copy Again")),
+        ]);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(Some("copy"), move |_, _| nas.refill());
+        dialog.present(Some(self));
     }
 
     /// The copies of files gone from the NAS go to the trash, if the user agrees.

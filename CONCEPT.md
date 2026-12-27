@@ -177,6 +177,7 @@ Copies the NAS's music folder into a local one, for when the NAS is out of reach
 - **A file here without a record** counts as pulled if it has the same size and isn't older.
 - **Each file goes into a hidden part file**, is resumed after a stop, checked for its size and renamed into place. The next pull removes a part file it no longer needs. A file in its place that isn't the pull's own unchanged copy (by size, date and change time, which no program can set back) goes to the trash first. Without a trash, it isn't replaced. Symlinked folders are left alone, as they lead out of the music folder.
 - **On FAT and exFAT**, characters they refuse become `_`, and folders that differ only in case are one (`names.rs`, the rule of Jewelcase Mobile's `PhoneNames.kt`). The plan is made with the names here, and the record keeps the NAS's name of each such file, so it's known again.
+- **An empty folder here** that files were pulled into looks like a mount point without its disk: nothing is copied before the user agrees.
 - **Only recorded copies are ever removed**, and only after asking. A folder on the NAS that can't be read isn't gone, and an answer about another folder, or of no files at all, is refused.
 - **Two files in a row without an answer end the pull**, as does a refused login.
 - There must be room for everything plus 1 GB, else nothing is copied.

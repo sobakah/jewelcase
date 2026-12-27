@@ -230,6 +230,9 @@ pub enum PullError {
     Nas(DavError),
     /// The music folder isn't on the share, which has other files.
     NoMusicFolder(PathBuf),
+    /// The music folder here is empty, though this many files were pulled
+    /// into it: its disk may be missing.
+    EmptyHere(usize),
     /// Listing or writing failed.
     Failed(String),
 }
@@ -241,6 +244,7 @@ impl fmt::Display for PullError {
             Self::Stopped => write!(f, "stopped"),
             Self::Nas(err) => write!(f, "{err}"),
             Self::NoMusicFolder(folder) => write!(f, "{} isn't there", folder.display()),
+            Self::EmptyHere(files) => write!(f, "the folder is empty, {files} files were in it"),
             Self::Failed(why) => write!(f, "{why}"),
         }
     }
@@ -295,6 +299,8 @@ pub struct Puller {
     /// The music folder that isn't on the mounted share, whose files are
     /// taken for the music instead.
     pub missing: Option<PathBuf>,
+    /// The user agreed to fill the music folder again (`EmptyHere`).
+    pub refill: bool,
     stop: Arc<AtomicBool>,
 }
 
@@ -311,6 +317,7 @@ impl Puller {
             record,
             reserve: RESERVE,
             missing: None,
+            refill: false,
             stop,
         }
     }
@@ -352,6 +359,11 @@ impl Puller {
             }
         }
         let pulled = &record.files;
+        // As with the NAS's side: without its disk, a mount point is an empty
+        // folder, on a disk that isn't meant for the music.
+        if !self.refill && here.files.is_empty() && !pulled.is_empty() {
+            return Err(PullError::EmptyHere(pulled.len()));
+        }
         // Pulled before, and now nothing of it: the music folder is missing
         // for the moment, and these are the share's other files.
         if let Some(folder) = &self.missing

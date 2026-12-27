@@ -172,6 +172,9 @@ pub enum State {
     },
     /// Stopped by the user; what's done stays.
     Stopped,
+    /// The music folder here is empty, though this many files were pulled
+    /// into it: `refill` once the user agreed.
+    EmptyHere(usize),
     Failed(String),
 }
 
@@ -400,6 +403,15 @@ impl NasPull {
 
     /// A fresh plan (the NAS may have changed since the check), then the pull.
     pub fn pull(&self) {
+        self.pull_into(false);
+    }
+
+    /// Pulls everything again into the empty music folder (the user agreed).
+    pub fn refill(&self) {
+        self.pull_into(true);
+    }
+
+    fn pull_into(&self, refill: bool) {
         let first = State::Pulling(Progress {
             done_bytes: 0,
             total_bytes: 0,
@@ -407,7 +419,8 @@ impl NasPull {
             total_files: 0,
             current: None,
         });
-        self.start(first, |puller, tx| {
+        self.start(first, move |mut puller, tx| {
+            puller.refill = refill;
             let result = puller.plan().and_then(|plan| {
                 let _ = tx.send_blocking(Message::Gone(plan.gone.clone()));
                 let mut last = Instant::now() - Duration::from_secs(1);
@@ -511,6 +524,10 @@ impl NasPull {
             PullError::Nas(err) => {
                 tracing::warn!("NAS pull: {err}");
                 State::Failed(nas_error_text(&err))
+            }
+            PullError::EmptyHere(files) => {
+                tracing::warn!("NAS pull: the music folder is empty, {files} files were in it");
+                State::EmptyHere(files)
             }
             PullError::NoMusicFolder(folder) => {
                 let folder = crate::tools::host_path(&folder);
@@ -692,6 +709,14 @@ pub fn state_text(state: &State, setup: &Result<Setup, NotOffered>) -> String {
                 .replace("{needed}", &glib::format_size(*needed))
                 .replace("{free}", &glib::format_size(*free))
         }
+        State::EmptyHere(_) => match setup {
+            // Translators: {} is a folder.
+            Ok(setup) => gettext("{} is empty. Is its disk connected?").replace(
+                "{}",
+                &crate::tools::host_path(&setup.target).display().to_string(),
+            ),
+            Err(why) => not_offered_text(why),
+        },
         State::Stopped => gettext("Stopped. The next pull goes on from there."),
         State::Failed(why) => why.clone(),
     }

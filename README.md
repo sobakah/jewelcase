@@ -97,6 +97,7 @@ What happens to your files:
 - A copy you edited here stays until that file changes on the NAS. Your version then goes to the trash.
 - If another file is in the way, it goes to the trash first. Without a trash, it stays and the NAS's file isn't copied.
 - When a file is gone from the NAS, Jewelcase asks before it moves its own copy to the trash.
+- If your music folder is empty although music was copied into it before, Jewelcase asks whether to copy everything again: its disk may not be connected.
 - On a memory card or USB stick with FAT or exFAT, characters it can't store become `_` in the file's name.
 
 A server with its own certificate authority needs its root certificate under *Server Certificate*. The same certificate is used for lyrembed on a server.
