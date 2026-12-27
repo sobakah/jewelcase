@@ -392,11 +392,11 @@ impl Player {
     }
 
     pub fn has_previous(&self) -> bool {
-        self.imp().queue.borrow().current().is_some()
+        self.is_remote() || self.imp().queue.borrow().current().is_some()
     }
 
     pub fn has_next(&self) -> bool {
-        self.imp().queue.borrow().peek_next(false).is_some()
+        self.is_remote() || self.imp().queue.borrow().peek_next(false).is_some()
     }
 
     fn setup_actions(&self) {
