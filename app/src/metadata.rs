@@ -949,7 +949,7 @@ fn local_portrait(track_paths: &[PathBuf], artist: &str) -> Option<PathBuf> {
         .filter(|dir| {
             dir.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.eq_ignore_ascii_case(artist))
+                .is_some_and(|n| n.to_lowercase() == artist.to_lowercase())
         })
         .collect();
     folders.sort();
@@ -1035,6 +1035,20 @@ mod tests {
             wikipedia_url: found.then(|| "https://de.wikipedia.org/wiki/A".into()),
             checked,
         }
+    }
+
+    #[test]
+    fn a_portrait_is_found_in_the_artists_folder_in_any_case() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let folder = dir.path().join("Björk");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("artist.jpg"), b"").unwrap();
+        let songs = [folder.join("Debut/01.flac")];
+        assert_eq!(
+            local_portrait(&songs, "BJÖRK"),
+            Some(folder.join("artist.jpg"))
+        );
+        assert_eq!(local_portrait(&songs, "Bjork"), None);
     }
 
     #[test]

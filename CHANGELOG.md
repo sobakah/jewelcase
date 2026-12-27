@@ -216,6 +216,8 @@ All notable changes to Jewelcase are documented here. The format follows
 - Songs whose tags name each artist separately show all of them, and soundtracks tagged
   by MusicBrainz Picard are recognised. The first scan after the update reads every file
   once more for this.
+- The picture in an artist's own folder is found also when accented letters differ in
+  case ("BJÖRK", "Björk").
 
 ## [1.4.2] — 2026-12-16
 

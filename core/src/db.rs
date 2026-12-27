@@ -2395,7 +2395,7 @@ const ARTIST_DATA: &str = "lookup_state, looked_up, lookup_mbid, wikidata_id, sp
 fn carry_artist_data(tx: &rusqlite::Transaction, kept: &HashSet<i64>) -> Result<()> {
     let rows: Vec<(i64, String, bool)> = {
         let mut stmt = tx.prepare(
-            "SELECT id, lower(name), lookup_state IS NULL AND custom_portrait_key IS NULL
+            "SELECT id, ulower(name), lookup_state IS NULL AND custom_portrait_key IS NULL
              FROM artist",
         )?;
         stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
@@ -2927,12 +2927,17 @@ mod tests {
         };
         db.set_artist_meta(adele.id, &meta).unwrap();
         db.set_custom_portrait(adele.id, Some("p1")).unwrap();
+        db.conn
+            .execute("UPDATE artist SET name = 'ÄDELE'", [])
+            .unwrap();
         // Other aliases from lyrembed: the same artist gets another key.
         let tracks = db.all_tracks().unwrap();
         let albums = group_albums(&tracks);
         let mut artists =
             crate::library::artists::build_artists(&albums, &tracks, &Default::default());
         artists[0].key = "name:adele adkins".into();
+        // The name's case doesn't count, also beyond A to Z.
+        artists[0].name = "Ädele".into();
         db.replace_library(&albums, &artists).unwrap();
         let after = db.artists().unwrap();
         assert_eq!(after.len(), 1);
