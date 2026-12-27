@@ -1,6 +1,6 @@
 //! "Add to Playlist…" and the name dialog for new or renamed playlists.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -397,7 +397,7 @@ fn sort_actions(sort: &str, changed: impl Fn(&str) + 'static) -> gtk::gio::Simpl
 /// and a popover still on it would be left with a parent that is freed.
 fn hang_on(popover: &gtk::Popover, parent: &gtk::Widget) {
     popover.set_parent(parent);
-    let gone = std::cell::Cell::new(Some(parent.connect_root_notify(glib::clone!(
+    let gone = Rc::new(Cell::new(Some(parent.connect_root_notify(glib::clone!(
         #[weak]
         popover,
         move |parent| {
@@ -405,17 +405,18 @@ fn hang_on(popover: &gtk::Popover, parent: &gtk::Widget) {
                 popover.unparent();
             }
         }
-    ))));
+    )))));
     popover.connect_closed(glib::clone!(
         #[weak]
         parent,
         move |popover| {
-            if let Some(gone) = gone.take() {
-                parent.disconnect(gone);
-            }
-            // Not while it's still closing.
-            let popover = popover.clone();
+            // Not while it's still closing. The parent is watched until
+            // then: a chosen playlist's own row goes right after closing.
+            let (popover, parent, gone) = (popover.clone(), parent.downgrade(), gone.clone());
             glib::idle_add_local_once(move || {
+                if let (Some(gone), Some(parent)) = (gone.take(), parent.upgrade()) {
+                    parent.disconnect(gone);
+                }
                 if popover.parent().is_some() {
                     popover.unparent();
                 }
@@ -474,6 +475,29 @@ mod tests {
             drop(popover);
             assert!(left.upgrade().is_some());
             rows.remove(&row);
+            assert!(left.upgrade().is_none());
+        });
+    }
+
+    /// Adding a song to the playlist it's shown in closes the picker and
+    /// changes the row at once, before the picker has left it.
+    #[test]
+    fn a_picker_just_closed_goes_with_its_row_too() {
+        crate::gtk_test::run(|| {
+            let window = gtk::Window::new();
+            let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            window.set_child(Some(&rows));
+            let button = gtk::Button::new();
+            rows.append(&button);
+            let popover = gtk::Popover::new();
+            hang_on(&popover, button.upcast_ref());
+            popover.emit_by_name::<()>("closed", &[]);
+            assert!(popover.parent().is_some());
+            rows.remove(&button);
+            assert!(popover.parent().is_none());
+            let left = popover.downgrade();
+            drop(popover);
+            while glib::MainContext::default().iteration(false) {}
             assert!(left.upgrade().is_none());
         });
     }
