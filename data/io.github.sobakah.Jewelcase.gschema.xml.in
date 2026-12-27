@@ -158,7 +158,7 @@
     <key name="sync-devices" type="a(ssx)">
       <default>[]</default>
       <summary>Devices in the sync folder</summary>
-      <description>The other devices' sync files found at the last sync: ID, name, and when written (Unix ms).</description>
+      <description>The other devices whose sync files were found, in the sync folder or on a phone, within three months of their last change: ID, name, and when written (Unix ms).</description>
     </key>
     <key name="sync-on-devices" type="as">
       <default>[]</default>

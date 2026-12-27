@@ -105,7 +105,7 @@ mod imp {
             crate::romanizer::watch_idle();
             // The sync with Jewelcase Mobile, once the library is open.
             glib::idle_add_local_once(|| {
-                crate::sync::sync_now();
+                glib::spawn_future_local(crate::sync::sync_now());
             });
         }
 
@@ -127,7 +127,7 @@ mod imp {
                 nas.shutdown();
             }
             // What changed this session goes to the phone's side.
-            crate::sync::sync_now();
+            crate::sync::sync_at_quit();
             self.parent_shutdown();
         }
 

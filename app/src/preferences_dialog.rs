@@ -913,8 +913,16 @@ impl PreferencesDialog {
     }
 
     fn sync_now(&self) {
-        crate::sync::sync_now();
-        self.show_sync_state();
+        self.action_set_enabled("prefs.sync-now", false);
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            async move {
+                crate::sync::sync_now().await;
+                dialog.action_set_enabled("prefs.sync-now", true);
+                dialog.show_sync_state();
+            }
+        ));
     }
 
     /// The sync folder, and how the last sync went.
@@ -982,12 +990,15 @@ impl PreferencesDialog {
                 #[weak(rename_to = dialog)]
                 self,
                 move |row| {
-                    crate::sync::set_synced(&id, row.is_active());
-                    // Not from within the row's own signal: the rows are made anew.
-                    glib::idle_add_local_once(glib::clone!(
+                    let (id, on) = (id.clone(), row.is_active());
+                    // Later also as the rows are made anew: not in the row's own signal.
+                    glib::spawn_future_local(glib::clone!(
                         #[weak]
                         dialog,
-                        move || dialog.show_sync_state()
+                        async move {
+                            crate::sync::set_synced(&id, on).await;
+                            dialog.show_sync_state();
+                        }
                     ));
                 }
             ));

@@ -10,6 +10,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use adw::prelude::*;
 use gettextrs::gettext;
@@ -22,6 +23,10 @@ use crate::window::JewelcaseWindow;
 
 const DUE_SECONDS: i64 = 5 * 60;
 
+/// A device as `sync-devices` keeps it: ID, name, and when its file was written (Unix ms).
+type Known = (String, String, i64);
+const FORGET_AFTER_MS: i64 = 90 * 24 * 60 * 60 * 1000;
+
 /// Where on a phone's storage Jewelcase Mobile's sync folder usually is: the storage itself,
 /// then these folders in it.
 const PHONE_FOLDERS: [&str; 3] = ["Music", "Download", "Documents"];
@@ -30,41 +35,85 @@ thread_local! {
     /// The last sync's outcome, for Preferences.
     static LAST: RefCell<Option<Result<SyncResult, String>>> = const { RefCell::new(None) };
     static LAST_RUN: Cell<i64> = const { Cell::new(0) };
+    /// Full while a sync runs: the next one waits for its place in it.
+    static RUNNING: (async_channel::Sender<()>, async_channel::Receiver<()>) =
+        async_channel::bounded(1);
     /// The volume monitor, kept for its signals.
     static MONITOR: RefCell<Option<gio::VolumeMonitor>> = const { RefCell::new(None) };
     /// The offers on screen, by the phone's mount root, gone with the phone.
     static OFFERS: RefCell<Vec<(String, adw::Toast)>> = const { RefCell::new(Vec::new()) };
+    /// The connected phones with a sync file: mount root, folder and name.
+    static PHONES: RefCell<Vec<(String, gio::File, String)>> = const { RefCell::new(Vec::new()) };
     /// The phones being synced with, by mount root.
     static SYNCING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
+
+/// Held while this device's file is written: at quit, a write from before may still run.
+static WRITING: Mutex<()> = Mutex::new(());
 
 /// The last sync's outcome (None: none this session).
 pub fn last() -> Option<Result<SyncResult, String>> {
     LAST.with_borrow(Clone::clone)
 }
 
-/// When the window comes back: a sync, unless one ran in the last five minutes.
+/// When the window comes back: a sync, unless one runs or ran in the last five minutes.
 pub fn sync_if_due() {
-    if glib::real_time() / 1_000_000 - LAST_RUN.get() >= DUE_SECONDS {
-        sync_now();
+    let due = glib::real_time() / 1_000_000 - LAST_RUN.get() >= DUE_SECONDS;
+    if due && !RUNNING.with(|(running, _)| running.is_full()) {
+        glib::spawn_future_local(sync_now());
     }
 }
 
-/// Syncs now, if a folder is set (None: none set).
-pub fn sync_now() -> Option<Result<SyncResult, String>> {
-    let settings = gio::Settings::new(APP_ID);
+/// The sync folder, if one is set.
+fn sync_folder(settings: &gio::Settings) -> Option<gio::File> {
     let folder = PathBuf::from(settings.string("sync-folder").as_str());
-    if folder.as_os_str().is_empty() {
-        return None;
+    (!folder.as_os_str().is_empty()).then(|| gio::File::for_path(folder))
+}
+
+/// Syncs now, if a folder is set.
+pub async fn sync_now() {
+    if let Some(folder) = sync_folder(&gio::Settings::new(APP_ID)) {
+        let _ = sync_with(folder).await;
     }
-    let folder = gio::File::for_path(folder);
+}
+
+/// Syncs with a folder: read and written away from the main loop (it may be on a phone or a
+/// slow network), merged on it. One at a time.
+async fn sync_with(folder: gio::File) -> Result<SyncResult, String> {
+    let (start, done) = RUNNING.with(Clone::clone);
+    let _ = start.send(()).await;
+    let result = async {
+        let settings = gio::Settings::new(APP_ID);
+        let device = device_id(&settings)?;
+        let (from, own) = (folder.clone(), sync::file_name(&device));
+        let files = gio::spawn_blocking(move || read_files(&from, &own))
+            .await
+            .map_err(|_| gettext("Reading the other devices’ files failed"))??;
+        let (text, result) = merge(&settings, &device, &files)?;
+        gio::spawn_blocking(move || write_own(&folder, &device, &text))
+            .await
+            .map_err(|_| gettext("Writing the sync file failed"))??;
+        Ok(result)
+    }
+    .await;
+    let result = finish(result);
+    let _ = done.try_recv();
+    result
+}
+
+/// The sync at quit, when the main loop has ended: everything at once.
+pub fn sync_at_quit() {
+    let settings = gio::Settings::new(APP_ID);
+    let Some(folder) = sync_folder(&settings) else {
+        return;
+    };
     let result = device_id(&settings).and_then(|device| {
         let files = read_files(&folder, &sync::file_name(&device))?;
         let (text, result) = merge(&settings, &device, &files)?;
         write_own(&folder, &device, &text)?;
         Ok(result)
     });
-    Some(finish(result))
+    let _ = finish(result);
 }
 
 fn finish(result: Result<SyncResult, String>) -> Result<SyncResult, String> {
@@ -76,14 +125,14 @@ fn finish(result: Result<SyncResult, String>) -> Result<SyncResult, String> {
                 done.synced(),
                 done.skipped
             );
-            let found: Vec<(String, String, i64)> = done
+            let found = done
                 .devices
                 .iter()
                 .map(|d| (d.id.clone(), d.name.clone(), d.written))
                 .collect();
-            if let Err(err) =
-                gio::Settings::new(APP_ID).set_value("sync-devices", &found.to_variant())
-            {
+            let settings = gio::Settings::new(APP_ID);
+            let known = known_devices(found, settings.get("sync-devices"), sync::now_ms());
+            if let Err(err) = settings.set_value("sync-devices", &known.to_variant()) {
                 tracing::warn!("Cannot keep the devices in the sync folder: {err}");
             }
             JewelcaseApplication::get().library().reload_playlists();
@@ -94,7 +143,19 @@ fn finish(result: Result<SyncResult, String>) -> Result<SyncResult, String> {
     result
 }
 
-/// The other devices found at the last sync (newest first), each synced once switched on.
+/// The devices found in a folder, and those known from another one (a phone over USB beside a
+/// cloud folder), newest first. One that didn't write for so long goes; it's back once found.
+fn known_devices(mut found: Vec<Known>, before: Vec<Known>, now_ms: i64) -> Vec<Known> {
+    for device in before {
+        if now_ms - device.2 < FORGET_AFTER_MS && found.iter().all(|f| f.0 != device.0) {
+            found.push(device);
+        }
+    }
+    found.sort_by_key(|device| std::cmp::Reverse(device.2));
+    found
+}
+
+/// The other devices found (newest first), each synced once switched on.
 pub fn devices() -> Vec<SyncDevice> {
     let settings = gio::Settings::new(APP_ID);
     let on = synced_devices(&settings);
@@ -111,7 +172,7 @@ pub fn devices() -> Vec<SyncDevice> {
 }
 
 /// Turns syncing with `device` on (and syncs, to read it now) or off.
-pub fn set_synced(device: &str, on: bool) {
+pub async fn set_synced(device: &str, on: bool) {
     let settings = gio::Settings::new(APP_ID);
     let mut synced: Vec<String> = synced_devices(&settings)
         .into_iter()
@@ -123,7 +184,16 @@ pub fn set_synced(device: &str, on: bool) {
     if let Err(err) = settings.set_strv("sync-on-devices", synced) {
         tracing::warn!("Cannot keep the devices synced with: {err}");
     } else if on {
-        sync_now();
+        sync_now().await;
+        let file = sync::file_name(device);
+        for (root, folder, name) in PHONES.with_borrow(Clone::clone) {
+            let on_it = folder.child(&file);
+            let there = gio::spawn_blocking(move || on_it.query_exists(gio::Cancellable::NONE));
+            if there.await.unwrap_or(false) {
+                OFFERS.with(|offers| withdraw(offers, &root, adw::Toast::dismiss));
+                sync_with_phone(folder, name, root).await;
+            }
+        }
     }
 }
 
@@ -281,6 +351,7 @@ fn write_own_on(
     text: &str,
     fs_type: Option<&str>,
 ) -> Result<(), String> {
+    let _one_at_a_time = WRITING.lock();
     let own = folder.child(sync::file_name(device));
     let error = |e: glib::Error| format!("{}: {e}", own.parse_name());
     if !renames_safely(fs_type) {
@@ -382,6 +453,7 @@ pub fn watch_phones() {
     monitor.connect_mount_added(|_, mount| look_at(mount));
     monitor.connect_mount_removed(|_, mount| {
         let uri = mount.root().uri().to_string();
+        PHONES.with_borrow_mut(|phones| phones.retain(|(root, _, _)| *root != uri));
         OFFERS.with(|offers| withdraw(offers, &uri, adw::Toast::dismiss));
     });
     for mount in monitor.mounts() {
@@ -438,6 +510,10 @@ fn look_at(mount: &gio::Mount) {
         }
         let name = phone_name(&uri);
         tracing::info!("Jewelcase Mobile's sync file on {name}: {}", folder.uri());
+        PHONES.with_borrow_mut(|phones| {
+            phones.retain(|(root, _, _)| *root != uri);
+            phones.push((uri.clone(), folder.clone(), name.clone()));
+        });
         if settings.boolean("sync-connected-phone") {
             sync_with_phone(folder, name, uri).await;
         } else {
@@ -487,29 +563,24 @@ fn phone_name(root: &str) -> String {
 }
 
 /// A sync with the folder on a phone (`root`: its mount root; the same phone may come as two
-/// mounts): reading and writing away from the main loop (MTP is slow), the merge on it.
+/// mounts), and a message about it.
 async fn sync_with_phone(folder: gio::File, name: String, root: String) {
     if SYNCING.with_borrow(|syncing| syncing.contains(&root)) {
         return;
     }
     SYNCING.with_borrow_mut(|syncing| syncing.push(root.clone()));
-    let settings = gio::Settings::new(APP_ID);
-    let result = async {
-        let device = device_id(&settings)?;
-        let (from, own) = (folder.clone(), sync::file_name(&device));
-        let files = gio::spawn_blocking(move || read_files(&from, &own))
-            .await
-            .map_err(|_| gettext("Reading the phone’s files failed"))??;
-        let (text, result) = merge(&settings, &device, &files)?;
-        let to = folder.clone();
-        gio::spawn_blocking(move || write_own(&to, &device, &text))
-            .await
-            .map_err(|_| gettext("Writing to the phone failed"))??;
+    let result = sync_with(folder).await.and_then(|result| {
+        if result.devices.is_empty() {
+            return Err(gettext("Its sync file can’t be read"));
+        }
         Ok(result)
-    }
-    .await;
+    });
     SYNCING.with_borrow_mut(|syncing| syncing.retain(|r| *r != root));
-    let message = match finish(result) {
+    let message = match result {
+        // Translators: {} is a phone's name.
+        Ok(result) if result.synced().is_empty() => {
+            gettext("To sync with {}, turn it on in Preferences").replace("{}", &name)
+        }
         // Translators: {} is a phone's name.
         Ok(_) => gettext("Synced with Jewelcase Mobile on {}").replace("{}", &name),
         // Translators: the first {} is a phone's name, the second the error.
@@ -543,6 +614,24 @@ mod tests {
         );
         // Nothing known yet (a first sync): every device found starts off.
         assert!(synced_at_opt_in(&[], &[]).is_empty());
+    }
+
+    #[test]
+    fn a_device_from_another_folder_stays_known() {
+        let device = |id: &str, name: &str, written| (id.to_owned(), name.to_owned(), written);
+        let now = 2 * FORGET_AFTER_MS;
+        let before = vec![
+            device("tablet", "Tablet", now - 3),
+            device("phone", "Old name", now - 9),
+            device("gone", "Gone", now - FORGET_AFTER_MS),
+        ];
+        assert_eq!(
+            known_devices(vec![device("phone", "Pixel", now - 5)], before, now),
+            [
+                device("tablet", "Tablet", now - 3),
+                device("phone", "Pixel", now - 5)
+            ]
+        );
     }
 
     #[test]

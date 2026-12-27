@@ -221,6 +221,11 @@ All notable changes to Jewelcase are documented here. The format follows
   case ("BJÖRK", "Björk").
 - The song analysis no longer goes over the same songs again and again when the disk is
   full.
+- The sync with Jewelcase Mobile no longer freezes the window when its folder is slow to
+  answer.
+- Turning on a phone connected over USB in Preferences syncs with it at once, and its
+  switch stays there when you also use a sync folder. Until it's on, Jewelcase says so
+  instead of “Synced”.
 
 ## [1.4.2] — 2026-12-16
 

@@ -86,6 +86,27 @@ msgstr "Weiß"
 msgid "Water Slide"
 msgstr "Wasserrutsche"
 
+#: app/src/application.rs
+msgid ""
+"A newer version of Jewelcase has used it, and this one can’t read it. Update "
+"Jewelcase to see your music again."
+msgstr ""
+"Eine neuere Version von Jewelcase hat sie benutzt, und diese hier kann sie "
+"nicht lesen. Aktualisiere Jewelcase, um deine Musik wieder zu sehen."
+
+#. Translators: {} is the technical reason, in English.
+#: app/src/application.rs
+msgid "Your music can’t be shown: {}"
+msgstr "Deine Musik kann nicht angezeigt werden: {}"
+
+#: app/src/application.rs
+msgid "The Library Can’t Be Opened"
+msgstr "Die Bibliothek kann nicht geöffnet werden"
+
+#: app/src/spotify/soloistd_prefs.rs:567 app/src/updates.rs:436
+msgid "_Close"
+msgstr "S_chließen"
+
 #: app/src/application.rs:360 app/src/main.rs:53
 msgid "Jewelcase"
 msgstr "Jewelcase"
@@ -361,6 +382,11 @@ msgstr ""
 "„{}“ gibt es nur auf Spotify; schalte zum Wiedergeben das Streaming in den "
 "Einstellungen ein"
 
+#. Translators: {} is a song title.
+#: app/src/player.rs:1830
+msgid "“{}” can't be played"
+msgstr "„{}“ kann nicht wiedergegeben werden"
+
 #: app/src/player.rs:1524
 msgid "Spotify streaming can't play songs right now; Jewelcase stopped"
 msgstr ""
@@ -372,11 +398,6 @@ msgid "Several songs in a row can't be played; Jewelcase stopped"
 msgstr ""
 "Mehrere Titel hintereinander lassen sich nicht abspielen; Jewelcase hat "
 "angehalten"
-
-#. Translators: {} is a song title.
-#: app/src/player.rs:1830
-msgid "“{}” can't be played"
-msgstr "„{}“ kann nicht wiedergegeben werden"
 
 #. Translators: {} is a number of songs.
 #: app/src/player.rs:2094
@@ -1530,27 +1551,6 @@ msgstr "Das Verknüpfen hat nicht geklappt; siehe das Protokoll"
 msgid "soloistd Log"
 msgstr "Protokoll von soloistd"
 
-#: app/src/application.rs
-msgid ""
-"A newer version of Jewelcase has used it, and this one can’t read it. Update "
-"Jewelcase to see your music again."
-msgstr ""
-"Eine neuere Version von Jewelcase hat sie benutzt, und diese hier kann sie "
-"nicht lesen. Aktualisiere Jewelcase, um deine Musik wieder zu sehen."
-
-#. Translators: {} is the technical reason, in English.
-#: app/src/application.rs
-msgid "Your music can’t be shown: {}"
-msgstr "Deine Musik kann nicht angezeigt werden: {}"
-
-#: app/src/application.rs
-msgid "The Library Can’t Be Opened"
-msgstr "Die Bibliothek kann nicht geöffnet werden"
-
-#: app/src/spotify/soloistd_prefs.rs:567 app/src/updates.rs:436
-msgid "_Close"
-msgstr "S_chließen"
-
 #: app/src/spotify/stream.rs:363
 msgid "Couldn't log in for streaming"
 msgstr "Anmeldung für das Streaming fehlgeschlagen"
@@ -2009,6 +2009,14 @@ msgstr ""
 msgid "Older data cleared"
 msgstr "Älteres gelöscht"
 
+#: app/src/sync.rs:91
+msgid "Reading the other devices’ files failed"
+msgstr "Das Lesen der Dateien der anderen Geräte ist fehlgeschlagen"
+
+#: app/src/sync.rs:95
+msgid "Writing the sync file failed"
+msgstr "Das Schreiben der Abgleichdatei ist fehlgeschlagen"
+
 #: app/src/sync.rs:206
 msgid "The library isn’t open"
 msgstr "Die Bibliothek ist nicht geöffnet"
@@ -2022,13 +2030,14 @@ msgstr "Mit Jewelcase Mobile auf {} abgleichen?"
 msgid "_Sync"
 msgstr "_Abgleichen"
 
-#: app/src/sync.rs:487
-msgid "Reading the phone’s files failed"
-msgstr "Das Lesen der Dateien vom Telefon ist fehlgeschlagen"
+#: app/src/sync.rs:574
+msgid "Its sync file can’t be read"
+msgstr "Seine Abgleichdatei kann nicht gelesen werden"
 
-#: app/src/sync.rs:492
-msgid "Writing to the phone failed"
-msgstr "Das Schreiben auf das Telefon ist fehlgeschlagen"
+#. Translators: {} is a phone's name.
+#: app/src/sync.rs:582
+msgid "To sync with {}, turn it on in Preferences"
+msgstr "Um mit {} abzugleichen, schalte es in den Einstellungen ein"
 
 #. Translators: {} is a phone's name.
 #: app/src/sync.rs:499
@@ -2824,6 +2833,14 @@ msgstr "_Bilddatei wählen …"
 msgid "Choose Playlist Cover"
 msgstr "Cover der Playlist wählen"
 
+#: app/src/widgets/playlist_panel.rs:1937
+msgid "Rename on Spotify"
+msgstr "Auf Spotify umbenennen"
+
+#: app/src/widgets/playlist_panel.rs:1955
+msgid "Rename Playlist"
+msgstr "Playlist umbenennen"
+
 #: app/src/widgets/playlist_panel.rs:839
 msgid "Add Songs…"
 msgstr "Titel hinzufügen …"
@@ -2958,18 +2975,10 @@ msgstr "Sortieren und filtern"
 msgid "Sort"
 msgstr "Sortieren"
 
-#: app/src/widgets/playlist_panel.rs:1937
-msgid "Rename on Spotify"
-msgstr "Auf Spotify umbenennen"
-
 #: app/src/widgets/playlist_panel.rs:1939
 #: app/src/widgets/playlist_panel.rs:1957
 msgid "_Rename"
 msgstr "_Umbenennen"
-
-#: app/src/widgets/playlist_panel.rs:1955
-msgid "Rename Playlist"
-msgstr "Playlist umbenennen"
 
 #: app/src/widgets/playlist_panel.rs:2020
 msgid "Export Playlist"
