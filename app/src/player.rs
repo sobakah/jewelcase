@@ -550,6 +550,11 @@ impl Player {
         self.imp().queue.borrow().run()
     }
 
+    /// Changes when the user picks another song (`Queue::choices`).
+    pub fn choices(&self) -> u64 {
+        self.imp().queue.borrow().choices()
+    }
+
     /// Adds a song found meanwhile to the end of the `list`. False when it
     /// no longer plays (another one was started, or the queue cleared).
     pub fn extend_list(&self, list: u64, track: TrackObject) -> bool {
@@ -711,6 +716,8 @@ impl Player {
         self.imp().queue.borrow_mut().play_next(&[id]);
         if had_current {
             self.imp().queue.borrow_mut().advance(false);
+        } else {
+            self.imp().queue.borrow_mut().count_choice();
         }
         self.load_current(true, 0);
         self.queue_changed();
@@ -852,6 +859,7 @@ impl Player {
 
     pub fn next(&self) {
         if self.forward(RemoteCommand::Next) {
+            self.imp().queue.borrow_mut().count_choice();
             return;
         }
         self.finish_crossfade();
@@ -864,6 +872,7 @@ impl Player {
 
     pub fn previous(&self) {
         if self.forward(RemoteCommand::Previous) {
+            self.imp().queue.borrow_mut().count_choice();
             return;
         }
         self.finish_crossfade();

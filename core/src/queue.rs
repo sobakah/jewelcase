@@ -115,6 +115,8 @@ pub struct Queue {
     /// Which list it plays: counted up when another one replaces it or the
     /// upcoming songs are cleared (`append_to_context`).
     run: u64,
+    /// Counted up whenever the user picks another song or list.
+    choices: u64,
 }
 
 impl Queue {
@@ -180,6 +182,7 @@ impl Queue {
         rng: &mut impl Rng,
     ) {
         self.run += 1;
+        self.choices += 1;
         self.items = tracks
             .iter()
             .map(|&id| self.new_item(id, Origin::Context))
@@ -322,6 +325,17 @@ impl Queue {
         self.insert_as(&[track_id], Origin::Suggested, end, unshuffled_position);
     }
 
+    /// Changes when the user picks another song or list, not when a song
+    /// ends by itself: what they asked for before is out of date then.
+    pub fn choices(&self) -> u64 {
+        self.choices
+    }
+
+    /// The user picked something that this queue doesn't see.
+    pub fn count_choice(&mut self) {
+        self.choices += 1;
+    }
+
     /// The list it plays now, for `append_to_context`.
     pub fn run(&self) -> u64 {
         self.run
@@ -421,6 +435,9 @@ impl Queue {
     pub fn advance(&mut self, auto: bool) -> Option<QueueItem> {
         let next = self.peek_next(auto)?;
         self.current = Some(next);
+        if !auto {
+            self.choices += 1;
+        }
         self.current().copied()
     }
 
@@ -438,6 +455,7 @@ impl Queue {
     pub fn go_previous(&mut self) -> Option<QueueItem> {
         let previous = self.peek_previous()?;
         self.current = Some(previous);
+        self.choices += 1;
         self.current().copied()
     }
 
@@ -446,6 +464,7 @@ impl Queue {
             return None;
         }
         self.current = Some(index);
+        self.choices += 1;
         self.current().copied()
     }
 
@@ -463,7 +482,8 @@ impl Queue {
         let had_current = self.current.is_some();
         self.play_next(&[track_id]);
         if had_current {
-            self.advance(false);
+            // Not `advance`: a device's next song isn't the user's choice.
+            self.current = self.current.map(|current| current + 1);
         }
     }
 
@@ -881,6 +901,34 @@ mod tests {
         let at = |id: i64| order.iter().position(|&i| i == id).unwrap();
         assert!(at(4) > at(3), "{order:?}");
         assert_eq!(order.len(), 6);
+    }
+
+    /// A song looked up for seconds plays unless the user picked another
+    /// one meanwhile; one that ended by itself doesn't count.
+    #[test]
+    fn a_song_that_ends_by_itself_is_no_choice() {
+        let mut queue = Queue::new();
+        queue.play_context(&[1, 2, 3], None, None, false, &mut rng());
+        let before = queue.choices();
+        queue.advance(true);
+        queue.add(&[10]);
+        queue.go_to(20);
+        assert_eq!(queue.current().unwrap().track_id, 20);
+        assert_eq!(queue.choices(), before);
+        let mut last = before;
+        let mut chosen = |queue: &Queue| {
+            let changed = queue.choices() != last;
+            last = queue.choices();
+            changed
+        };
+        queue.advance(false);
+        assert!(chosen(&queue));
+        queue.go_previous();
+        assert!(chosen(&queue));
+        queue.jump(0);
+        assert!(chosen(&queue));
+        queue.play_context(&[1, 2, 3], None, None, false, &mut rng());
+        assert!(chosen(&queue));
     }
 
     #[test]

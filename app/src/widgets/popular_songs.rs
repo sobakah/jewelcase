@@ -21,7 +21,6 @@ use crate::application::JewelcaseApplication;
 use crate::config::APP_ID;
 use crate::format;
 use crate::objects::TrackObject;
-use crate::player::Player;
 
 /// The `popular-songs` setting's values, in the order of Preferences' row.
 pub const POPULAR_CHOICES: [&str; 3] = ["off", "local", "deezer"];
@@ -542,7 +541,7 @@ fn deezer_column(name: String, songs: Vec<DeezerTrack>) -> gtk::Widget {
             });
         }
     };
-    // Finding a song can take seconds: it doesn't interrupt what was
+    // Finding a song can take seconds: it doesn't interrupt what the user
     // started meanwhile, here or elsewhere.
     let last_click = Rc::new(Cell::new(0_u64));
     let shown = Shown::default();
@@ -558,8 +557,7 @@ fn deezer_column(name: String, songs: Vec<DeezerTrack>) -> gtk::Widget {
         });
         let name = name.clone();
         let player = JewelcaseApplication::get().player();
-        let playing = |player: &Player| player.current_track().map(|t| t.id());
-        let before = playing(&player);
+        let before = player.choices();
         let click = last_click.get() + 1;
         last_click.set(click);
         let last_click = last_click.clone();
@@ -570,7 +568,7 @@ fn deezer_column(name: String, songs: Vec<DeezerTrack>) -> gtk::Widget {
             entry.row.set_sensitive(true);
             if let Some(track) = track
                 && last_click.get() == click
-                && playing(&player) == before
+                && player.choices() == before
             {
                 match rest {
                     Some(rest) => play_list(track, rest, name).await,
