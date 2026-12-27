@@ -323,9 +323,6 @@ template $JewelcaseWindow: Adw.ApplicationWindow {
 
                   child: $JewelcaseSlideView split_view {
                     show-sidebar: false;
-                    min-sidebar-width: 320;
-                    max-sidebar-width: 440;
-                    sidebar-width-fraction: 0.38;
                     // The albums, and at the end, apart, saved Spotify
                     // albums (CONCEPT.md §9.8).
                     content: $JewelcaseSectionedGrid album_grid {};
@@ -344,11 +341,6 @@ template $JewelcaseWindow: Adw.ApplicationWindow {
               // windows (CONCEPT.md §4.2).
               child: $JewelcaseSlideView artist_split {
                 show-sidebar: false;
-                // Narrowing the window doesn't close it.
-                keep-open: true;
-                // Set by panel_resizer.rs.
-                min-sidebar-width: 560;
-                max-sidebar-width: 560;
 
                 sidebar: Adw.Bin artist_holder {};
 
@@ -464,9 +456,6 @@ template $JewelcaseWindow: Adw.ApplicationWindow {
 
                   child: $JewelcaseSlideView playlist_split {
                     show-sidebar: false;
-                    min-sidebar-width: 320;
-                    max-sidebar-width: 440;
-                    sidebar-width-fraction: 0.38;
 
                     // Own playlists, and below them, collapsible, followed
                     // Spotify playlists (Spotify doesn't show their songs,

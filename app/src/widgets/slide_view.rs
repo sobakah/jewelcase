@@ -1,14 +1,13 @@
 //! A content with a panel that slides in at its end: the album and
 //! playlist panels, the artist page over the artist grid and the album
 //! panel on an artist page (CONCEPT.md §4.1, §4.2). Like
-//! AdwOverlaySplitView (beside the content, or over it when `collapsed`),
-//! but the panel moves like a record sleeve pushed in: a spring that runs
-//! a little past its place and settles back, with a shadow on its edge.
-//! Every panel uses it, so all of them move alike.
+//! AdwOverlaySplitView (beside the content, or over it), but the panel
+//! moves like a record sleeve pushed in: a spring that runs a little past
+//! its place and settles back, with a shadow on its edge. Every panel uses
+//! it, so all of them move alike.
 //!
-//! Collapsed, the content is dimmed behind the panel; a click on it or
-//! Escape closes the panel. Collapsing hides the panel (unless
-//! `keep-open`), and uncollapsing brings back one that was open.
+//! Over the content, the content is dimmed behind the panel; a click on it
+//! or Escape closes the panel.
 //!
 //! `set_width_rule` decides the panel's width, and whether it goes over
 //! the content for want of room, in each layout from the room there is
@@ -41,8 +40,6 @@ pub struct Room {
     pub width: i32,
     /// The content's own minimum width.
     pub content_min: i32,
-    /// Set to have the panel over the content (narrow windows).
-    pub collapsed: bool,
 }
 
 /// Where the panel goes.
@@ -69,24 +66,10 @@ mod imp {
     pub struct SlideView {
         #[property(get, set = Self::set_show_sidebar)]
         pub show_sidebar: Cell<bool>,
-        /// The panel over the content instead of beside it.
-        #[property(get, set = Self::set_collapsed)]
-        pub collapsed: Cell<bool>,
-        /// An open panel stays open when it collapses, over the content
-        /// (else it's hidden, as libadwaita's are).
-        #[property(get, set)]
-        pub keep_open: Cell<bool>,
         /// The panel's edge is being dragged: a grid in the content keeps
         /// its layout until the drag ends (sectioned_grid.rs).
         #[property(get, set)]
         pub resizing: Cell<bool>,
-        #[property(get, set = Self::set_min_sidebar_width, default = 320.0)]
-        pub min_sidebar_width: Cell<f64>,
-        #[property(get, set = Self::set_max_sidebar_width, default = 440.0)]
-        pub max_sidebar_width: Cell<f64>,
-        /// Beside the content: this part of the width, within the two above.
-        #[property(get, set = Self::set_sidebar_width_fraction, default = 0.38)]
-        pub sidebar_width_fraction: Cell<f64>,
         #[property(get = Self::content, set = Self::set_content, nullable)]
         pub content: std::marker::PhantomData<Option<gtk::Widget>>,
         #[property(get = Self::sidebar, set = Self::set_sidebar, nullable)]
@@ -95,42 +78,31 @@ mod imp {
         pub content_bin: adw::Bin,
         pub dimming: OnceCell<gtk::Widget>,
         pub pane: adw::Bin,
-        /// The panel's width from the room (else the properties above).
+        /// The panel's width and place from the room.
         pub width_rule: RefCell<Option<WidthRule>>,
-        /// The rule may put the panel over the content without `collapsed`.
-        pub can_go_over: Cell<bool>,
-        /// Over the content in the last layout (collapsed, or no room);
+        /// Over the content in the last layout (no room beside it);
         /// notified after the layout.
         #[property(get = Self::is_over, name = "over", type = bool)]
         pub over: Cell<bool>,
         /// 0 hidden, 1 in place; above 1 while it bounces.
         pub progress: Cell<f64>,
         pub animation: OnceCell<adw::SpringAnimation>,
-        /// Open when it collapsed (to open again when it uncollapses).
-        pub open_before_collapse: Cell<bool>,
     }
 
     impl Default for SlideView {
         fn default() -> Self {
             Self {
                 show_sidebar: Cell::new(false),
-                collapsed: Cell::new(false),
-                keep_open: Cell::new(false),
                 resizing: Cell::new(false),
-                min_sidebar_width: Cell::new(320.0),
-                max_sidebar_width: Cell::new(440.0),
-                sidebar_width_fraction: Cell::new(0.38),
                 content: Default::default(),
                 sidebar: Default::default(),
                 content_bin: adw::Bin::new(),
                 dimming: OnceCell::new(),
                 pane: adw::Bin::new(),
                 width_rule: RefCell::new(None),
-                can_go_over: Cell::new(false),
                 over: Cell::new(false),
                 progress: Cell::new(0.0),
                 animation: OnceCell::new(),
-                open_before_collapse: Cell::new(false),
             }
         }
     }
@@ -217,21 +189,18 @@ mod imp {
             gtk::SizeRequestMode::ConstantSize
         }
 
-        fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+        // Children are measured without a size.
+        fn measure(&self, orientation: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
             let (content_min, content_nat, _, _) = self.content_bin.measure(orientation, -1);
             let (pane_min, pane_nat, _, _) = self.pane.measure(orientation, -1);
-            let _ = for_size; // Children are measured without a size.
             let horizontal = orientation == gtk::Orientation::Horizontal;
-            // A panel that can go over the content needs no room beside it.
-            let can_go_over = self.collapsed.get() || self.can_go_over.get();
-            let beside = horizontal && !can_go_over && self.show_sidebar.get();
-            if beside {
-                (content_min + pane_min, content_nat + pane_nat, -1, -1)
-            } else if horizontal && can_go_over {
-                (content_min, content_nat.max(pane_nat), -1, -1)
+            // The panel can go over the content: it needs no room beside it.
+            let min = if horizontal {
+                content_min
             } else {
-                (content_min.max(pane_min), content_nat.max(pane_nat), -1, -1)
-            }
+                content_min.max(pane_min)
+            };
+            (min, content_nat.max(pane_nat), -1, -1)
         }
 
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
@@ -307,52 +276,22 @@ mod imp {
             self.pane.set_child(sidebar);
         }
 
-        fn set_min_sidebar_width(&self, width: f64) {
-            self.min_sidebar_width.set(width);
-            self.obj().queue_resize();
-        }
-
-        fn set_max_sidebar_width(&self, width: f64) {
-            self.max_sidebar_width.set(width);
-            self.obj().queue_resize();
-        }
-
-        fn set_sidebar_width_fraction(&self, fraction: f64) {
-            self.sidebar_width_fraction.set(fraction);
-            self.obj().queue_resize();
-        }
-
         /// The panel's width out of `width`, and whether it goes over the
         /// content.
         fn layout(&self, width: i32, content_min: i32) -> Panel {
             let (pane_min, _, _, _) = self.pane.measure(gtk::Orientation::Horizontal, -1);
-            let collapsed = self.collapsed.get();
-            let panel = if let Some(rule) = &*self.width_rule.borrow() {
-                rule(Room {
-                    width,
-                    content_min,
-                    collapsed,
-                })
-            } else {
-                let min = self.min_sidebar_width.get();
-                let max = self.max_sidebar_width.get().max(min);
-                let wanted = if collapsed {
-                    max
-                } else {
-                    (f64::from(width) * self.sidebar_width_fraction.get()).clamp(min, max)
-                };
+            // Without a rule (each panel gets one before it's shown): over
+            // the content, as wide.
+            let panel = self.width_rule.borrow().as_ref().map_or(
                 Panel {
-                    width: wanted.round() as i32,
-                    place: if collapsed {
-                        Place::Over
-                    } else {
-                        Place::Beside
-                    },
-                }
-            };
+                    width,
+                    place: Place::Over,
+                },
+                |rule| rule(Room { width, content_min }),
+            );
             Panel {
                 width: panel.width.max(pane_min).min(width.max(pane_min)),
-                place: if collapsed { Place::Over } else { panel.place },
+                ..panel
             }
         }
 
@@ -370,57 +309,23 @@ mod imp {
             if self.show_sidebar.replace(show) == show {
                 return;
             }
-            // Opened or closed while collapsed: that's what uncollapsing
-            // keeps, not the state from before.
-            if self.collapsed.get() {
-                self.open_before_collapse.set(false);
-            }
             self.animate_to(if show { 1.0 } else { 0.0 });
             self.obj().queue_resize();
-        }
-
-        fn set_collapsed(&self, collapsed: bool) {
-            if self.collapsed.replace(collapsed) == collapsed {
-                return;
-            }
-            let obj = self.obj();
-            // Like libadwaita's: collapsing hides the panel (it would
-            // cover the content); uncollapsing brings it back.
-            if collapsed && self.keep_open.get() {
-                self.open_before_collapse.set(false);
-            } else if collapsed {
-                let open = self.show_sidebar.get();
-                self.open_before_collapse.set(open);
-                if open {
-                    self.show_sidebar.set(false);
-                    self.jump_to(0.0);
-                    obj.notify_show_sidebar();
-                }
-            } else if self.open_before_collapse.take() && !self.show_sidebar.get() {
-                self.show_sidebar.set(true);
-                self.jump_to(1.0);
-                obj.notify_show_sidebar();
-            }
-            if collapsed || !self.can_go_over.get() {
-                self.over.set(collapsed);
-            }
-            self.update_styles();
-            obj.queue_resize();
         }
 
         /// The same style classes as libadwaita's split view, so panels
         /// look as they did: beside the content a sidebar, over it an
         /// overlay.
         fn update_styles(&self) {
-            let collapsed = self.over.get();
+            let over = self.over.get();
             for class in ["sidebar-pane", "end"] {
-                if collapsed {
+                if over {
                     self.pane.remove_css_class(class);
                 } else {
                     self.pane.add_css_class(class);
                 }
             }
-            if collapsed {
+            if over {
                 self.pane.add_css_class("overlay-pane");
                 self.content_bin.remove_css_class("content-pane");
             } else {
@@ -454,11 +359,6 @@ mod imp {
             animation.play();
         }
 
-        fn jump_to(&self, to: f64) {
-            self.animation().pause();
-            self.set_progress(to);
-        }
-
         fn set_progress(&self, progress: f64) {
             self.progress.set(progress);
             self.pane.set_child_visible(progress > 0.0);
@@ -485,14 +385,9 @@ impl SlideView {
         self.imp().sidebar_width_for(self.width())
     }
 
-    /// The panel's width from the room, in each layout (instead of
-    /// `min-sidebar-width`, `max-sidebar-width` and the fraction).
-    /// `can_go_over`: the rule may put the panel over the content when
-    /// the view isn't collapsed.
-    pub fn set_width_rule(&self, can_go_over: bool, rule: impl Fn(Room) -> Panel + 'static) {
-        let imp = self.imp();
-        imp.width_rule.replace(Some(Box::new(rule)));
-        imp.can_go_over.set(can_go_over);
+    /// The panel's width and place from the room, in each layout.
+    pub fn set_width_rule(&self, rule: impl Fn(Room) -> Panel + 'static) {
+        self.imp().width_rule.replace(Some(Box::new(rule)));
         self.queue_resize();
     }
 }
@@ -500,35 +395,6 @@ impl SlideView {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A panel collapsing (the window narrows) hides, as libadwaita's do,
-    /// and comes back when it uncollapses; an artist page (`keep-open`)
-    /// stays open, over the grid.
-    #[test]
-    fn collapsing_hides_the_panel_unless_it_keeps_open() {
-        crate::gtk_test::run(|| {
-            let view = SlideView::default();
-            view.set_sidebar(Some(
-                gtk::Label::new(Some("panel")).upcast_ref::<gtk::Widget>(),
-            ));
-            view.set_show_sidebar(true);
-            view.set_collapsed(true);
-            assert!(!view.show_sidebar());
-            view.set_collapsed(false);
-            assert!(view.show_sidebar());
-
-            let artist = SlideView::default();
-            artist.set_keep_open(true);
-            artist.set_sidebar(Some(
-                gtk::Label::new(Some("page")).upcast_ref::<gtk::Widget>(),
-            ));
-            artist.set_show_sidebar(true);
-            artist.set_collapsed(true);
-            assert!(artist.show_sidebar());
-            artist.set_collapsed(false);
-            assert!(artist.show_sidebar());
-        });
-    }
 
     /// A panel without room beside the content stays open over it, in the
     /// same layout, and comes back beside it when there's room: what was
@@ -541,7 +407,7 @@ mod tests {
             view.set_content(Some(content.upcast_ref::<gtk::Widget>()));
             let album = gtk::Label::new(Some("album"));
             view.set_sidebar(Some(album.upcast_ref::<gtk::Widget>()));
-            view.set_width_rule(true, |room| {
+            view.set_width_rule(|room| {
                 if room.width - 320 < 480 {
                     Panel {
                         width: room.width,

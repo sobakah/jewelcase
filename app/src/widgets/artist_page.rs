@@ -391,7 +391,7 @@ impl ArtistPage {
         }
     }
 
-    /// The page's album panel collapses like the library's (window breakpoints).
+    /// The page with its album panel.
     pub fn split_view(&self) -> crate::widgets::SlideView {
         self.imp().split_view.get()
     }

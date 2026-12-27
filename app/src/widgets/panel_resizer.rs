@@ -34,14 +34,12 @@ const KEY: &str = "panel-width";
 /// few letters (then it goes over what it covers, all of the window).
 const MIN_WIDTH: i32 = 360;
 /// Automatic album and playlist panels: this part of the room, within
-/// the two below (as in the templates).
+/// the two below.
 const AUTO_FRACTION: f64 = 0.38;
 const AUTO_MIN: i32 = 320;
 const AUTO_MAX: i32 = 440;
 /// Artist pages.
 const ARTIST_KEY: &str = "artist-panel-width";
-/// Over the grid (narrow windows).
-const ARTIST_MIN_WIDTH: i32 = 360;
 /// Below this window width an artist page takes all of it (no handle).
 const ARTIST_FULL_BELOW: i32 = 600;
 /// Beside the grid, the page is never narrower (its portrait and text,
@@ -49,9 +47,6 @@ const ARTIST_FULL_BELOW: i32 = 600;
 /// the album at their narrowest. The grid keeps room for two columns of
 /// artists, or the page goes over it.
 const ARTIST_BESIDE_MIN: i32 = 560;
-/// Room content other than a grid keeps next to the panel (the
-/// playlists), and next to a panel over it.
-const MIN_CONTENT: i32 = 300;
 /// On an artist page, the page keeps this beside an album (its portrait
 /// and name, two columns of albums); with less, the album goes over it.
 const PAGE_CONTENT_MIN: i32 = 480;
@@ -61,8 +56,8 @@ const KEY_STEP: i32 = 20;
 /// Which panel: what it keeps room for, and how it gets narrower.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
-    /// Beside a grid of covers with this padding, or (None) other content.
-    Panel { grid_padding: Option<i32> },
+    /// Beside a grid of covers with this padding.
+    Panel { grid_padding: i32 },
     /// An artist page, beside the artist grid (covers with this padding).
     Artist { grid_padding: i32 },
     /// An album on an artist page.
@@ -79,7 +74,6 @@ pub fn attach_beside_grid(
     settings: &gio::Settings,
     grid_padding: i32,
 ) {
-    let grid_padding = Some(grid_padding);
     attach_panel(split, settings, Kind::Panel { grid_padding }, None);
 }
 
@@ -158,7 +152,7 @@ fn layout(kind: Kind, set: Set, room: Room, keep: i32, album_open: bool) -> Pane
         Kind::Artist { .. } => {
             let wanted = if set.width > 0 { set.width } else { space / 2 };
             let need = page_min(album_open);
-            if !room.collapsed && space - keep >= need {
+            if space - keep >= need {
                 // Never wider than set, unless the album needs it.
                 beside(wanted.max(need).min(space - keep))
             } else if space < ARTIST_FULL_BELOW || space < need {
@@ -180,7 +174,7 @@ fn layout(kind: Kind, set: Set, room: Room, keep: i32, album_open: bool) -> Pane
             };
             // At its minimum, the page's content gives up its room alone.
             let width = wanted.max(MIN_WIDTH).min(space - keep);
-            if room.collapsed || width < MIN_WIDTH {
+            if width < MIN_WIDTH {
                 // No room beside the grid or the page's content: over it,
                 // all of the view (narrower, titles were cut short).
                 over(space)
@@ -192,17 +186,12 @@ fn layout(kind: Kind, set: Set, room: Room, keep: i32, album_open: bool) -> Pane
 }
 
 /// The room the content keeps beside the panel: two columns of a grid's
-/// covers, or a fixed minimum.
+/// covers, or a page's minimum.
 fn keep(kind: Kind) -> i32 {
-    let grid = |padding| super::sectioned_grid::min_width(super::tile_size(), padding);
     match kind {
-        Kind::Panel {
-            grid_padding: Some(padding),
+        Kind::Panel { grid_padding } | Kind::Artist { grid_padding } => {
+            super::sectioned_grid::min_width(super::tile_size(), grid_padding)
         }
-        | Kind::Artist {
-            grid_padding: padding,
-        } => grid(padding),
-        Kind::Panel { grid_padding: None } => MIN_CONTENT,
         Kind::AlbumOnPage => PAGE_CONTENT_MIN,
     }
 }
@@ -260,15 +249,12 @@ fn narrowest_beside(kind: Kind, album_open: bool) -> i32 {
     }
 }
 
-/// The narrowest and widest the panel may be dragged now.
+/// The narrowest and widest the panel may be dragged now, beside the
+/// content (over it, there's no handle).
 fn limits(split: &crate::widgets::SlideView, kind: Kind, album_open: bool) -> (i32, i32) {
     let room = split.width();
     let keep = keep(kind).max(content_min(split));
-    let narrowest = match kind {
-        Kind::Artist { .. } if split.over() => ARTIST_MIN_WIDTH,
-        _ => narrowest_beside(kind, album_open),
-    };
-    let keep = if split.over() { MIN_CONTENT } else { keep };
+    let narrowest = narrowest_beside(kind, album_open);
     (narrowest, (room - keep).max(narrowest))
 }
 
@@ -281,9 +267,10 @@ fn attach_panel(
     let Some(sidebar) = split.sidebar() else {
         return;
     };
-    let artist = matches!(kind, Kind::Artist { .. });
-    let setting = if artist { ARTIST_KEY } else { KEY };
-    let min_width = if artist { ARTIST_MIN_WIDTH } else { MIN_WIDTH };
+    let setting = match kind {
+        Kind::Artist { .. } => ARTIST_KEY,
+        _ => KEY,
+    };
     split.set_sidebar(None::<&gtk::Widget>);
     let handle = gtk::Box::builder()
         .width_request(8)
@@ -330,15 +317,11 @@ fn attach_panel(
         }
     });
     crate::widgets::disconnect_with(split, settings, id);
-    split.set_width_rule(
-        // Each goes over what it covers when there's no room beside it.
-        true,
-        glib::clone!(
-            #[strong]
-            width,
-            move |room| width.for_room(kind, room, album_open.as_ref().is_some_and(|open| open())),
-        ),
-    );
+    split.set_width_rule(glib::clone!(
+        #[strong]
+        width,
+        move |room| width.for_room(kind, room, album_open.as_ref().is_some_and(|open| open())),
+    ));
     // Over the content a panel is the whole view, or (an artist page over
     // the grid) at its narrowest: no handle.
     split
@@ -464,7 +447,7 @@ fn attach_panel(
         move |settings: &gio::Settings| {
             let width = settings.int(setting);
             handle.update_property(&[
-                gtk::accessible::Property::ValueMin(f64::from(min_width)),
+                gtk::accessible::Property::ValueMin(f64::from(narrowest_beside(kind, false))),
                 gtk::accessible::Property::ValueNow(f64::from(width.max(0))),
             ]);
         }
@@ -482,7 +465,6 @@ mod tests {
         Room {
             width,
             content_min: 0,
-            collapsed: false,
         }
     }
 
@@ -592,9 +574,7 @@ mod tests {
         let page = width.for_room_keeping(PAGE, room(2400), GRID_MIN, true);
         assert_eq!(page, beside(PAGE_CONTENT_MIN + MIN_WIDTH));
         // Over the grid: as the rule says.
-        let panel = Kind::Panel {
-            grid_padding: Some(18),
-        };
+        let panel = Kind::Panel { grid_padding: 18 };
         width.set.set(set(700, 0));
         width.dragged.set(Some(500));
         assert_eq!(
@@ -615,9 +595,7 @@ mod tests {
     #[test]
     fn a_panel_beside_a_grid_leaves_it_two_columns_then_covers_it() {
         let panel = |set_width, window| {
-            let kind = Kind::Panel {
-                grid_padding: Some(18),
-            };
+            let kind = Kind::Panel { grid_padding: 18 };
             layout(kind, set(set_width, 0), room(window), 380, false)
         };
         assert_eq!(panel(700, 2400), beside(700));

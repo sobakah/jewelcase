@@ -12,9 +12,6 @@ template $JewelcaseArtistPage: Adw.Bin {
   // its top edge (like the album panel in the library).
   child: $JewelcaseSlideView split_view {
     show-sidebar: false;
-    min-sidebar-width: 320;
-    max-sidebar-width: 440;
-    sidebar-width-fraction: 0.38;
     // A grip on the left edge, like the one on top of the player, closes
     // the page: it slides back to the right (CONCEPT.md §4.2).
     content: Gtk.Overlay {
