@@ -22,7 +22,7 @@ use crate::config::APP_ID;
 use crate::covers;
 use crate::library::Library;
 use crate::objects::{QueueEntry, TrackObject};
-use crate::spotify::RemoteCommand;
+use crate::spotify::{RemoteCommand, only_on_spotify_hint, only_on_spotify_skipped};
 
 /// How often the position is updated while playing (lyrics follow it).
 const TICK: Duration = Duration::from_millis(150);
@@ -127,6 +127,23 @@ fn queue_splices<K: PartialEq>(
         splices.push((1 + prefix, removed, added));
     }
     splices
+}
+
+/// Where a list starts (`start`, a place in `ids`) once its streamed songs
+/// (negative IDs) are left out; `None` when that's one of them or no other
+/// song is there.
+fn start_in_library(ids: &[i64], start: Option<usize>) -> Option<Option<usize>> {
+    let Some(start) = start else {
+        return ids.iter().any(|id| *id > 0).then_some(None);
+    };
+    let before = ids.iter().take(start).filter(|id| **id > 0).count();
+    ids.get(start).filter(|id| **id > 0).map(|_| Some(before))
+}
+
+/// Whether Spotify's songs go into the queue: while they play, and while
+/// streaming still connects (after the start, or when Soloist restarts).
+fn joins_queue(plays: bool, stream_status: &str) -> bool {
+    plays || stream_status == "connecting"
 }
 
 /// The streamed songs (negative IDs) among `songs` whose cover is known but
@@ -532,6 +549,48 @@ impl Player {
         self.queue_changed();
     }
 
+    /// Spotify's songs play now: streamed here, or on a device.
+    pub fn spotify_plays(&self) -> bool {
+        self.is_remote() || self.spotify().can_stream()
+    }
+
+    /// Spotify's songs can go into the queue: they play now, or probably
+    /// will by the time it's their turn.
+    pub fn queues_spotify(&self) -> bool {
+        joins_queue(self.spotify_plays(), &self.spotify().stream_status())
+    }
+
+    /// The songs of a list that can play now, and where it starts: Spotify's
+    /// are left out while they don't play, as in a playlist, instead of
+    /// stopping the music when their turn comes. `None` when nothing is
+    /// left or the song to start with is one of them. Says so. `all`: they
+    /// stay.
+    fn keep_playable(
+        &self,
+        tracks: Vec<TrackObject>,
+        start: Option<usize>,
+        all: bool,
+    ) -> Option<(Vec<TrackObject>, Option<usize>)> {
+        if tracks.is_empty() {
+            return None;
+        }
+        if all {
+            return Some((tracks, start));
+        }
+        let ids: Vec<i64> = tracks.iter().map(TrackObject::id).collect();
+        let Some(start) = start_in_library(&ids, start) else {
+            self.emit_by_name::<()>("message", &[&only_on_spotify_hint()]);
+            return None;
+        };
+        let count = tracks.len();
+        let kept: Vec<_> = tracks.into_iter().filter(|t| !t.is_stand_in()).collect();
+        if kept.len() < count {
+            let text = only_on_spotify_skipped(count - kept.len());
+            self.emit_by_name::<()>("message", &[&text]);
+        }
+        Some((kept, start))
+    }
+
     /// Plays a list of tracks (an artist's albums), in order or shuffled.
     /// `name` is the context for "Next From: …" (an artist or playlist);
     /// `start` the track to begin with.
@@ -542,9 +601,9 @@ impl Player {
         shuffle: bool,
         name: Option<String>,
     ) {
-        if tracks.is_empty() {
+        let Some((tracks, start)) = self.keep_playable(tracks, start, self.spotify_plays()) else {
             return;
-        }
+        };
         let ids: Vec<i64> = tracks.iter().map(TrackObject::id).collect();
         self.cache_tracks(tracks);
         self.imp().context_name.replace(name);
@@ -563,10 +622,13 @@ impl Player {
     }
 
     /// Plays `first`, a list's first song, while the others are still
-    /// looked for. Returns the list for `extend_list`.
-    pub fn play_open_list(&self, first: TrackObject, name: String) -> u64 {
+    /// looked for. Returns the list for `extend_list`; `None` when `first`
+    /// can't play.
+    pub fn play_open_list(&self, first: TrackObject, name: String) -> Option<u64> {
+        let before = self.imp().queue.borrow().run();
         self.play_tracks(vec![first], None, false, Some(name));
-        self.imp().queue.borrow().run()
+        let list = self.imp().queue.borrow().run();
+        (list != before).then_some(list)
     }
 
     /// Changes when the user picks another song (`Queue::choices`).
@@ -597,6 +659,9 @@ impl Player {
 
     /// Inserts tracks after the current one.
     pub fn play_next(&self, tracks: Vec<TrackObject>) {
+        let Some((tracks, _)) = self.keep_playable(tracks, None, self.queues_spotify()) else {
+            return;
+        };
         let ids: Vec<i64> = tracks.iter().map(TrackObject::id).collect();
         // Spotify's queue only takes songs at its end, which plays next.
         if self.forward(RemoteCommand::Queue(ids.clone())) {
@@ -610,6 +675,9 @@ impl Player {
 
     /// Adds tracks to the end of "Next up".
     pub fn add_to_queue(&self, tracks: Vec<TrackObject>) {
+        let Some((tracks, _)) = self.keep_playable(tracks, None, self.queues_spotify()) else {
+            return;
+        };
         let ids: Vec<i64> = tracks.iter().map(TrackObject::id).collect();
         if self.forward(RemoteCommand::Queue(ids.clone())) {
             return;
@@ -730,7 +798,11 @@ impl Player {
     /// Plays `track` right away; the rest of the queue stays.
     pub fn play_now(&self, track: TrackObject) {
         let id = track.id();
-        self.cache_tracks(vec![track]);
+        let Some((tracks, _)) = self.keep_playable(vec![track], Some(0), self.spotify_plays())
+        else {
+            return;
+        };
+        self.cache_tracks(tracks);
         let had_current = self.imp().queue.borrow().current().is_some();
         self.imp().queue.borrow_mut().play_next(&[id]);
         if had_current {
@@ -1584,10 +1656,13 @@ impl Player {
         let spotify = self.spotify();
         let uri = self.stream_uri(track);
         let (Some(uri), true) = (uri, spotify.can_stream()) else {
-            // Translators: {} is a song title.
-            let text =
+            let text = if spotify.stream_status() == "connecting" {
+                only_on_spotify_hint()
+            } else {
+                // Translators: {} is a song title.
                 gettext("“{}” is only on Spotify; turn on streaming in Preferences to play it")
-                    .replace("{}", &track.title());
+                    .replace("{}", &track.title())
+            };
             self.emit_by_name::<()>("message", &[&text]);
             // Whatever played before stops: a file, or a streamed song.
             if let Some(engine) = self.engine() {
@@ -2371,7 +2446,30 @@ impl Player {
 
 #[cfg(test)]
 mod tests {
-    use super::{Failures, queue_splices, without_cover};
+    use super::{Failures, joins_queue, queue_splices, start_in_library, without_cover};
+
+    /// Without streaming, an artist's popular songs stopped the music at
+    /// the first one that's only on Spotify; a playlist leaves them out.
+    #[test]
+    fn a_list_goes_on_without_songs_that_cant_play() {
+        let ids = [-1, 5, -2, 6];
+        assert_eq!(start_in_library(&ids, Some(3)), Some(Some(1)));
+        assert_eq!(start_in_library(&ids, Some(1)), Some(Some(0)));
+        assert_eq!(start_in_library(&ids, Some(2)), None, "not another song");
+        assert_eq!(start_in_library(&ids, None), Some(None));
+        assert_eq!(start_in_library(&[-1, -2], None), None);
+    }
+
+    /// Right after the start they were left out of the queue, with the
+    /// advice to turn streaming on.
+    #[test]
+    fn spotifys_songs_are_queued_while_streaming_connects() {
+        assert!(joins_queue(false, "connecting"));
+        assert!(joins_queue(true, "off"), "on a device");
+        for status in ["off", "error", "pairing", "needs-key"] {
+            assert!(!joins_queue(false, status), "{status}");
+        }
+    }
 
     /// A song found on Spotify for an artist's popular songs: only
     /// playlists fetched the covers of what they played, so it had none.

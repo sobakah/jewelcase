@@ -35,7 +35,10 @@ use crate::config::APP_ID;
 
 pub use library::{Ask, Discography, LibraryItem, album_from};
 pub use remote::RemoteCommand;
-pub use stream::{StreamNote, fetch_covers, fetch_covers_in_batches, image_cover_key, load_covers};
+pub use stream::{
+    StreamNote, fetch_covers, fetch_covers_in_batches, image_cover_key, load_covers,
+    only_on_spotify_hint, only_on_spotify_skipped,
+};
 pub use sync::{Op, answer_error, parse_suggestion, search_error, stream_info};
 
 /// How long the browser has to come back.

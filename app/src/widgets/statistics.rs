@@ -600,7 +600,7 @@ fn build(
                 .filter_map(|id| tracks.get(id).cloned().map(TrackObject::new))
                 .collect();
             app.player()
-                .play_tracks(objects, Some(0), false, Some(context.clone()));
+                .play_tracks(objects, None, false, Some(context.clone()));
             dialog.close();
         }
     ));

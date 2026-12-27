@@ -3185,6 +3185,10 @@ msgid_plural "{} songs are only on Spotify and are skipped"
 msgstr[0] "{} Titel gibt es nur auf Spotify; er wird übersprungen"
 msgstr[1] "{} Titel gibt es nur auf Spotify; sie werden übersprungen"
 
+#: app/src/spotify/stream.rs:111
+msgid "Spotify is still connecting; try again in a moment"
+msgstr "Spotify verbindet sich noch; versuche es gleich noch einmal"
+
 #: app/src/widgets/playlist_panel.rs:2533
 msgid ""
 "This song is only on Spotify; turn on streaming in Preferences, or choose a "

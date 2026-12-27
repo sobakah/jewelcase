@@ -104,7 +104,7 @@ The library and the player are two layers of an `AdwBottomSheet`: the mini playe
 
 - Albums, EPs and singles, soundtracks and collaborations have a section each.
 - **Appears On** lists the artist's songs on other artists' albums, always shown, after their own releases. A member of a group finds their solo songs there.
-- **Popular** shows the songs you played most. Deezer's top songs can stand beside them; one that isn't in the library is looked for on Spotify only when clicked, so a page costs no requests. Five songs show, up to 20 with *Show More*. A click keeps the queue; with `popular-click` = `all` the songs shown become the queue, and Deezer's after the clicked one are found one by one while it plays. Once Spotify can't be asked, only those found before follow.
+- **Popular** shows the songs you played most. Deezer's top songs can stand beside them; one that isn't in the library is looked for on Spotify only when clicked, so a page costs no requests. Five songs show, up to 20 with *Show More*. A click keeps the queue; with `popular-click` = `all` the songs shown become the queue, and Deezer's after the clicked one are found one by one while it plays. Once Spotify can't be asked, only those found before follow. While Spotify's songs can't play, lists leave them out, as playlists do (`Player::keep_playable`).
 - **On Spotify** lists the releases you don't have (§9.8).
 - Links and the biography come from §8. A Spotify artist's come from the Wikidata item that has their Spotify ID, which is exact.
 

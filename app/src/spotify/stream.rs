@@ -5,6 +5,7 @@
 //!
 //! Callers use the `stream_*` methods and don't need their own `cfg`s.
 
+use gettextrs::{gettext, ngettext};
 use gtk::gio::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -102,6 +103,30 @@ impl Spotify {
             .unwrap_or_default();
         self.want_covers(covers.into_iter().map(|(_, url)| url).collect());
     }
+}
+
+/// How a song that is only on Spotify can play.
+pub fn only_on_spotify_hint() -> String {
+    if JewelcaseApplication::get().spotify().stream_status() == "connecting" {
+        gettext("Spotify is still connecting; try again in a moment")
+    } else if Spotify::streaming_built() {
+        gettext(
+            "This song is only on Spotify; turn on streaming in Preferences, or choose a device under Play On…",
+        )
+    } else {
+        gettext("This song is only on Spotify; choose a device under Play On… to play it there")
+    }
+}
+
+/// `count` songs of a list were left out: they're only on Spotify, which
+/// doesn't play here.
+pub fn only_on_spotify_skipped(count: usize) -> String {
+    ngettext(
+        "{} song is only on Spotify and is skipped",
+        "{} songs are only on Spotify and are skipped",
+        count as u32,
+    )
+    .replace("{}", &count.to_string())
 }
 
 /// The cache key of a Spotify image's cover.

@@ -309,6 +309,19 @@ impl DeezerSong {
         }
     }
 
+    /// Whether it can play now; else says how a song that's only on Spotify
+    /// can, before Spotify is asked for it.
+    fn plays(self: &Rc<Self>) -> bool {
+        let app = JewelcaseApplication::get();
+        let plays =
+            app.player().spotify_plays() || self.known().is_some_and(|track| !track.is_stand_in());
+        if !plays {
+            app.spotify()
+                .message(&crate::spotify::only_on_spotify_hint());
+        }
+        plays
+    }
+
     /// The song if no question to Spotify is needed.
     fn known(self: &Rc<Self>) -> Option<TrackObject> {
         if let Some(track) = self.track.borrow().clone() {
@@ -386,6 +399,9 @@ impl DeezerSong {
                 let Some(entry) = entry.upgrade() else {
                     return;
                 };
+                if name != "add-to-playlist" && !entry.plays() {
+                    return;
+                }
                 glib::spawn_future_local(async move {
                     let Some(track) = entry.track().await else {
                         return;
@@ -430,11 +446,17 @@ fn kept_match(deezer_id: u64) -> Option<TrackObject> {
 /// follow: no request in vain for each song.
 async fn play_list(first: TrackObject, rest: Vec<Rc<DeezerSong>>, name: String) {
     let player = JewelcaseApplication::get().player();
-    let list = player.play_open_list(first, name);
+    let Some(list) = player.play_open_list(first, name) else {
+        return;
+    };
+    // While Spotify's songs don't play, none is looked for or added.
+    let library_only = !player.spotify_plays();
     let mut ask = true;
     let mut added = false;
     for entry in rest {
-        let track = if ask {
+        let track = if library_only {
+            entry.known().filter(|track| !track.is_stand_in())
+        } else if ask {
             entry.find().await.unwrap_or_else(|err| {
                 tracing::info!("Cannot look for the other popular songs: {err}");
                 ask = false;
@@ -538,6 +560,9 @@ fn deezer_column(name: String, songs: Vec<DeezerTrack>) -> gtk::Widget {
         let Some(entry) = entries.get(index).cloned() else {
             return;
         };
+        if !entry.plays() {
+            return;
+        }
         let rest: Option<Vec<_>> = plays_all().then(|| {
             let shown = entries.iter().take(count.get());
             shown.skip(index + 1).cloned().collect()

@@ -1646,9 +1646,9 @@ impl PlaylistPanel {
             .get(index)
             .is_some_and(|e| e.track.is_none() && e.spotify_uri.is_some());
         let app = JewelcaseApplication::get();
-        if only_on_spotify && !app.player().is_remote() && !app.spotify().can_stream() {
+        if only_on_spotify && !app.player().spotify_plays() {
             app.library()
-                .emit_by_name::<()>("message", &[&only_on_spotify_hint()]);
+                .emit_by_name::<()>("message", &[&crate::spotify::only_on_spotify_hint()]);
             return;
         }
         self.play(Some(index), false);
@@ -1900,7 +1900,7 @@ impl PlaylistPanel {
     /// whole list; every time for songs chosen, `None`).
     fn queueable_of(entries: &[PlaylistItem], playlist: Option<i64>) -> Vec<TrackObject> {
         let app = JewelcaseApplication::get();
-        let spotify_plays = app.player().is_remote() || app.spotify().can_stream();
+        let spotify_plays = app.player().queues_spotify();
         let wanted: Vec<PlaylistItem> = entries
             .iter()
             .filter(|e| e.track.is_some() || spotify_plays)
@@ -2390,9 +2390,9 @@ fn entry_songs(
 /// can't play here.
 fn queueable_entry(entry: &PlaylistItem) -> Option<TrackObject> {
     let app = JewelcaseApplication::get();
-    if entry.track.is_none() && !app.player().is_remote() && !app.spotify().can_stream() {
+    if entry.track.is_none() && !app.player().queues_spotify() {
         app.library()
-            .emit_by_name::<()>("message", &[&only_on_spotify_hint()]);
+            .emit_by_name::<()>("message", &[&crate::spotify::only_on_spotify_hint()]);
         return None;
     }
     entry_object(entry)
@@ -2473,20 +2473,16 @@ impl Skipped {
             );
         }
         if self.spotify > 0 {
-            let text = if self.streaming {
+            messages.push(if self.streaming {
                 ngettext(
                     "{} song can’t be streamed from Spotify and is skipped",
                     "{} songs can’t be streamed from Spotify and are skipped",
                     self.spotify as u32,
                 )
+                .replace("{}", &self.spotify.to_string())
             } else {
-                ngettext(
-                    "{} song is only on Spotify and is skipped",
-                    "{} songs are only on Spotify and are skipped",
-                    self.spotify as u32,
-                )
-            };
-            messages.push(text.replace("{}", &self.spotify.to_string()));
+                crate::spotify::only_on_spotify_skipped(self.spotify)
+            });
         }
         messages
     }
@@ -2517,17 +2513,6 @@ fn first_time(playlist: Option<i64>, message: &str) -> bool {
     playlist.is_none_or(|id| {
         TOLD_SKIPPED.with(|told| told.borrow_mut().insert((id, message.to_owned())))
     })
-}
-
-/// How a song that is only on Spotify can play.
-fn only_on_spotify_hint() -> String {
-    if crate::spotify::Spotify::streaming_built() {
-        gettext(
-            "This song is only on Spotify; turn on streaming in Preferences, or choose a device under Play On…",
-        )
-    } else {
-        gettext("This song is only on Spotify; choose a device under Play On… to play it there")
-    }
 }
 
 /// The same entry, maybe at another place.

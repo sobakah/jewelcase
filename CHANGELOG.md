@@ -6,6 +6,12 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- While Spotify's songs can't play (streaming off, no device chosen), popular songs, albums
+  and *Top Songs* leave them out with a message, as playlists do, and they can't be added
+  to the queue. They used to stop the music.
+
 ### Fixed
 
 - **Spotify songs show their cover in the player wherever they were started.** It was
