@@ -509,10 +509,6 @@ impl Player {
     pub fn set_volume(&self, volume: f64) {
         self.playbin.set_property("volume", volume.clamp(0.0, 1.0));
     }
-
-    pub fn volume(&self) -> f64 {
-        self.playbin.property("volume")
-    }
 }
 
 impl Drop for Player {

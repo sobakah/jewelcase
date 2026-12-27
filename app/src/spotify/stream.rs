@@ -441,8 +441,8 @@ mod enabled {
             }
         }
 
-        pub(super) fn librespot_load(&self, uri: &str, start_ms: u64, play: bool) {
-            self.with_stream(|p| p.load(uri, start_ms, play));
+        pub(super) fn librespot_load(&self, uri: &str, start_ms: u64) {
+            self.with_stream(|p| p.load(uri, start_ms, true));
         }
 
         pub(super) fn librespot_preload(&self, uri: &str) {
@@ -488,7 +488,7 @@ impl Spotify {
         self.set_stream_status("off");
     }
     pub(super) async fn librespot_disable(&self, _forget: bool) {}
-    pub(super) fn librespot_load(&self, _uri: &str, _start_ms: u64, _play: bool) {
+    pub(super) fn librespot_load(&self, _uri: &str, _start_ms: u64) {
         JewelcaseApplication::get()
             .player()
             .stream_note(StreamNote::Unavailable);
@@ -558,10 +558,10 @@ impl Spotify {
         self.start_streaming();
     }
 
-    pub fn stream_load(&self, uri: &str, start_ms: u64, play: bool) {
+    pub fn stream_load(&self, uri: &str, start_ms: u64) {
         match self.stream_backend() {
-            Backend::Soloist => self.soloist_load(uri, start_ms, play),
-            Backend::Librespot => self.librespot_load(uri, start_ms, play),
+            Backend::Soloist => self.soloist_load(uri, start_ms),
+            Backend::Librespot => self.librespot_load(uri, start_ms),
         }
     }
 

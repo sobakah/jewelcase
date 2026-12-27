@@ -36,7 +36,7 @@ pub fn own_device_name() -> &'static str {
         "Jewelcase"
     }
 }
-/// Quiet reconnects to a running Soloist, and the wait before each.
+
 /// Lets go of a Soloist off the main thread: stopping one Jewelcase
 /// started waits for it to end (up to 3 s).
 fn drop_soloist(soloist: Rc<Soloist>) {
@@ -45,6 +45,7 @@ fn drop_soloist(soloist: Rc<Soloist>) {
     }
 }
 
+/// Quiet reconnects to a running Soloist, and the wait before each.
 const RECONNECTS: u32 = 5;
 const RECONNECT_DELAY_S: u32 = 3;
 /// A song that hasn't started this long after asking is unavailable.
@@ -77,8 +78,6 @@ pub struct SoloistState {
     /// Jewelcase's songs that ended right after starting, in a row: a
     /// loop, stopped (`RUNAWAY_ENDS`).
     quick_ends: u32,
-    /// Loaded without playing (a restored queue): played on "play".
-    pending: Option<(String, u64)>,
     seek_after_start: Option<u64>,
     position: Option<Position>,
     /// Counts starts; events of an older Soloist are ignored.
@@ -609,7 +608,6 @@ impl Spotify {
                     self.schedule_end();
                 }
             }
-            Event::Volume(_) => {}
             Event::CommandError { command, message } => {
                 tracing::warn!("Soloist refused {command:?}: {message}");
                 // Only the song's own start failing means it can't play
@@ -737,9 +735,6 @@ impl Spotify {
         JewelcaseApplication::get().player().stream_gone();
     }
 
-    /// Soloist plays `uri`: Jewelcase's song started, or Soloist moved on
-    /// (the song ended and it continued, or someone skipped in the app).
-    /// How much of Jewelcase's song was left (ms), while it plays.
     /// Where Jewelcase's song is, and how much of it is left (ms).
     fn ours_progress(&self) -> Option<(u64, u64)> {
         let state = &self.imp().stream.borrow().soloist;
@@ -784,7 +779,9 @@ impl Spotify {
         }
     }
 
-    /// Soloist plays `uri`. `progress`: where Jewelcase's song was just
+    /// Soloist plays `uri`: Jewelcase's song started, or Soloist moved on
+    /// (the song ended and it continued, or someone skipped in the app).
+    /// `progress`: where Jewelcase's song was just
     /// before, and how much of it was left; `position_reported`: the
     /// report said where in `uri` it is (else the position held may be
     /// from the song before).
@@ -1248,12 +1245,11 @@ impl Spotify {
             .stream_note(StreamNote::Unavailable);
     }
 
-    pub(super) fn soloist_load(&self, uri: &str, start_ms: u64, play: bool) {
+    pub(super) fn soloist_load(&self, uri: &str, start_ms: u64) {
         // Soloist already moved on to it (handed over before the end).
         let chained = {
             let mut stream = self.imp().stream.borrow_mut();
-            let chained = stream.soloist.chained.take();
-            play && chained.as_deref() == Some(uri)
+            stream.soloist.chained.take().as_deref() == Some(uri)
         };
         if chained {
             self.restore_volume();
@@ -1281,18 +1277,10 @@ impl Spotify {
                 .stream_note(StreamNote::Unavailable);
             return;
         };
-        if !play {
-            let mut stream = self.imp().stream.borrow_mut();
-            stream.soloist.pending = Some((uri.to_owned(), start_ms));
-            stream.soloist.wanted = None;
-            stream.soloist.started = false;
-            return;
-        }
         let (prepare, active) = {
             let mut stream = self.imp().stream.borrow_mut();
             let state = &mut stream.soloist;
             let active = std::mem::replace(&mut state.is_active, true);
-            state.pending = None;
             state.wanted = Some(uri.to_owned());
             state.started = false;
             state.seek_after_start = (start_ms > 0).then_some(start_ms);
@@ -1346,14 +1334,8 @@ impl Spotify {
     }
 
     pub(super) fn soloist_play(&self) {
-        let pending = self.imp().stream.borrow_mut().soloist.pending.take();
-        match pending {
-            Some((uri, start)) => self.soloist_load(&uri, start, true),
-            None => {
-                if let Some(soloist) = self.soloist() {
-                    soloist.play(None);
-                }
-            }
+        if let Some(soloist) = self.soloist() {
+            soloist.play(None);
         }
     }
 
@@ -1372,7 +1354,6 @@ impl Spotify {
         let was_ours = {
             let mut stream = self.imp().stream.borrow_mut();
             let state = &mut stream.soloist;
-            state.pending = None;
             state.started = false;
             state.seek_after_start = None;
             state.end_generation += 1;
@@ -1661,11 +1642,6 @@ impl Spotify {
         self.restore_volume();
         soloist.play(Some(uri));
         true
-    }
-
-    /// Where the Soloist in use comes from (for Preferences).
-    pub fn soloist_source(&self) -> Option<&'static str> {
-        self.imp().stream.borrow().soloist.source
     }
 }
 

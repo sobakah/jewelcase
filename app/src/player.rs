@@ -1548,9 +1548,9 @@ impl Player {
         }
         imp.streaming.set(true);
         spotify.stream_volume(self.volume());
-        spotify.stream_load(&uri, start_ms, play);
+        spotify.stream_load(&uri, start_ms);
         self.set_position(start_ms);
-        self.set_state(if play { State::Playing } else { State::Paused });
+        self.set_state(State::Playing);
         self.emit_by_name::<()>("seeked", &[]);
         self.update_next();
     }

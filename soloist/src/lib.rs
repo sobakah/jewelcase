@@ -216,7 +216,6 @@ pub enum Event {
         status: Option<Status>,
         item: Option<Item>,
         position: Option<Position>,
-        volume: Option<u8>,
         is_active: Option<bool>,
         options: Option<Options>,
     },
@@ -229,7 +228,6 @@ pub enum Event {
     TrackChanged(Option<Item>),
     Status(Status),
     Position(Position),
-    Volume(u8),
     Queue(Vec<Item>),
     /// An error answer to a command.
     CommandError {
@@ -250,7 +248,6 @@ impl Event {
     /// A server message, or `None` for ones Jewelcase doesn't need.
     pub fn parse(text: &str) -> Option<Self> {
         let value: Value = serde_json::from_str(text).ok()?;
-        let volume = |v: &Value| v.as_u64().map(|n| n.min(100) as u8);
         Some(match value["type"].as_str()? {
             "auth_state" => Self::Auth {
                 logged_in: value["logged_in"].as_bool().unwrap_or(false),
@@ -261,7 +258,6 @@ impl Event {
                 status: Status::parse(&value["status"]),
                 item: Item::parse(&value["item"]),
                 position: Position::parse(&value["position"]),
-                volume: volume(&value["volume"]),
                 is_active: value["is_active"].as_bool(),
                 options: Options::parse(&value["options"]),
             },
@@ -272,7 +268,6 @@ impl Event {
             "track_changed" => Self::TrackChanged(Item::parse(&value["item"])),
             "playback_changed" => Self::Status(Status::parse(&value["status"])?),
             "position_sync" => Self::Position(Position::parse(&value["position"])?),
-            "volume_changed" => Self::Volume(volume(&value["volume"])?),
             "queue_changed" => Self::Queue(
                 value["upcoming"]
                     .as_array()
@@ -516,11 +511,6 @@ impl Soloist {
         self.command("activate", json!({}));
     }
 
-    pub fn request_state(&self) {
-        self.command("get_state", json!({}));
-    }
-
-    /// A Soloist that was already running (not started here).
     /// Done with Soloist: what's queued is sent (a last pause), a Soloist
     /// Jewelcase started stops; waits at most `max` for the sending.
     pub fn close(self, max: Duration) {
@@ -535,6 +525,7 @@ impl Soloist {
         }
     }
 
+    /// A Soloist that was already running (not started here).
     pub fn is_attached(&self) -> bool {
         self.child.lock().map(|c| c.is_none()).unwrap_or(true)
     }
@@ -934,7 +925,6 @@ mod tests {
             status,
             item: Some(item),
             position: Some(position),
-            volume,
             is_active,
             ..
         }) = Event::parse(snapshot)
@@ -948,7 +938,6 @@ mod tests {
         assert_eq!(item.duration_ms, Some(210_000));
         assert_eq!(item.cover_url.as_deref(), Some("d"));
         assert_eq!(position.position_ms, 45_000);
-        assert_eq!(volume, Some(65));
         assert_eq!(is_active, Some(true));
         assert_eq!(
             Event::parse(
@@ -1162,7 +1151,6 @@ mod tests {
             status: None,
             item: None,
             position: None,
-            volume: None,
             is_active: None,
             options: None,
         };
