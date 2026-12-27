@@ -1607,11 +1607,28 @@ impl Player {
     }
 
     /// The library was read again: songs are looked up anew (changed tags,
-    /// covers, albums), the current one too.
+    /// covers, albums), the current one too. Those that are gone leave the
+    /// queue; the current one stays, as it may be playing.
     pub fn library_reloaded(&self) {
         let imp = self.imp();
+        let (ids, current) = {
+            let queue = imp.queue.borrow();
+            let ids: Vec<i64> = queue.items().iter().map(|i| i.track_id).collect();
+            (ids, queue.current().copied())
+        };
+        let current = current.and_then(|item| self.track(item.track_id));
+        let found = self.library().db().and_then(|db| db.tracks(&ids).ok());
         imp.tracks.borrow_mut().clear();
+        self.cache_tracks(current.into_iter().collect());
+        let mut removed = false;
+        if let Some(found) = found {
+            removed = imp.queue.borrow_mut().retain(|id| found.contains_key(&id));
+            self.cache_tracks(found.into_values().map(TrackObject::new).collect());
+        }
         if self.is_remote() {
+            if removed {
+                self.queue_changed();
+            }
             return;
         }
         let current = imp.queue.borrow().current().copied();

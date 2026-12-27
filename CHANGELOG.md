@@ -228,6 +228,8 @@ All notable changes to Jewelcase are documented here. The format follows
   instead of “Synced”.
 - A song that crossfades into itself, as on *Repeat All* with a single song, counts as
   played each time.
+- **Songs deleted while the queue plays** leave it. They used to end playback, and
+  clicks, ✕ and dragging in the queue hit another song after them.
 
 ## [1.4.2] — 2026-12-16
 

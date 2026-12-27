@@ -4,7 +4,7 @@
 //! kept as its context. Items added with "Play next" / "Add to queue" form a
 //! "Next up" block right after the current track.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rand::Rng;
 use rand::seq::SliceRandom;
@@ -211,6 +211,24 @@ impl Queue {
             }
             self.set_shuffle_by(true, None::<fn(i64) -> Option<i64>>, Some(spread_of), rng);
         }
+    }
+
+    /// Drops the entries of songs that `keep` refuses; the current one stays.
+    /// Returns whether there were any.
+    pub fn retain(&mut self, keep: impl Fn(i64) -> bool) -> bool {
+        let current = self.current().map(|i| i.uid);
+        let before = self.items.len();
+        self.items
+            .retain(|i| Some(i.uid) == current || keep(i.track_id));
+        if self.items.len() == before {
+            return false;
+        }
+        self.current = current.and_then(|uid| self.items.iter().position(|i| i.uid == uid));
+        if let Some(order) = self.unshuffled.as_mut() {
+            let left: HashSet<u64> = self.items.iter().map(|i| i.uid).collect();
+            order.retain(|uid| left.contains(uid));
+        }
+        true
     }
 
     /// Inserts tracks right after the current one.
@@ -802,6 +820,25 @@ mod tests {
         assert_eq!(queue.current().unwrap().track_id, 3);
         queue.clear_upcoming();
         assert_eq!(ids(&queue), [2, 3]);
+    }
+
+    #[test]
+    fn songs_gone_from_the_library_leave_the_queue_but_the_current_one() {
+        let mut queue = album(Some(2));
+        assert!(!queue.retain(|_| true));
+        // Before and after the current one.
+        assert!(queue.retain(|id| id != 1 && id != 4));
+        assert_eq!(ids(&queue), [2, 3, 5]);
+        assert_eq!(queue.current().unwrap().track_id, 3);
+        queue.retain(|id| id != 3);
+        assert_eq!(ids(&queue), [2, 3, 5]);
+
+        let mut queue = album(Some(2));
+        queue.set_shuffle(true, &mut rng());
+        queue.retain(|id| id != 4);
+        queue.set_shuffle(false, &mut rng());
+        assert_eq!(ids(&queue), [1, 2, 3, 5]);
+        assert_eq!(queue.current().unwrap().track_id, 3);
     }
 
     #[test]
