@@ -294,8 +294,8 @@ impl Player {
                 player,
                 move |_, _| {
                     if player.imp().queue.borrow().is_shuffled() {
-                        player.set_shuffle(false);
-                        player.set_shuffle(true);
+                        player.shuffle_queue(false);
+                        player.shuffle_queue(true);
                     }
                 }
             ),
@@ -880,9 +880,13 @@ impl Player {
     }
 
     pub fn set_shuffle(&self, shuffle: bool) {
-        if self.forward(RemoteCommand::Shuffle(shuffle)) {
-            return;
+        if !self.forward(RemoteCommand::Shuffle(shuffle)) {
+            self.shuffle_queue(shuffle);
         }
+    }
+
+    /// Shuffles the queue here, also while a device plays.
+    fn shuffle_queue(&self, shuffle: bool) {
         // "Shuffle albums" (§7): albums in random order, each in order.
         let albums = self.settings().boolean("shuffle-albums");
         let album_of = |id: i64| self.track(id).and_then(|t| t.track().album_id);

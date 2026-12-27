@@ -237,6 +237,7 @@ All notable changes to Jewelcase are documented here. The format follows
 - GNOME's media controls can skip songs on a Spotify device also when nothing is left in
   Jewelcase's own queue.
 - GNOME's media controls show the length also of songs whose file doesn't tell it.
+- Changing *Shuffle Albums* no longer turns on shuffle on the Spotify device that plays.
 
 ## [1.4.2] — 2026-12-16
 
