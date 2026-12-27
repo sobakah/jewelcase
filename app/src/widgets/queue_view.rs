@@ -224,7 +224,7 @@ impl QueueView {
         imp.history_box.append(&imp.history);
         let lists = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
+            .spacing(LISTS_GAP)
             .valign(gtk::Align::Start)
             .build();
         lists.append(&imp.history_box);
@@ -348,8 +348,7 @@ impl QueueView {
                 move |_| {
                     // Out of sight it's filled when it's shown.
                     if view.is_mapped() {
-                        view.fill_history();
-                        view.scroll_to_now_playing();
+                        view.update_history();
                     }
                     None
                 }
@@ -389,25 +388,108 @@ impl QueueView {
         }
     }
 
+    /// Builds the history's rows.
     fn fill_history(&self) {
         let imp = self.imp();
         let tracks = JewelcaseApplication::get().player().history(HISTORY_SHOWN);
         imp.history.remove_all();
-        // Streamed songs whose cover isn't there (any more).
-        let mut missing = Vec::new();
-        for track in &tracks {
-            let row = history_row(track);
-            if track.is_stand_in()
-                && let Some(cover) = empty_cover(&row)
-            {
-                missing.push((track.id(), cover.downgrade()));
+        self.append_history(&tracks);
+        self.show_history(tracks);
+    }
+
+    /// The history changed while it's in sight: only the rows that differ
+    /// go and come, and what the user looks at stays where it is. (Built
+    /// anew, the list jumped to its top when a song in it was clicked.)
+    fn update_history(&self) {
+        let imp = self.imp();
+        let adjustment = imp.scroller.vadjustment();
+        let (value, page) = (adjustment.value(), adjustment.page_size());
+        let before = self.history_height();
+        let tracks = JewelcaseApplication::get().player().history(HISTORY_SHOWN);
+        let ids = |tracks: &[TrackObject]| tracks.iter().map(TrackObject::id).collect::<Vec<_>>();
+        let shown = ids(&imp.history_tracks.borrow());
+        let gone = rows_gone(&shown, &ids(&tracks));
+        // Up to the first row that stays: a row's own height leaves out its
+        // border.
+        let removed = imp
+            .history
+            .row_at_index(gone as i32)
+            .and_then(|row| row.compute_bounds(&imp.history))
+            .map_or(before, |bounds| f64::from(bounds.y()));
+        for _ in 0..gone {
+            if let Some(row) = imp.history.row_at_index(0) {
+                imp.history.remove(&row);
             }
-            imp.history.append(&row);
         }
+        let stay = shown.len() - gone;
+        self.refresh_history(gone, &tracks[..stay]);
+        self.append_history(&tracks[stay..]);
+        self.show_history(tracks);
+        let place = kept_place(value, page, before, self.history_height(), removed);
+        // Right away where the range allows it, so no frame shows it moved.
+        if place <= adjustment.upper() - page {
+            adjustment.set_value(place);
+        }
+        self.scroll_to(move |_, _| place);
+    }
+
+    /// The history's rows that stay, now with `tracks`: those of songs with
+    /// other tags or another cover since are built anew. `gone`: how many
+    /// went before them.
+    fn refresh_history(&self, gone: usize, tracks: &[TrackObject]) {
+        let imp = self.imp();
+        let changed = changed_songs(&imp.history_tracks.borrow()[gone..], tracks);
+        for index in changed {
+            if let Some(row) = imp.history.row_at_index(index as i32) {
+                imp.history.remove(&row);
+                imp.history
+                    .insert(&history_row(&tracks[index]), index as i32);
+            }
+        }
+        self.load_history_covers(0, tracks);
+    }
+
+    fn append_history(&self, tracks: &[TrackObject]) {
+        let history = &self.imp().history;
+        let first = (0..).find(|&index| history.row_at_index(index).is_none());
+        for track in tracks {
+            history.append(&history_row(track));
+        }
+        self.load_history_covers(first.unwrap_or(0), tracks);
+    }
+
+    /// Downloads the covers of streamed songs that aren't there (any more),
+    /// for the rows from `first` on, which show `tracks`.
+    fn load_history_covers(&self, first: i32, tracks: &[TrackObject]) {
+        let missing = (first..)
+            .zip(tracks)
+            .filter(|(_, track)| track.is_stand_in())
+            .filter_map(|(index, track)| {
+                let row = self.imp().history.row_at_index(index)?;
+                Some((track.id(), empty_cover(&row)?.downgrade()))
+            })
+            .collect();
         super::load_song_covers(missing);
+    }
+
+    fn show_history(&self, tracks: Vec<TrackObject>) {
+        let imp = self.imp();
         let remote = JewelcaseApplication::get().player().is_remote();
         imp.history_box.set_visible(!tracks.is_empty() && !remote);
         imp.history_tracks.replace(tracks);
+    }
+
+    /// How far below the top "Now Playing" is: the history's height, as it
+    /// will be laid out, and the gap after it.
+    fn history_height(&self) -> f64 {
+        let history = &self.imp().history_box;
+        if !history.is_visible() {
+            return 0.0;
+        }
+        let height = history
+            .measure(gtk::Orientation::Vertical, history.width())
+            .1;
+        f64::from(height + LISTS_GAP)
     }
 
     /// Fills the covers of the queue's rows that had none when they were
@@ -427,11 +509,17 @@ impl QueueView {
     }
 
     /// "Now Playing" sits right below the latest history (at the top with
-    /// no history), but never lower than the middle of the view. Waits for
-    /// the frame in which the refilled history is laid out: before that,
-    /// the scroll range is too small and the position would be cut off at
-    /// the start, showing the history and pushing "Now Playing" down.
+    /// no history), but never lower than the middle of the view.
     fn scroll_to_now_playing(&self) {
+        self.scroll_to(resting_place);
+    }
+
+    /// Scrolls to where `place` says for the history's height and the
+    /// view's. Waits for the frame in which a changed history is laid out:
+    /// before that, the scroll range is too small and the position would be
+    /// cut off at the start, showing the history and pushing "Now Playing"
+    /// down.
+    fn scroll_to(&self, place: impl Fn(f64, f64) -> f64 + 'static) {
         let ticks = std::cell::Cell::new(0);
         self.imp().scroller.add_tick_callback(glib::clone!(
             #[weak(rename_to = view)]
@@ -442,7 +530,7 @@ impl QueueView {
                 ticks.set(ticks.get() + 1);
                 let imp = view.imp();
                 let adjustment = imp.scroller.vadjustment();
-                let history = if imp.history_box.is_visible() {
+                if imp.history_box.is_visible() {
                     let width = imp.history_box.width();
                     let laid_out = width > 0
                         && imp.history_box.height()
@@ -450,12 +538,9 @@ impl QueueView {
                     if !laid_out && ticks.get() < 60 {
                         return glib::ControlFlow::Continue;
                     }
-                    f64::from(imp.history_box.height() + 12)
-                } else {
-                    0.0
-                };
+                }
                 let page = adjustment.page_size();
-                let target = (history - page / 2.0).max(0.0);
+                let target = place(view.history_height(), page);
                 // The range has to reach the target first.
                 if (page <= 0.0 || adjustment.upper() - page < target) && ticks.get() < 60 {
                     return glib::ControlFlow::Continue;
@@ -465,6 +550,47 @@ impl QueueView {
             }
         ));
     }
+}
+
+/// Between the history and "Now Playing".
+const LISTS_GAP: i32 = 12;
+
+/// Where the view rests: "Now Playing" below the `history` (its height),
+/// not lower than the middle of the `page`.
+fn resting_place(history: f64, page: f64) -> f64 {
+    (history - page / 2.0).max(0.0)
+}
+
+/// Where the view goes when the history above "Now Playing" gets another
+/// height (`before`, `after`; its first `removed` pixels went): with "Now
+/// Playing" in sight that one stays in its place, else the songs of the
+/// history that are.
+fn kept_place(value: f64, page: f64, before: f64, after: f64, removed: f64) -> f64 {
+    if (value - resting_place(before, page)).abs() < 1.0 {
+        resting_place(after, page)
+    } else if before < value + page {
+        (value + after - before).max(0.0)
+    } else {
+        (value - removed).max(0.0)
+    }
+}
+
+/// How many of the `shown` songs go from the start of the history for
+/// `now`, which goes on after them.
+fn rows_gone(shown: &[i64], now: &[i64]) -> usize {
+    (0..shown.len())
+        .find(|&gone| now.starts_with(&shown[gone..]))
+        .unwrap_or(shown.len())
+}
+
+/// Which of the `shown` songs are others now or have other tags or another
+/// cover (`now`, in the same order).
+fn changed_songs(shown: &[TrackObject], now: &[TrackObject]) -> Vec<usize> {
+    let pairs = shown.iter().zip(now).enumerate();
+    pairs
+        .filter(|(_, (shown, now))| shown.track() != now.track())
+        .map(|(index, _)| index)
+        .collect()
 }
 
 /// History entries shown above "Now Playing".
@@ -800,6 +926,66 @@ impl Default for QueueView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A song clicked in Recently Played: the one before it joins the list.
+    #[test]
+    fn the_history_gets_only_its_new_rows() {
+        assert_eq!(
+            rows_gone(&[1, 2, 3], &[2, 3, 4]),
+            1,
+            "full: the oldest goes"
+        );
+        assert_eq!(rows_gone(&[1, 2], &[1, 2, 3]), 0);
+        assert_eq!(rows_gone(&[1, 2], &[]), 2, "cleared");
+        assert_eq!(rows_gone(&[], &[1]), 0);
+        assert_eq!(rows_gone(&[1, 2], &[7, 8]), 2);
+    }
+
+    /// A song retagged while the queue was open kept its old title there.
+    #[test]
+    fn a_retagged_song_in_the_history_gets_a_new_row() {
+        let song = |id, title: &str| {
+            TrackObject::new(jewelcase_core::db::Track {
+                record: jewelcase_core::library::TrackRecord {
+                    id,
+                    path: std::path::PathBuf::new(),
+                    tags: jewelcase_core::library::tags::TrackTags {
+                        title: Some(title.into()),
+                        ..Default::default()
+                    },
+                    cover_key: None,
+                    added: 0,
+                },
+                album_id: None,
+                album_title: None,
+                album_artist: None,
+                album_cover_key: None,
+                album_disc: None,
+            })
+        };
+        let shown = [song(1, "One"), song(2, "Tow"), song(3, "Three")];
+        let now = [song(1, "One"), song(2, "Two"), song(3, "Three")];
+        assert_eq!(changed_songs(&shown, &now), [1]);
+        assert!(changed_songs(&shown, &shown).is_empty());
+    }
+
+    /// The view jumped to the top of the history then.
+    #[test]
+    fn a_changed_history_keeps_what_is_in_sight() {
+        let page = 600.0;
+        // At rest, "Now Playing" in the middle; it stays there.
+        assert_eq!(kept_place(1200.0, page, 1500.0, 1560.0, 0.0), 1260.0);
+        // Little history: "Now Playing" goes down until the middle.
+        assert_eq!(kept_place(0.0, page, 72.0, 132.0, 0.0), 0.0);
+        // Scrolled a little, and with the oldest song gone.
+        assert_eq!(kept_place(1000.0, page, 1500.0, 1500.0, 60.0), 1000.0);
+        assert_eq!(kept_place(1000.0, page, 1500.0, 1560.0, 0.0), 1060.0);
+        // Far up, "Now Playing" out of sight: the songs there stay.
+        assert_eq!(kept_place(300.0, page, 1500.0, 1560.0, 0.0), 300.0);
+        assert_eq!(kept_place(300.0, page, 1500.0, 1500.0, 60.0), 240.0);
+        // Cleared.
+        assert_eq!(kept_place(300.0, page, 1500.0, 0.0, 1500.0), 0.0);
+    }
 
     /// An album at its fourth song, after another song and with the second
     /// queued again.
