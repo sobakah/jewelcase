@@ -180,7 +180,7 @@ make test
 Spotify's request counts per kind, hourly and at quit.
 
 - Started from the dash, the lines carry the launcher's name: `journalctl --user | grep
-  jewelcase::`, not `-t jewelcase`. After the update banner's restart they go nowhere.
+  jewelcase::`, not `-t jewelcase`.
 - For Soloist trouble read soloistd's log first (`journalctl --user -t soloistd`): every song
   start, pause (a seek shows as one) and volume change, to the millisecond.
 

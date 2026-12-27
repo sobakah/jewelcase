@@ -213,6 +213,7 @@ update reads every file once more.
   with an empty text.
 - Ctrl+Q quits also when a dialog is open over another one, and Ctrl+, and Ctrl+? no
   longer open Preferences or the keyboard shortcuts a second time.
+- After an update's *Restart Now*, Jewelcase's messages go to the system's log again.
 
 ## [1.4.2] — 2026-12-16
 

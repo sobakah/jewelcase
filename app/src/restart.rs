@@ -1,7 +1,7 @@
 //! Starting Jewelcase again: for another language (Preferences), or a new
 //! version (the update notice).
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
@@ -16,21 +16,13 @@ use crate::application::JewelcaseApplication;
 thread_local! {
     /// Set when main should start this program again once it's done.
     static AGAIN: Cell<bool> = const { Cell::new(false) };
-    /// What to undo if the quit asked for is refused (`quit_refused`).
-    static REFUSED: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
 }
 
 /// Quits and starts this same program again: also when an update has
-/// replaced its file meanwhile (`program`).
+/// replaced its file meanwhile (`program`). Closing asks first while a tool
+/// runs, and the answer may come at any time (`quit_refused`).
 pub fn restart() {
     AGAIN.set(true);
-    quit(|| AGAIN.set(false));
-}
-
-/// Quits; `refused` runs if Jewelcase stays: closing asks first while a
-/// tool runs, and the answer may come at any time (`quit_refused`).
-pub fn quit(refused: impl FnOnce() + 'static) {
-    REFUSED.replace(Some(Box::new(refused)));
     let app = JewelcaseApplication::get();
     app.activate_action("quit", None);
     glib::timeout_add_seconds_local_once(2, || {
@@ -44,9 +36,7 @@ pub fn quit(refused: impl FnOnce() + 'static) {
 /// Jewelcase stays after all (closing asked first and was answered
 /// with no): a restart waiting on the quit is off.
 pub fn quit_refused() {
-    if let Some(refused) = REFUSED.take() {
-        refused();
-    }
+    AGAIN.set(false);
 }
 
 /// The end of main: becomes a new Jewelcase if `restart` asked for it. In
@@ -109,14 +99,8 @@ mod tests {
     #[test]
     fn a_restart_stays_asked_until_the_quit_is_refused() {
         AGAIN.set(true);
-        REFUSED.replace(Some(Box::new(|| AGAIN.set(false))));
         assert!(AGAIN.get());
         quit_refused();
         assert!(!AGAIN.get());
-        // Refusing again later doesn't call anything twice.
-        AGAIN.set(true);
-        quit_refused();
-        assert!(AGAIN.get());
-        AGAIN.set(false);
     }
 }

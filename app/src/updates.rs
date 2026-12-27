@@ -455,38 +455,8 @@ fn ask_restart(window: &JewelcaseWindow, release: &Release) {
     dialog.set_response_appearance("restart", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("restart"));
     dialog.set_close_response("later");
-    dialog.connect_response(Some("restart"), |_, _| restart());
+    dialog.connect_response(Some("restart"), |_, _| crate::restart::restart());
     dialog.present(Some(window));
-}
-
-/// Quits, and starts again once this instance is gone (a second start
-/// while it still runs would only bring its window up).
-fn restart() {
-    let pid = std::process::id();
-    let mut command = Command::new("sh");
-    crate::i18n::restore_system_language(&mut command);
-    let started = command
-        .args([
-            "-c",
-            "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec jewelcase",
-            "sh",
-            &pid.to_string(),
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    let mut helper = match started {
-        Ok(helper) => helper,
-        Err(err) => {
-            tracing::warn!("Cannot restart Jewelcase: {err}");
-            return;
-        }
-    };
-    crate::restart::quit(move || {
-        let _ = helper.kill();
-        let _ = helper.wait();
-    });
 }
 
 // ---- Checking (worker threads) ----

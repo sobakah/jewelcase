@@ -272,6 +272,9 @@ impl JewelcaseApplication {
             .activate(|app: &Self, _, _| app.nas().stop())
             .build();
         // As Preferences' buttons (and for the screenshot hook's actions).
+        let restart = gio::ActionEntry::builder("restart")
+            .activate(|_: &Self, _, _| crate::restart::restart())
+            .build();
         let nas_check = gio::ActionEntry::builder("nas-check")
             .activate(|app: &Self, _, _| app.nas().check())
             .build();
@@ -311,6 +314,7 @@ impl JewelcaseApplication {
             show_page,
             stop,
             nas_pull_stop,
+            restart,
             nas_check,
             nas_pull,
             add_cdport_folder,
