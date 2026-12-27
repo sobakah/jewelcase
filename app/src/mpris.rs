@@ -187,7 +187,7 @@ fn metadata(player: &Player) -> Metadata {
     let record = &track.track().record;
     let mut builder = Metadata::builder()
         .title(track.title())
-        .length(Time::from_millis(track.duration_ms() as i64));
+        .length(Time::from_millis(player.duration() as i64));
     if let Some(id) = current_track_id(player) {
         builder = builder.trackid(id);
     }

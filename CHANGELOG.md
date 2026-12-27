@@ -236,6 +236,7 @@ All notable changes to Jewelcase are documented here. The format follows
   bar no longer jumps to the start for a moment.
 - GNOME's media controls can skip songs on a Spotify device also when nothing is left in
   Jewelcase's own queue.
+- GNOME's media controls show the length also of songs whose file doesn't tell it.
 
 ## [1.4.2] — 2026-12-16
 
