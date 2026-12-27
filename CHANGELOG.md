@@ -9,6 +9,12 @@ All notable changes to Jewelcase are documented here. The format follows
 The library database changes: 1.4.2 can't open it afterwards. The first scan after the
 update reads every file once more.
 
+### Added
+
+- **Folders to leave out of the pull from a NAS**, such as audiobooks: tick them in
+  Preferences → Integrations → NAS → *Folders to Leave Out*. What was copied from them
+  before stays.
+
 ### Changed
 
 - Playing long Spotify playlists, opening Spotify albums and syncing with the phone

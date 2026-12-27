@@ -20,8 +20,13 @@ use crate::webdav::DavError;
 
 /// Where the pull's files come from: WebDAV, a mounted share, or a fake.
 pub trait RemoteLibrary: Send + Sync {
-    /// Every file of the music folder.
-    fn files(&self) -> io::Result<RemoteListing>;
+    /// Every file of the music folder, without those in the folders
+    /// `left_out`, which aren't even looked into where that saves requests.
+    fn files(&self, left_out: &[String]) -> io::Result<RemoteListing>;
+
+    /// The names of the folders in `folder` (the empty one: the music
+    /// folder), sorted.
+    fn folders(&self, folder: &str) -> io::Result<Vec<String>>;
 
     /// `file` from byte `from` on; `partial` false when it starts at 0
     /// instead (the file changed since it was listed).
@@ -299,6 +304,9 @@ pub struct Puller {
     /// The music folder that isn't on the mounted share, whose files are
     /// taken for the music instead.
     pub missing: Option<PathBuf>,
+    /// Folders on the NAS that aren't pulled. What was pulled from them
+    /// before stays here as it is.
+    pub left_out: Vec<String>,
     /// The user agreed to fill the music folder again (`EmptyHere`).
     pub refill: bool,
     stop: Arc<AtomicBool>,
@@ -317,6 +325,7 @@ impl Puller {
             record,
             reserve: RESERVE,
             missing: None,
+            left_out: Vec::new(),
             refill: false,
             stop,
         }
@@ -335,7 +344,7 @@ impl Puller {
     pub fn plan(&self) -> Result<PullPlan, PullError> {
         let start = Instant::now();
         let (nas, here) = std::thread::scope(|scope| {
-            let nas = scope.spawn(|| self.remote.files());
+            let nas = scope.spawn(|| self.remote.files(&self.left_out));
             let here = self.target.files();
             (
                 nas.join()
@@ -381,7 +390,10 @@ impl Puller {
             let below = |path: &str, folders: &[String]| {
                 folders.iter().any(|folder| is_below(path, folder))
             };
-            below(path, &here.links) || below(record.nas_path(path), &nas.unread)
+            let nas_path = record.nas_path(path);
+            below(path, &here.links)
+                || below(nas_path, &nas.unread)
+                || below(nas_path, &self.left_out)
         }))
     }
 

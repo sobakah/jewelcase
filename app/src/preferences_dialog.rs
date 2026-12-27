@@ -112,6 +112,10 @@ mod imp {
         #[template_child]
         pub nas_pull_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub nas_left_out_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub nas_left_out_choose: TemplateChild<gtk::Button>,
+        #[template_child]
         pub nas_check_again: TemplateChild<gtk::Button>,
         #[template_child]
         pub nas_gone_row: TemplateChild<adw::ActionRow>,
@@ -642,6 +646,11 @@ mod imp {
                 obj,
                 move |_| obj.ask_remove_gone()
             ));
+            self.nas_left_out_choose.connect_clicked(glib::clone!(
+                #[weak]
+                obj,
+                move |_| crate::widgets::nas_folders::present(&obj)
+            ));
             self.nas_folder_choose.connect_clicked(glib::clone!(
                 #[weak]
                 obj,
@@ -674,6 +683,7 @@ mod imp {
                 "nas-user",
                 "nas-folder",
                 "nas-music-folder",
+                "nas-left-out",
                 "library-folders",
             ] {
                 settings.connect_changed(
@@ -1106,6 +1116,14 @@ impl PreferencesDialog {
         let nas = crate::application::JewelcaseApplication::get().nas();
         let state = nas.state();
         let setup = nas.setup();
+        let left_out = nas.left_out();
+        imp.nas_left_out_row.set_subtitle(&if left_out.is_empty() {
+            gettext("None: everything is copied")
+        } else {
+            left_out.join(", ")
+        });
+        imp.nas_left_out_choose
+            .set_sensitive(setup.is_ok() && !nas.is_busy());
         imp.nas_pull_row
             .set_subtitle(&crate::nas::state_text(&state, &setup));
         let (label, offered) = match &state {

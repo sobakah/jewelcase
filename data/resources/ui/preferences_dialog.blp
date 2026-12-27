@@ -655,6 +655,18 @@ template $JewelcasePreferencesDialog: Adw.PreferencesDialog {
         title: _("Music Folder on the NAS");
       }
 
+      Adw.ActionRow nas_left_out_row {
+        title: _("Folders to Leave Out");
+        use-markup: false;
+
+        [suffix]
+        Gtk.Button nas_left_out_choose {
+          label: _("C_hoose…");
+          use-underline: true;
+          valign: center;
+        }
+      }
+
       // Chosen, not typed: in the Flatpak the folder chooser's portal is
       // what lets the app see a share outside Music.
       Adw.ActionRow nas_folder_row {

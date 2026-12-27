@@ -10,6 +10,7 @@ use std::io::Read;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::plan::is_below;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use quick_xml::events::Event;
 use quick_xml::name::{Namespace, ResolveResult};
@@ -244,8 +245,9 @@ impl WebDav {
     /// such folders) are left out, as the library's scan does. One
     /// `Depth: infinity` request (rclone answers it with the whole tree); a
     /// server that refuses it, or answers only one level, is walked one
-    /// level at a time, a request per folder.
-    pub fn walk(&self, folder: &str) -> Result<Vec<DavEntry>, DavError> {
+    /// level at a time, a request per folder. Folders `left_out` (below
+    /// `folder`) are passed over.
+    pub fn walk(&self, folder: &str, left_out: &[String]) -> Result<Vec<DavEntry>, DavError> {
         let all = match self.propfind(folder, "infinity") {
             Ok(all) => Some(all),
             Err(err) if INFINITY_REFUSED.contains(&err.status()) => None,
@@ -258,12 +260,13 @@ impl WebDav {
             return Ok(all
                 .into_iter()
                 .filter(|e| !e.folder && !e.path.split('/').any(|s| s.starts_with('.')))
+                .filter(|e| !left_out.iter().any(|folder| is_below(&e.path, folder)))
                 .collect());
         }
-        self.walk_by_level(folder)
+        self.walk_by_level(folder, left_out)
     }
 
-    fn walk_by_level(&self, folder: &str) -> Result<Vec<DavEntry>, DavError> {
+    fn walk_by_level(&self, folder: &str, left_out: &[String]) -> Result<Vec<DavEntry>, DavError> {
         let mut files = Vec::new();
         let mut pending = std::collections::VecDeque::from([String::new()]);
         while let Some(below) = pending.pop_front() {
@@ -283,7 +286,9 @@ impl WebDav {
                     format!("{below}/{}", entry.path)
                 };
                 if entry.folder {
-                    pending.push_back(relative);
+                    if !left_out.contains(&relative) {
+                        pending.push_back(relative);
+                    }
                 } else {
                     files.push(DavEntry {
                         path: relative,

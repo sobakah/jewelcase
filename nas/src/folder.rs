@@ -64,15 +64,20 @@ pub struct Walked {
 /// Every file below `root`, as the scan sees them: hidden names, symlinks
 /// and names that aren't UTF-8 left out.
 pub fn walk(root: &Path) -> io::Result<Walked> {
+    walk_without(root, &[])
+}
+
+/// [`walk`], passing over the folders `left_out`.
+fn walk_without(root: &Path, left_out: &[String]) -> io::Result<Walked> {
     let mut walked = Walked::default();
     // The root itself must be there: an unmounted share lists as nothing.
     fs::read_dir(root)?;
-    walked.add(root, "");
+    walked.add(root, "", left_out);
     Ok(walked)
 }
 
 impl Walked {
-    fn add(&mut self, dir: &Path, prefix: &str) {
+    fn add(&mut self, dir: &Path, prefix: &str, left_out: &[String]) {
         let this = || prefix.trim_end_matches('/').to_owned();
         let entries = match fs::read_dir(dir) {
             Ok(entries) => entries,
@@ -103,7 +108,9 @@ impl Walked {
                 continue;
             };
             if kind.is_dir() {
-                self.add(&entry.path(), &format!("{relative}/"));
+                if !left_out.contains(&relative) {
+                    self.add(&entry.path(), &format!("{relative}/"), left_out);
+                }
             } else if kind.is_symlink() {
                 if !entry.path().is_file() {
                     self.links.push(relative);
@@ -316,10 +323,10 @@ impl DavLibrary {
 }
 
 impl RemoteLibrary for DavLibrary {
-    fn files(&self) -> io::Result<RemoteListing> {
+    fn files(&self, left_out: &[String]) -> io::Result<RemoteListing> {
         let files: Vec<_> = self
             .dav
-            .walk(&self.folder)?
+            .walk(&self.folder, left_out)?
             .into_iter()
             .filter(|e| {
                 let safe = is_safe_path(&e.path);
@@ -340,6 +347,14 @@ impl RemoteLibrary for DavLibrary {
         })
     }
 
+    fn folders(&self, folder: &str) -> io::Result<Vec<String>> {
+        let folder = [self.folder.as_str(), folder.trim_matches('/')].join("/");
+        let found = self.dav.list(folder.trim_matches('/'))?;
+        Ok(shown_folders(
+            found.into_iter().filter(|e| e.folder).map(|e| e.path),
+        ))
+    }
+
     fn open(&self, file: &RemoteFile, from: u64) -> io::Result<Opened> {
         let download = self
             .dav
@@ -349,6 +364,13 @@ impl RemoteLibrary for DavLibrary {
             partial: download.partial,
         })
     }
+}
+
+/// Folder names as the pull sees them: none hidden, in the order of names.
+fn shown_folders(names: impl Iterator<Item = String>) -> Vec<String> {
+    let mut names: Vec<_> = names.filter(|name| is_safe_path(name)).collect();
+    names.sort_by_cached_key(|name| (name.to_lowercase(), name.clone()));
+    names
 }
 
 /// The NAS's music folder mounted here (SMB, NFS): copied as files.
@@ -363,8 +385,8 @@ impl MountedLibrary {
 }
 
 impl RemoteLibrary for MountedLibrary {
-    fn files(&self) -> io::Result<RemoteListing> {
-        let Walked { files, unread, .. } = walk(&self.root)?;
+    fn files(&self, left_out: &[String]) -> io::Result<RemoteListing> {
+        let Walked { files, unread, .. } = walk_without(&self.root, left_out)?;
         if files.is_empty() {
             // An unmounted share is an empty folder: never a reason to
             // offer the whole library as gone.
@@ -378,6 +400,19 @@ impl RemoteLibrary for MountedLibrary {
             .map(|(path, f)| RemoteFile::new(path, f.size, f.modified))
             .collect();
         Ok(RemoteListing { files, unread })
+    }
+
+    fn folders(&self, folder: &str) -> io::Result<Vec<String>> {
+        let mut found = Vec::new();
+        for entry in fs::read_dir(self.root.join(folder))? {
+            let entry = entry?;
+            if entry.file_type().is_ok_and(|kind| kind.is_dir())
+                && let Ok(name) = entry.file_name().into_string()
+            {
+                found.push(name);
+            }
+        }
+        Ok(shown_folders(found.into_iter()))
     }
 
     fn open(&self, file: &RemoteFile, from: u64) -> io::Result<Opened> {
@@ -617,12 +652,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(
             MountedLibrary::new(dir.path().to_path_buf())
-                .files()
+                .files(&[])
                 .is_err()
         );
         assert!(
             MountedLibrary::new(dir.path().join("missing"))
-                .files()
+                .files(&[])
                 .is_err()
         );
     }
@@ -632,7 +667,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("a.flac"), b"0123456789").unwrap();
         let library = MountedLibrary::new(dir.path().to_path_buf());
-        let file = library.files().unwrap().files.remove(0);
+        let file = library.files(&[]).unwrap().files.remove(0);
         let mut rest = String::new();
         let mut opened = library.open(&file, 4).unwrap();
         assert!(opened.partial);

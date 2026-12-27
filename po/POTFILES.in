@@ -48,6 +48,7 @@ app/src/widgets/playlist_cover_dialog.rs
 app/src/widgets/playlist_panel.rs
 app/src/widgets/playlist_picker.rs
 app/src/widgets/playlist_tile.rs
+app/src/widgets/nas_folders.rs
 app/src/widgets/popular_songs.rs
 app/src/widgets/portrait_dialog.rs
 app/src/widgets/queue_view.rs

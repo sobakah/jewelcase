@@ -376,6 +376,11 @@
       <summary>The music folder on the NAS's WebDAV</summary>
       <description>Below the address.</description>
     </key>
+    <key name="nas-left-out" type="as">
+      <default>[]</default>
+      <summary>Folders on the NAS that aren't pulled</summary>
+      <description>Paths below the music folder on the NAS, such as “Audiobooks” or “Queen/Live”. What was copied from them before stays.</description>
+    </key>
     <key name="nas-folder" type="s">
       <default>""</default>
       <summary>The NAS's share or music folder on this computer</summary>

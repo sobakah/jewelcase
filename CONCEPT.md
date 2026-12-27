@@ -180,6 +180,7 @@ Copies the NAS's music folder into a local one, for when the NAS is out of reach
 - **An empty folder here** that files were pulled into looks like a mount point without its disk: nothing is copied before the user agrees.
 - **Only recorded copies are ever removed**, and only after asking. A folder on the NAS that can't be read isn't gone, and an answer about another folder, or of no files at all, is refused.
 - **Two files in a row without an answer end the pull**, as does a refused login.
+- **Folders left out** (`nas-left-out`) aren't asked for. What was pulled from them before stays, neither updated nor offered for removal.
 - There must be room for everything plus 1 GB, else nothing is copied.
 
 ## 7. Shuffle, repeat and transitions

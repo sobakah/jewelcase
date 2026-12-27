@@ -102,7 +102,7 @@ pub(crate) fn is_below(path: &str, folder: &str) -> bool {
 
 impl PullPlan {
     /// `unknown`: whether nothing is known of the NAS's file for a path here,
-    /// as its folder couldn't be read. What was pulled from there isn't gone.
+    /// as its folder couldn't be read or is left out. What was pulled from there isn't gone.
     pub fn of(
         remote: &[RemoteFile],
         local: &HashMap<String, LocalFile>,

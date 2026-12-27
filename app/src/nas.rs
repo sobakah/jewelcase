@@ -18,6 +18,7 @@ use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
 use glib::subclass::Signal;
 use gtk::{gio, glib};
+use jewelcase_nas::pull::RemoteLibrary;
 use jewelcase_nas::{
     DavError, DavLibrary, FolderTarget, MountedLibrary, Progress, PullError, PullPlan, PullResult,
     PulledFiles, Puller, WebDav,
@@ -248,6 +249,20 @@ impl NasPull {
                     move |_, _| nas.forget_other_folder()
                 ),
             );
+            // What the last check found is about other folders.
+            settings.connect_changed(
+                Some("nas-left-out"),
+                glib::clone!(
+                    #[weak(rename_to = nas)]
+                    self,
+                    move |_, _| {
+                        if !nas.is_busy() {
+                            nas.imp().gone.take();
+                            nas.set_state(State::Idle);
+                        }
+                    }
+                ),
+            );
             settings
         })
     }
@@ -307,9 +322,39 @@ impl NasPull {
         )
     }
 
-    /// The puller for `setup`, with the password from the keyring.
-    async fn puller(&self, setup: &Setup) -> Result<(Puller, Arc<AtomicBool>), String> {
-        let remote: Box<dyn jewelcase_nas::pull::RemoteLibrary> = match &setup.source {
+    /// The folders on the NAS that aren't pulled, below its music folder.
+    pub fn left_out(&self) -> Vec<String> {
+        self.settings()
+            .strv("nas-left-out")
+            .iter()
+            .map(|folder| folder.to_string())
+            .collect()
+    }
+
+    pub fn set_left_out(&self, folders: &[String]) {
+        let folders: Vec<&str> = folders.iter().map(String::as_str).collect();
+        if let Err(err) = self.settings().set_strv("nas-left-out", folders) {
+            tracing::warn!("Cannot store the folders to leave out: {err}");
+        }
+    }
+
+    /// The names of the folders in the NAS's `folder` (the empty one: its
+    /// music folder), or why they can't be read.
+    pub async fn folders(&self, folder: String) -> Result<Vec<String>, String> {
+        let setup = self.setup().map_err(|why| not_offered_text(&why))?;
+        let remote = self.remote(&setup).await?;
+        let found = gio::spawn_blocking(move || remote.folders(&folder))
+            .await
+            .unwrap_or_else(|_| Err(std::io::Error::other("the listing failed")));
+        found.map_err(|err| match PullError::from(err) {
+            PullError::Nas(err) => nas_error_text(&err),
+            err => err.to_string(),
+        })
+    }
+
+    /// Where `setup`'s files come from, with the password from the keyring.
+    async fn remote(&self, setup: &Setup) -> Result<Box<dyn RemoteLibrary>, String> {
+        Ok(match &setup.source {
             Source::Mounted(folder) => Box::new(MountedLibrary::new(folder.clone())),
             Source::WebDav {
                 address,
@@ -332,7 +377,11 @@ impl NasPull {
                     .map_err(|err| nas_error_text(&err))?;
                 Box::new(DavLibrary::new(dav, folder))
             }
-        };
+        })
+    }
+
+    async fn puller(&self, setup: &Setup) -> Result<(Puller, Arc<AtomicBool>), String> {
+        let remote = self.remote(setup).await?;
         let target = FolderTarget::with_remover(setup.target.clone(), |path| {
             gio::File::for_path(path)
                 .trash(gio::Cancellable::NONE)
@@ -345,6 +394,7 @@ impl NasPull {
         let stop = Arc::new(AtomicBool::new(false));
         let mut puller = Puller::new(remote, Box::new(target), record, stop.clone());
         puller.missing = setup.missing.clone();
+        puller.left_out = self.left_out();
         Ok((puller, stop))
     }
 

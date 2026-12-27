@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use jewelcase_nas::pull::RemoteLibrary;
 use jewelcase_nas::{
     DavError, DavLibrary, FolderTarget, MountedLibrary, PullError, PulledFiles, Puller, WebDav,
 };
@@ -915,6 +916,61 @@ fn an_empty_music_folder_here_is_asked_about() {
     assert_eq!(puller.plan().unwrap_err(), PullError::EmptyHere(1));
     puller.refill = true;
     assert_eq!(pull(&puller).downloaded, 1);
+}
+
+/// Folders left out aren't asked for, and what was pulled from them before
+/// is neither offered for removal nor kept up to date.
+#[test]
+fn folders_left_out_are_passed_over() {
+    for refuse_infinity in [None, Some(403)] {
+        let nas = stand_in(
+            Behaviour {
+                refuse_infinity,
+                ..Behaviour::default()
+            },
+            false,
+        );
+        put(&nas.root, "Pop/a.flac", b"one", DEC_3);
+        put(&nas.root, "Talk/Old/b.flac", b"two", DEC_3);
+        put(&nas.root, "Talk/New/c.flac", b"three", DEC_3);
+        put(&nas.root, "Talk/Newer/d.flac", b"four", DEC_3);
+        let here = Here::new();
+        assert_eq!(pull(&here.puller(&nas, "")).downloaded, 4);
+
+        put(&nas.root, "Talk/New/c.flac", b"three, new", DEC_3 + 60);
+        fs::remove_file(nas.root.join("Music/Talk/New").join("c.flac")).unwrap();
+        put(&nas.root, "Talk/New/e.flac", b"five", DEC_3);
+        nas.seen.lock().unwrap().clear();
+        let mut puller = here.puller(&nas, "");
+        puller.left_out = vec!["Talk/New".to_owned()];
+        let plan = puller.plan().unwrap();
+        assert_eq!((plan.up_to_date, plan.nothing_to_do()), (3, true));
+        assert!(plan.gone.is_empty());
+        if refuse_infinity.is_some() {
+            let seen = nas.seen.lock().unwrap();
+            assert!(seen.iter().all(|s| !s.1.contains("/Talk/New/")), "{seen:?}");
+        }
+        // Taken in again: what changed meanwhile comes.
+        let plan = here.puller(&nas, "").plan().unwrap();
+        assert_eq!((plan.download.len(), plan.gone.len()), (1, 1));
+    }
+}
+
+#[test]
+fn the_nas_s_folders_are_listed_one_level_at_a_time() {
+    let nas = stand_in(Behaviour::default(), false);
+    for path in ["b/x/1.flac", "A/2.flac", ".hidden/3.flac", "c.flac"] {
+        put(&nas.root, path, b"x", DEC_3);
+    }
+    let dav = WebDav::new(&nas.address, USER, PASSWORD, "").unwrap();
+    let webdav = DavLibrary::new(dav, "Music");
+    let mounted = MountedLibrary::new(nas.root.join("Music"));
+    let both: [&dyn RemoteLibrary; 2] = [&webdav, &mounted];
+    for library in both {
+        assert_eq!(library.folders("").unwrap(), ["A", "b"]);
+        assert_eq!(library.folders("b").unwrap(), ["x"]);
+        assert!(library.folders("b/x").unwrap().is_empty());
+    }
 }
 
 /// A memory card with FAT: names it refuses, and folders that differ only in

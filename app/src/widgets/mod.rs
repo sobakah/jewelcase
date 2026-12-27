@@ -12,6 +12,7 @@ mod identify_dialog;
 mod list_card;
 mod lyrics_view;
 mod mini_player;
+pub mod nas_folders;
 pub mod new_releases;
 pub mod panel_resizer;
 mod player_view;
