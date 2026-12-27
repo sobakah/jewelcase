@@ -240,6 +240,7 @@ All notable changes to Jewelcase are documented here. The format follows
 - Changing *Shuffle Albums* no longer turns on shuffle on the Spotify device that plays.
 - When the last song of the queue can't be played, the player shows the song that Play
   starts next.
+- Songs playing on a Spotify device are matched with your library again after a scan.
 
 ## [1.4.2] — 2026-12-16
 

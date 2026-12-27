@@ -2,6 +2,7 @@
 //! shows what a device plays and its buttons control it.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gettextrs::{gettext, ngettext};
@@ -11,7 +12,7 @@ use gtk::subclass::prelude::*;
 use jewelcase_core::db::{SpotifyVersion, StreamInfo, Track};
 use jewelcase_core::library::TrackRecord;
 use jewelcase_core::library::tags::TrackTags;
-use jewelcase_core::matching::{Confidence, RemoteTrack};
+use jewelcase_core::matching::{Confidence, MatchIndex, RemoteTrack};
 use jewelcase_core::queue::RepeatMode;
 use jewelcase_spotify::{Device, Error, PlayRequest};
 
@@ -63,8 +64,10 @@ pub struct RemoteState {
     playing: bool,
     poll: Option<glib::SourceId>,
     volume_timer: Option<glib::SourceId>,
-    /// Spotify URI → library song, once looked up.
+    /// Spotify URI → library song, once looked up in `index`.
     matches: HashMap<String, Option<i64>>,
+    /// The library as indexed for `matches`; a new one after each scan.
+    index: Option<Rc<MatchIndex>>,
     /// Covers to download, by URL, the most wanted first.
     covers_wanted: VecDeque<String>,
     /// Covers being downloaded, by URL.
@@ -597,12 +600,19 @@ impl Spotify {
         tracks: &[jewelcase_spotify::Track],
     ) -> Vec<TrackObject> {
         let library = JewelcaseApplication::get().library();
+        let index = library.match_index();
+        {
+            let mut remote = self.imp().remote.borrow_mut();
+            if remote.index.as_ref().is_none_or(|i| !Rc::ptr_eq(i, &index)) {
+                remote.matches.clear();
+                remote.index = Some(index.clone());
+            }
+        }
         let unknown: Vec<&jewelcase_spotify::Track> = tracks
             .iter()
             .filter(|t| !self.imp().remote.borrow().matches.contains_key(&t.uri))
             .collect();
         if !unknown.is_empty() {
-            let index = library.match_index();
             let found: Vec<(String, Option<i64>)> = unknown
                 .iter()
                 .map(|track| {
