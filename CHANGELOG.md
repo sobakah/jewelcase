@@ -232,6 +232,8 @@ All notable changes to Jewelcase are documented here. The format follows
   clicks, ✕ and dragging in the queue hit another song after them.
 - An album started on a Spotify device no longer begins in the middle of its first song
   after a restart.
+- Moving the progress bar while a Spotify song is still starting takes effect, and the
+  bar no longer jumps to the start for a moment.
 
 ## [1.4.2] — 2026-12-16
 

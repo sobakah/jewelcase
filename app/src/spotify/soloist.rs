@@ -238,6 +238,25 @@ impl SoloistState {
             self.position = Some(Position::at_start());
         }
     }
+
+    /// Where the song is: until it has started, where it will.
+    fn now(&self) -> u64 {
+        if self.started {
+            self.position.map_or(0, |p| p.now())
+        } else {
+            self.seek_after_start.unwrap_or(0)
+        }
+    }
+
+    /// A seek while Jewelcase's song is still starting: it starts there.
+    /// Sent now, it would move whatever Soloist plays until then.
+    fn seek_before_start(&mut self, ms: u64) -> bool {
+        let starting = self.wanted.is_some() && !self.started;
+        if starting {
+            self.seek_after_start = (ms > 0).then_some(ms);
+        }
+        starting
+    }
 }
 
 /// How long a chosen repeat mode wins over Soloist's reports.
@@ -1355,6 +1374,7 @@ impl Spotify {
             let state = &mut stream.soloist;
             state.pending = None;
             state.started = false;
+            state.seek_after_start = None;
             state.end_generation += 1;
             state.quiet_until = Some(std::time::Instant::now() + QUIET);
             Self::forget_queued(state);
@@ -1366,6 +1386,9 @@ impl Spotify {
     }
 
     pub(super) fn soloist_seek(&self, ms: u64) {
+        if self.imp().stream.borrow_mut().soloist.seek_before_start(ms) {
+            return;
+        }
         // Back from the muted last moment: heard again.
         self.restore_volume();
         if let Some(soloist) = self.soloist() {
@@ -1391,12 +1414,7 @@ impl Spotify {
     }
 
     pub(super) fn soloist_position(&self) -> u64 {
-        let state = &self.imp().stream.borrow().soloist;
-        if state.started {
-            state.position.map_or(0, |p| p.now())
-        } else {
-            0
-        }
+        self.imp().stream.borrow().soloist.now()
     }
 
     /// Soloist's own name in device lists, so Play On… doesn't offer it.
@@ -1766,6 +1784,25 @@ mod tests {
         });
         state.our_song_started(true);
         assert!(state.position.is_some_and(|p| p.now() >= 5_000));
+    }
+
+    /// A restored song at 2:30 showed 0:00 until Soloist played it, and a
+    /// seek in that time was lost.
+    #[test]
+    fn a_seek_before_the_start_is_where_the_song_starts() {
+        let mut state = SoloistState {
+            wanted: Some("spotify:track:a".into()),
+            seek_after_start: Some(150_000),
+            ..SoloistState::default()
+        };
+        assert_eq!(state.now(), 150_000);
+        assert!(state.seek_before_start(60_000));
+        assert_eq!(state.now(), 60_000);
+        state.our_song_started(false);
+        assert!(!state.seek_before_start(90_000));
+        assert_eq!(state.seek_after_start, Some(60_000));
+        // Someone else's music, through the receiver: seeks go to it.
+        assert!(!SoloistState::default().seek_before_start(1_000));
     }
 
     #[test]
