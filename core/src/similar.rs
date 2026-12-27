@@ -11,7 +11,6 @@ use rand::seq::SliceRandom;
 #[derive(Debug, Clone, PartialEq)]
 pub struct SongFeatures {
     pub track_id: i64,
-    pub album_id: Option<i64>,
     /// The album artist (lowercase), for "same artist".
     pub artist: Option<String>,
     /// Lowercase genres.
@@ -184,7 +183,6 @@ mod tests {
     fn song(id: i64, genres: &[&str], bpm: Option<f64>, sound: Option<Vec<f32>>) -> SongFeatures {
         SongFeatures {
             track_id: id,
-            album_id: Some(id * 10),
             artist: Some(format!("artist {}", id % 2)),
             genres: genres.iter().map(|g| (*g).to_owned()).collect(),
             bpm,

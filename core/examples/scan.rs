@@ -1,7 +1,7 @@
 //! Scans folders into a throwaway database and prints albums and artists.
 //! `cargo run -p jewelcase-core --example scan -- DB_PATH COVER_DIR FOLDER...`
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use jewelcase_core::db::Database;
 use jewelcase_core::library::artists::{AlbumRole, Aliases};
@@ -17,7 +17,9 @@ fn main() {
     let folders: Vec<PathBuf> = args.collect();
     let mut db = Database::open(&db_path).expect("open database");
     let covers = CoverCache::new(cover_dir);
-    let aliases = Aliases::from_lyrembed();
+    let aliases = Aliases::list_from_program(Path::new("lyrembed"))
+        .map(|text| Aliases::parse_lyrembed(&text))
+        .unwrap_or_default();
     let start = std::time::Instant::now();
     let summary = scan(&mut db, &folders, &aliases, &covers, true, &|_| {}).expect("scan");
     println!("{summary:?} in {:?}", start.elapsed());

@@ -463,7 +463,7 @@ impl Client {
     }
 
     /// The ISRCs of a release's songs (one request): (disc, track
-    /// number, ISRC), the first ISRC of each recording.
+    /// number, ISRC), all of each recording.
     pub fn release_isrcs(&self, release_mbid: &str) -> Result<Vec<(u32, u32, String)>> {
         let json = self.musicbrainz(
             &format!("release/{release_mbid}"),
@@ -667,7 +667,6 @@ pub fn artist_from_release(release: &Value, name: &str) -> Option<String> {
     }
 }
 
-/// The single item of a Wikidata search, or None (none, or ambiguous).
 /// The similar artists ListenBrainz lists for `mbid` (its own entry left
 /// out), closest first.
 pub fn parse_similar_artists(json: &Value, mbid: &str) -> Vec<(String, i64)> {
@@ -744,6 +743,7 @@ pub fn spotify_id_search(spotify_id: &str) -> Option<String> {
         .then(|| format!("haswbstatement:P1902={spotify_id}"))
 }
 
+/// The single item of a Wikidata search, or None (none, or ambiguous).
 pub fn parse_wikidata_search(json: &Value) -> Option<String> {
     let hits = json.pointer("/query/search")?.as_array()?;
     match hits.as_slice() {

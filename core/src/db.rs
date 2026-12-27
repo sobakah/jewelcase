@@ -221,7 +221,7 @@ pub struct ArtistMeta {
     pub website: Option<String>,
     pub bio: Option<String>,
     pub portrait_key: Option<String>,
-    /// "local", "fanart.tv" or "wikimedia".
+    /// "local", "wikimedia", "spotify" or "deezer".
     pub portrait_source: Option<String>,
     pub portrait_attribution: Option<String>,
     pub custom_portrait_key: Option<String>,
@@ -305,7 +305,6 @@ impl SearchResults {
     }
 }
 
-/// A file found by the scanner, with its stat data and tags.
 /// Lyrics LRCLIB gave for a Spotify song, or that it had none.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OnlineLyricsRow {
@@ -316,6 +315,7 @@ pub struct OnlineLyricsRow {
     pub instrumental: bool,
 }
 
+/// A file found by the scanner, with its stat data and tags.
 #[derive(Debug, Clone)]
 pub struct ScannedFile {
     pub path: PathBuf,
@@ -521,8 +521,7 @@ impl Database {
         Ok(())
     }
 
-    /// Cached online lyrics of a Spotify song: (checked, found, synced,
-    /// plain, instrumental).
+    /// Cached online lyrics of a Spotify song.
     pub fn online_lyrics(&self, uri: &str) -> Result<Option<OnlineLyricsRow>> {
         Ok(self
             .conn
@@ -605,7 +604,6 @@ impl Database {
             "SELECT cover_key FROM album",
             "SELECT custom_cover_key FROM playlist",
             "SELECT spotify_cover_key FROM playlist",
-            "SELECT cover_key FROM stream_track",
         ] {
             let mut stmt = self.conn.prepare(sql)?;
             for key in stmt.query_map([], |row| row.get::<_, Option<String>>(0))? {
@@ -1728,8 +1726,6 @@ impl Database {
         Ok(())
     }
 
-    /// Each album's genres from its songs' tags, most common first. Case
-    /// variants count as one ("K-Pop", "K-POP"); the most used spelling wins.
     /// Each album's barcode (from its songs' tags), to recognize albums
     /// on Spotify (§9.8).
     pub fn album_barcodes(&self) -> Result<HashMap<i64, String>> {
@@ -1743,6 +1739,8 @@ impl Database {
             .map_err(Into::into)
     }
 
+    /// Each album's genres from its songs' tags, most common first. Case
+    /// variants count as one ("K-Pop", "K-POP"); the most used spelling wins.
     pub fn album_genres(&self) -> Result<HashMap<i64, Vec<String>>> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT album_id, genres FROM track WHERE album_id IS NOT NULL AND genres != ''",
@@ -1945,7 +1943,7 @@ impl Database {
     /// Every song's features for similarity (§7).
     pub fn similarity_features(&self) -> Result<Vec<crate::similar::SongFeatures>> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT t.id, t.album_id, coalesce(nullif(t.album_artist, ''), t.artist),
+            "SELECT t.id, coalesce(nullif(t.album_artist, ''), t.artist),
                     t.genres, t.bpm, a.bpm, a.features
              FROM track t
              LEFT JOIN analysis a ON a.key = t.content_key AND a.failed = 0
@@ -1954,14 +1952,13 @@ impl Database {
         stmt.query_map(
             params![i64::from(crate::analysis::FEATURES_VERSION)],
             |row| {
-                let tag_bpm: Option<f64> = row.get(4)?;
-                let detected: Option<f64> = row.get(5)?;
-                let sound: Option<Vec<u8>> = row.get(6)?;
+                let tag_bpm: Option<f64> = row.get(3)?;
+                let detected: Option<f64> = row.get(4)?;
+                let sound: Option<Vec<u8>> = row.get(5)?;
                 Ok(crate::similar::SongFeatures {
                     track_id: row.get(0)?,
-                    album_id: row.get(1)?,
-                    artist: row.get::<_, Option<String>>(2)?.map(|a| a.to_lowercase()),
-                    genres: split_list(row.get::<_, Option<String>>(3)?.unwrap_or_default())
+                    artist: row.get::<_, Option<String>>(1)?.map(|a| a.to_lowercase()),
+                    genres: split_list(row.get::<_, Option<String>>(2)?.unwrap_or_default())
                         .into_iter()
                         .map(|g| g.trim().to_lowercase())
                         .collect(),
@@ -2483,7 +2480,6 @@ fn artist(row: &Row) -> rusqlite::Result<Artist> {
     })
 }
 
-/// Deletes rows of `table` whose ID isn't in `keep`.
 /// A song's album, its place in it and its disc, as stored.
 type AlbumLink = (Option<i64>, Option<i64>, Option<i64>);
 /// An artist row as `replace_library` compares it: ID, name, sort name,
@@ -2569,6 +2565,7 @@ fn sync_links<T: PartialEq + Ord + Clone>(
     Ok(())
 }
 
+/// Deletes rows of `table` whose ID isn't in `keep`.
 fn delete_except(tx: &rusqlite::Transaction, table: &str, keep: &HashSet<i64>) -> Result<()> {
     let stale: Vec<i64> = {
         let mut stmt = tx.prepare(&format!("SELECT id FROM {table}"))?;

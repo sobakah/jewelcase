@@ -106,13 +106,6 @@ impl Aliases {
         }
     }
 
-    /// Runs `<program> --list-aliases`; empty if that fails.
-    pub fn from_program(program: &std::path::Path) -> Self {
-        Self::list_from_program(program)
-            .map(|text| Self::parse_lyrembed(&text))
-            .unwrap_or_default()
-    }
-
     /// lyrembed's aliases (`text`, as `--list-aliases` prints them),
     /// remembered in `cache`; when lyrembed can't be asked (`None`: not
     /// found, failing), the last list it gave. Artists are identified by
@@ -144,15 +137,6 @@ impl Aliases {
             .collect()
     }
 
-    /// `lyrembed` from `PATH`.
-    pub fn from_lyrembed() -> Self {
-        Self::from_program(std::path::Path::new("lyrembed"))
-    }
-
-    pub fn len(&self) -> usize {
-        self.canonical.len()
-    }
-
     /// Changes when the aliases do (artists are identified by them).
     pub fn fingerprint(&self) -> u64 {
         use std::hash::{Hash, Hasher};
@@ -161,10 +145,6 @@ impl Aliases {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         pairs.hash(&mut hasher);
         hasher.finish()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.canonical.is_empty()
     }
 
     /// The identity of a name: lowercase, with aliases resolved.
@@ -523,7 +503,7 @@ mod tests {
         ];
         let aliases = Aliases::parse_lyrembed(&Aliases::groups_to_text(&groups));
         assert_eq!(aliases.identity("방탄소년단"), aliases.identity("bts"));
-        assert_eq!(aliases.len(), 3);
+        assert_eq!(aliases.canonical.len(), 3);
     }
 
     use super::*;
@@ -568,7 +548,7 @@ mod tests {
             "tomorrow x together"
         );
         assert_eq!(aliases.identity("Adele"), "adele");
-        assert_eq!(aliases.len(), 5);
+        assert_eq!(aliases.canonical.len(), 5);
         assert_eq!(
             aliases.spellings("txt"),
             ["TOMORROW X TOGETHER", "TXT", "투모로우바이투게더"]

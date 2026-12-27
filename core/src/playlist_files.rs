@@ -44,13 +44,6 @@ impl Format {
             _ => Self::M3u8,
         }
     }
-
-    pub fn extension(self) -> &'static str {
-        match self {
-            Self::M3u8 => "m3u8",
-            Self::Xspf => "xspf",
-        }
-    }
 }
 
 /// Reads a playlist file: its name (the XSPF title or the file name) and
@@ -137,15 +130,13 @@ pub fn parse_xspf(
     let mut entries = Vec::new();
     let mut title = None;
     let mut current: Option<Entry> = None;
-    let mut element = String::new();
     // Text and entity references (`&amp;`) arrive as separate events.
     let mut value = String::new();
     loop {
         match reader.read_event() {
             Ok(Event::Start(start)) => {
-                element = String::from_utf8_lossy(start.local_name().as_ref()).into_owned();
                 value.clear();
-                if element == "track" {
+                if start.local_name().as_ref() == b"track" {
                     current = Some(Entry::default());
                 }
             }
@@ -178,7 +169,6 @@ pub fn parse_xspf(
                     _ => {}
                 }
                 value.clear();
-                element.clear();
             }
             Ok(Event::Eof) => break,
             Err(err) => return Err(PlaylistFileError::Xml(err.to_string())),

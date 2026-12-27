@@ -76,10 +76,6 @@ impl CoverCache {
         self
     }
 
-    pub fn dir(&self) -> &Path {
-        &self.dir
-    }
-
     /// The folder a key's files are in.
     fn dir_for(&self, key: &str) -> &Path {
         match &self.chosen_dir {
