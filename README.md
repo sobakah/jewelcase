@@ -32,7 +32,7 @@ Songs you own play from your files, also inside Spotify playlists. Songs you don
 **Spotify**
 
 - Jewelcase finds which of your files a Spotify song is, and plays that.
-- Saved albums, followed artists and your Liked Songs appear beside your library. *Add to Playlist…* also adds songs to Liked Songs and takes them out again.
+- Saved albums, followed artists and your Liked Songs appear beside your library. Songs can be added to Liked Songs and taken out again as in your other playlists.
 - New releases of artists you follow are listed under the bell in the header bar, if you allow online lookups.
 
 **More**

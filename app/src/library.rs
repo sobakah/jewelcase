@@ -1513,7 +1513,7 @@ impl Library {
     }
 
     pub fn remove_playlist_item(&self, id: i64, item: i64) {
-        if self.refuse_read_only(id) || self.refuse_while_sending(id) {
+        if self.refuse_song_change(id) || self.refuse_while_sending(id) {
             return;
         }
         let uri = self

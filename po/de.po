@@ -373,36 +373,36 @@ msgstr "{} ist leer. Ist der Datenträger verbunden?"
 msgid "Stopped. The next pull goes on from there."
 msgstr "Angehalten. Das nächste Kopieren macht dort weiter."
 
-#: app/src/player.rs:610
+#: app/src/player.rs:697
 msgid "Added to the queue"
 msgstr "Zur Warteschlange hinzugefügt"
 
 #. Translators: {} is a song title.
-#: app/src/player.rs:1570
+#: app/src/player.rs:1663
 msgid "“{}” is only on Spotify; turn on streaming in Preferences to play it"
 msgstr ""
 "„{}“ gibt es nur auf Spotify; schalte zum Wiedergeben das Streaming in den "
 "Einstellungen ein"
 
 #. Translators: {} is a song title.
-#: app/src/player.rs:1947
+#: app/src/player.rs:2094
 msgid "“{}” can't be played"
 msgstr "„{}“ kann nicht wiedergegeben werden"
 
-#: app/src/player.rs:1973
+#: app/src/player.rs:2120
 msgid "Spotify streaming can't play songs right now; Jewelcase stopped"
 msgstr ""
 "Über Spotify lassen sich gerade keine Titel streamen; Jewelcase hat "
 "angehalten"
 
-#: app/src/player.rs:1975
+#: app/src/player.rs:2122
 msgid "Several songs in a row can't be played; Jewelcase stopped"
 msgstr ""
 "Mehrere Titel hintereinander lassen sich nicht abspielen; Jewelcase hat "
 "angehalten"
 
 #. Translators: {} is a number of songs.
-#: app/src/player.rs:2235
+#: app/src/player.rs:2383
 msgid "{} songs in the queue are no longer in the library"
 msgstr "{} Titel der Warteschlange sind nicht mehr in der Bibliothek"
 
@@ -496,15 +496,15 @@ msgstr ""
 #: app/src/preferences_dialog.rs:1228 app/src/spotify/preferences.rs:608
 #: app/src/spotify/soloistd_prefs.rs:543 app/src/spotify/sync.rs:1950
 #: app/src/storage.rs:420 app/src/storage.rs:480 app/src/tools.rs:667
-#: app/src/widgets/playlist_panel.rs:2076
-#: app/src/widgets/playlist_panel.rs:2168
-#: app/src/widgets/playlist_panel.rs:2198
-#: app/src/widgets/playlist_panel.rs:2898 app/src/widgets/playlist_picker.rs:58
+#: app/src/widgets/playlist_panel.rs:2072
+#: app/src/widgets/playlist_panel.rs:2164
+#: app/src/widgets/playlist_panel.rs:2194
+#: app/src/widgets/playlist_panel.rs:2875 app/src/widgets/playlist_picker.rs:58
 #: app/src/widgets/playlist_picker.rs:102
 msgid "_Cancel"
 msgstr "_Abbrechen"
 
-#: app/src/preferences_dialog.rs:825 app/src/widgets/playlist_panel.rs:2077
+#: app/src/preferences_dialog.rs:825 app/src/widgets/playlist_panel.rs:2073
 msgid "_Delete"
 msgstr "_Löschen"
 
@@ -1014,40 +1014,40 @@ msgstr "Du folgst {} jetzt auf Spotify"
 msgid "Unfollowed {} on Spotify"
 msgstr "Du folgst {} auf Spotify nicht mehr"
 
-#: app/src/spotify/library.rs:395 app/src/spotify/sync.rs:2216
+#: app/src/spotify/library.rs:396 app/src/spotify/sync.rs:2216
 msgid "Not connected to Spotify; connect in Preferences."
 msgstr "Nicht mit Spotify verbunden; verbinde dich in den Einstellungen."
 
-#: app/src/spotify/library.rs:896
+#: app/src/spotify/library.rs:897
 msgid "Spotify needs you to connect again to allow this"
 msgstr "Um das zu erlauben, musst du dich erneut mit Spotify verbinden"
 
-#: app/src/spotify/library.rs:897 app/src/widgets/sectioned_grid.rs:1529
+#: app/src/spotify/library.rs:898 app/src/widgets/sectioned_grid.rs:1529
 msgid "_Connect Again"
 msgstr "_Erneut verbinden"
 
-#: app/src/spotify/mod.rs:246
+#: app/src/spotify/mod.rs:249
 msgid "Enter your Spotify client ID first"
 msgstr "Gib zuerst deine Client-ID von Spotify ein"
 
 #. Translators: {} is a port number.
-#: app/src/spotify/mod.rs:258 app/src/spotify/stream.rs:301
+#: app/src/spotify/mod.rs:261 app/src/spotify/stream.rs:297
 msgid "Port {} is in use; close what uses it and try again"
 msgstr ""
 "Port {} ist belegt; schließe das Programm, das ihn nutzt, und versuche es "
 "erneut"
 
-#: app/src/spotify/mod.rs:315 app/src/spotify/mod.rs:397
-#: app/src/spotify/mod.rs:413
+#: app/src/spotify/mod.rs:318 app/src/spotify/mod.rs:400
+#: app/src/spotify/mod.rs:416
 msgid "Couldn't connect to Spotify"
 msgstr "Verbindung zu Spotify fehlgeschlagen"
 
 #. Translators: {} is a Spotify account name.
-#: app/src/spotify/mod.rs:441
+#: app/src/spotify/mod.rs:444
 msgid "Connected to Spotify as {}"
 msgstr "Mit Spotify verbunden als {}"
 
-#: app/src/spotify/mod.rs:452
+#: app/src/spotify/mod.rs:455
 msgid ""
 "The Spotify login couldn't be saved in the keyring; connect again after a "
 "restart"
@@ -1055,7 +1055,7 @@ msgstr ""
 "Die Anmeldung bei Spotify konnte nicht im Schlüsselbund gespeichert werden; "
 "verbinde dich nach einem Neustart erneut"
 
-#: app/src/spotify/mod.rs:551
+#: app/src/spotify/mod.rs:554
 msgid "The Spotify login expired; connect again in Preferences"
 msgstr ""
 "Die Anmeldung bei Spotify ist abgelaufen; verbinde dich in den Einstellungen "
@@ -1342,45 +1342,45 @@ msgid "_Disconnect"
 msgstr "_Trennen"
 
 #. Translators: {} is a song title.
-#: app/src/spotify/remote.rs:185
+#: app/src/spotify/remote.rs:193
 msgid "“{}” isn't on Spotify"
 msgstr "„{}“ gibt es nicht auf Spotify"
 
 #. Translators: {} is a song title.
-#: app/src/spotify/remote.rs:191
+#: app/src/spotify/remote.rs:199
 msgid "“{}” isn't on Spotify; skipped"
 msgstr "„{}“ gibt es nicht auf Spotify; übersprungen"
 
-#: app/src/spotify/remote.rs:279
+#: app/src/spotify/remote.rs:287
 msgid "Added {n} song to the queue on {device}"
 msgid_plural "Added {n} songs to the queue on {device}"
 msgstr[0] "{n} Titel zur Warteschlange auf {device} hinzugefügt"
 msgstr[1] "{n} Titel zur Warteschlange auf {device} hinzugefügt"
 
-#: app/src/spotify/remote.rs:290
+#: app/src/spotify/remote.rs:298
 msgid "{} song isn't on Spotify"
 msgid_plural "{} songs aren't on Spotify"
 msgstr[0] "{} Titel gibt es nicht auf Spotify"
 msgstr[1] "{} Titel gibt es nicht auf Spotify"
 
-#: app/src/spotify/remote.rs:327 app/src/spotify/remote.rs:342
+#: app/src/spotify/remote.rs:335 app/src/spotify/remote.rs:350
 msgid "The playlist couldn't be played on Spotify"
 msgstr "Die Playlist konnte nicht auf Spotify wiedergegeben werden"
 
-#: app/src/spotify/remote.rs:895
+#: app/src/spotify/remote.rs:902
 msgid "Controlling devices needs Spotify Premium"
 msgstr "Zum Steuern von Geräten wird Spotify Premium benötigt"
 
 #. Translators: {} is a device name, e.g. "Kitchen".
-#: app/src/spotify/remote.rs:898
+#: app/src/spotify/remote.rs:905
 msgid "“{}” isn't available any more"
 msgstr "„{}“ ist nicht mehr verfügbar"
 
-#: app/src/spotify/remote.rs:900
+#: app/src/spotify/remote.rs:907
 msgid "Spotify doesn't allow this right now"
 msgstr "Spotify erlaubt das gerade nicht"
 
-#: app/src/spotify/remote.rs:901
+#: app/src/spotify/remote.rs:908
 msgid "Couldn't reach Spotify"
 msgstr "Spotify ist nicht erreichbar"
 
@@ -1593,17 +1593,42 @@ msgstr "Das Verknüpfen hat nicht geklappt; siehe das Protokoll"
 msgid "soloistd Log"
 msgstr "Protokoll von soloistd"
 
-#: app/src/spotify/stream.rs:356
+#: app/src/spotify/stream.rs:111
+msgid "Spotify is still connecting; try again in a moment"
+msgstr "Spotify verbindet sich noch; versuche es gleich noch einmal"
+
+#: app/src/spotify/stream.rs:113
+msgid ""
+"This song is only on Spotify; turn on streaming in Preferences, or choose a "
+"device under Play On…"
+msgstr ""
+"Diesen Titel gibt es nur auf Spotify; schalte das Streaming in den "
+"Einstellungen ein oder wähle ein Gerät unter „Wiedergeben auf …“"
+
+#: app/src/spotify/stream.rs:117
+msgid ""
+"This song is only on Spotify; choose a device under Play On… to play it there"
+msgstr ""
+"Diesen Titel gibt es nur auf Spotify; wähle unter „Wiedergeben auf …“ ein "
+"Gerät, um ihn dort wiederzugeben"
+
+#: app/src/spotify/stream.rs:124
+msgid "{} song is only on Spotify and is skipped"
+msgid_plural "{} songs are only on Spotify and are skipped"
+msgstr[0] "{} Titel gibt es nur auf Spotify; er wird übersprungen"
+msgstr[1] "{} Titel gibt es nur auf Spotify; sie werden übersprungen"
+
+#: app/src/spotify/stream.rs:352
 msgid "Couldn't log in for streaming"
 msgstr "Anmeldung für das Streaming fehlgeschlagen"
 
-#: app/src/spotify/stream.rs:416
+#: app/src/spotify/stream.rs:412
 msgid "Songs that aren't in your library now play from Spotify"
 msgstr ""
 "Titel, die nicht in deiner Bibliothek sind, werden jetzt von Spotify "
 "wiedergegeben"
 
-#: app/src/spotify/stream.rs:429
+#: app/src/spotify/stream.rs:425
 msgid "Streaming from Spotify isn't working right now"
 msgstr "Das Streaming von Spotify funktioniert gerade nicht"
 
@@ -2426,8 +2451,8 @@ msgstr "Unbekannter Künstler"
 msgid "Less"
 msgstr "Weniger"
 
-#: app/src/widgets/artist_page.rs:288 app/src/widgets/playlist_panel.rs:2741
-#: app/src/widgets/popular_songs.rs:424 app/src/widgets/queue_view.rs:492
+#: app/src/widgets/artist_page.rs:288 app/src/widgets/playlist_panel.rs:2718
+#: app/src/widgets/popular_songs.rs:427 app/src/widgets/queue_view.rs:669
 msgid "More"
 msgstr "Mehr"
 
@@ -2548,7 +2573,7 @@ msgid_plural "Appears On ({})"
 msgstr[0] "Wirkt mit bei ({})"
 msgstr[1] "Wirkt mit bei ({})"
 
-#: app/src/widgets/artist_page.rs:1241 app/src/widgets/playlist_panel.rs:2000
+#: app/src/widgets/artist_page.rs:1241 app/src/widgets/playlist_panel.rs:1996
 msgid "Images"
 msgstr "Bilder"
 
@@ -2556,7 +2581,7 @@ msgstr "Bilder"
 msgid "Choose Artist Image"
 msgstr "Künstlerbild wählen"
 
-#: app/src/widgets/artist_page.rs:1271 app/src/widgets/playlist_panel.rs:2020
+#: app/src/widgets/artist_page.rs:1271 app/src/widgets/playlist_panel.rs:2016
 msgid "This image can't be used"
 msgstr "Dieses Bild kann nicht verwendet werden"
 
@@ -2791,11 +2816,11 @@ msgstr "Zufallswiedergabe: Alben"
 msgid "Mixing in similar songs"
 msgstr "Ähnliche Titel werden eingestreut"
 
-#: app/src/widgets/mod.rs:328 app/src/widgets/playlist_panel.rs:1515
+#: app/src/widgets/mod.rs:347 app/src/widgets/playlist_panel.rs:1515
 msgid "Plays from Spotify"
 msgstr "Wird von Spotify wiedergegeben"
 
-#: app/src/widgets/mod.rs:345 app/src/widgets/popular_songs.rs:319
+#: app/src/widgets/mod.rs:364 app/src/widgets/popular_songs.rs:306
 msgid "Spotify can’t be asked right now"
 msgstr "Spotify kann gerade nicht gefragt werden"
 
@@ -2850,7 +2875,7 @@ msgid "Lyrics"
 msgstr "Liedtexte"
 
 #: app/src/widgets/player_view.rs:648 app/src/widgets/queue_view.rs:84
-#: app/src/widgets/queue_view.rs:301
+#: app/src/widgets/queue_view.rs:315
 msgid "Queue"
 msgstr "Warteschlange"
 
@@ -2909,7 +2934,7 @@ msgid "Choose _Image File…"
 msgstr "_Bilddatei wählen …"
 
 #: app/src/widgets/playlist_cover_dialog.rs:136
-#: app/src/widgets/playlist_panel.rs:2005
+#: app/src/widgets/playlist_panel.rs:2001
 msgid "Choose Playlist Cover"
 msgstr "Cover der Playlist wählen"
 
@@ -2972,23 +2997,23 @@ msgstr[0] "{local} von {total} Titel wird aus deiner Bibliothek wiedergegeben"
 msgstr[1] ""
 "{local} von {total} Titeln werden aus deiner Bibliothek wiedergegeben"
 
-#: app/src/widgets/playlist_panel.rs:1306
+#: app/src/widgets/playlist_panel.rs:1307
 msgid "Rename"
 msgstr "Umbenennen"
 
-#: app/src/widgets/playlist_panel.rs:1316
+#: app/src/widgets/playlist_panel.rs:1317
 msgid "Sending…"
 msgstr "Wird gesendet …"
 
-#: app/src/widgets/playlist_panel.rs:1318
+#: app/src/widgets/playlist_panel.rs:1319
 msgid "_Done"
 msgstr "_Fertig"
 
-#: app/src/widgets/playlist_panel.rs:1379
+#: app/src/widgets/playlist_panel.rs:1380
 msgid "Empty Playlist"
 msgstr "Leere Playlist"
 
-#: app/src/widgets/playlist_panel.rs:1380
+#: app/src/widgets/playlist_panel.rs:1381
 msgid ""
 "Add songs with the + button above, or use “Add to Playlist…” on an album or "
 "song."
@@ -2996,11 +3021,11 @@ msgstr ""
 "Füge Titel mit dem Plus-Knopf oben hinzu oder über „Zu Playlist "
 "hinzufügen …“ bei einem Album oder Titel."
 
-#: app/src/widgets/playlist_panel.rs:1384
+#: app/src/widgets/playlist_panel.rs:1385
 msgid "None in Your Library"
 msgstr "Keine in deiner Bibliothek"
 
-#: app/src/widgets/playlist_panel.rs:1385
+#: app/src/widgets/playlist_panel.rs:1386
 msgid ""
 "None of this playlist’s songs play from your library. “Only Songs in My "
 "Library” in the sort menu shows them all again."
@@ -3042,65 +3067,65 @@ msgstr ""
 "Spotify zeigt die Titel dieser Playlist nicht an; sie kann in Soloist "
 "wiedergegeben werden (Einstellungen → Spotify → Streaming)"
 
-#: app/src/widgets/playlist_panel.rs:1875
+#: app/src/widgets/playlist_panel.rs:1871
 msgid "Sort and Filter (Filtered)"
 msgstr "Sortieren und filtern (gefiltert)"
 
-#: app/src/widgets/playlist_panel.rs:1877
+#: app/src/widgets/playlist_panel.rs:1873
 msgid "Sort and Filter"
 msgstr "Sortieren und filtern"
 
-#: app/src/widgets/playlist_panel.rs:1879
+#: app/src/widgets/playlist_panel.rs:1875
 #: app/src/widgets/playlist_picker.rs:265
 msgid "Sort"
 msgstr "Sortieren"
 
-#: app/src/widgets/playlist_panel.rs:1973
+#: app/src/widgets/playlist_panel.rs:1969
 msgid "_Rename"
 msgstr "_Umbenennen"
 
-#: app/src/widgets/playlist_panel.rs:2036
+#: app/src/widgets/playlist_panel.rs:2032
 msgid "Export Playlist"
 msgstr "Playlist exportieren"
 
-#: app/src/widgets/playlist_panel.rs:2051
+#: app/src/widgets/playlist_panel.rs:2047
 msgid "Playlist exported"
 msgstr "Playlist exportiert"
 
-#: app/src/widgets/playlist_panel.rs:2054
+#: app/src/widgets/playlist_panel.rs:2050
 msgid "The playlist couldn't be exported"
 msgstr "Die Playlist konnte nicht exportiert werden"
 
 #. Translators: {} is a playlist name.
-#: app/src/widgets/playlist_panel.rs:2066
+#: app/src/widgets/playlist_panel.rs:2062
 msgid "Delete “{}”?"
 msgstr "„{}“ löschen?"
 
-#: app/src/widgets/playlist_panel.rs:2068
+#: app/src/widgets/playlist_panel.rs:2064
 msgid "The songs stay in your library, and the playlist stays on Spotify."
 msgstr ""
 "Die Titel bleiben in deiner Bibliothek, und die Playlist bleibt auf Spotify."
 
-#: app/src/widgets/playlist_panel.rs:2070
+#: app/src/widgets/playlist_panel.rs:2066
 msgid "The songs stay in your library."
 msgstr "Die Titel bleiben in deiner Bibliothek."
 
 #. Translators: {} is a playlist name.
-#: app/src/widgets/playlist_panel.rs:2104
+#: app/src/widgets/playlist_panel.rs:2100
 msgid "{} (Copy)"
 msgstr "{} (Kopie)"
 
 #. Translators: {} is a playlist name.
-#: app/src/widgets/playlist_panel.rs:2110
+#: app/src/widgets/playlist_panel.rs:2106
 msgid "Created “{}”"
 msgstr "„{}“ angelegt"
 
 #. Translators: {} is a playlist name.
-#: app/src/widgets/playlist_panel.rs:2130
+#: app/src/widgets/playlist_panel.rs:2126
 msgid "Delete “{}” on Spotify?"
 msgstr "„{}“ auf Spotify löschen?"
 
-#: app/src/widgets/playlist_panel.rs:2131
+#: app/src/widgets/playlist_panel.rs:2127
 msgid ""
 "Spotify keeps deleted playlists for 90 days; you can restore it at "
 "spotify.com/account/recover-playlists. People who follow it keep it."
@@ -3109,43 +3134,43 @@ msgstr ""
 "account/recover-playlists kannst du sie wiederherstellen. Wer ihr folgt, "
 "behält sie."
 
-#: app/src/widgets/playlist_panel.rs:2134
+#: app/src/widgets/playlist_panel.rs:2130
 msgid "_Delete on Spotify"
 msgstr "Auf Spotify _löschen"
 
 #. Translators: {} is a playlist name.
-#: app/src/widgets/playlist_panel.rs:2139
+#: app/src/widgets/playlist_panel.rs:2135
 msgid "Unfollow “{}”?"
 msgstr "„{}“ nicht mehr folgen?"
 
-#: app/src/widgets/playlist_panel.rs:2140
+#: app/src/widgets/playlist_panel.rs:2136
 msgid "It leaves your Spotify library; you can follow it again in Spotify."
 msgstr ""
 "Sie verschwindet aus deiner Spotify-Bibliothek; in Spotify kannst du ihr "
 "wieder folgen."
 
-#: app/src/widgets/playlist_panel.rs:2141
+#: app/src/widgets/playlist_panel.rs:2137
 msgid "_Unfollow"
 msgstr "_Nicht mehr folgen"
 
-#: app/src/widgets/playlist_panel.rs:2149
+#: app/src/widgets/playlist_panel.rs:2145
 msgid "It stays in Jewelcase as a local playlist."
 msgstr "In Jewelcase bleibt sie als lokale Playlist."
 
-#: app/src/widgets/playlist_panel.rs:2160
+#: app/src/widgets/playlist_panel.rs:2156
 msgid "_Keep It in Jewelcase as a Local Playlist"
 msgstr "In Jewelcase als lokale Playlist _behalten"
 
-#: app/src/widgets/playlist_panel.rs:2177
+#: app/src/widgets/playlist_panel.rs:2173
 msgid "Changes are being sent to Spotify; try again in a moment"
 msgstr ""
 "Änderungen werden gerade an Spotify gesendet; versuche es gleich noch einmal"
 
-#: app/src/widgets/playlist_panel.rs:2190
+#: app/src/widgets/playlist_panel.rs:2186
 msgid "Stop Syncing with Spotify?"
 msgstr "Abgleich mit Spotify beenden?"
 
-#: app/src/widgets/playlist_panel.rs:2191
+#: app/src/widgets/playlist_panel.rs:2187
 msgid ""
 "The playlist stays here and on Spotify, but changes are no longer copied "
 "between them."
@@ -3153,11 +3178,11 @@ msgstr ""
 "Die Playlist bleibt hier und auf Spotify erhalten, aber Änderungen werden "
 "nicht mehr zwischen beiden übertragen."
 
-#: app/src/widgets/playlist_panel.rs:2199
+#: app/src/widgets/playlist_panel.rs:2195
 msgid "_Stop Syncing"
 msgstr "Abgleich _beenden"
 
-#: app/src/widgets/playlist_panel.rs:2475
+#: app/src/widgets/playlist_panel.rs:2467
 msgid ""
 "{} song is a file added in Spotify’s app that isn’t in your library; it’s "
 "skipped"
@@ -3171,7 +3196,7 @@ msgstr[1] ""
 "{} Titel sind in der Spotify-App hinzugefügte Dateien, die nicht in deiner "
 "Bibliothek sind; sie werden übersprungen"
 
-#: app/src/widgets/playlist_panel.rs:2485
+#: app/src/widgets/playlist_panel.rs:2477
 msgid "{} song can’t be streamed from Spotify and is skipped"
 msgid_plural "{} songs can’t be streamed from Spotify and are skipped"
 msgstr[0] ""
@@ -3179,116 +3204,91 @@ msgstr[0] ""
 msgstr[1] ""
 "{} Titel können nicht von Spotify gestreamt werden und werden übersprungen"
 
-#: app/src/widgets/playlist_panel.rs:2491
-msgid "{} song is only on Spotify and is skipped"
-msgid_plural "{} songs are only on Spotify and are skipped"
-msgstr[0] "{} Titel gibt es nur auf Spotify; er wird übersprungen"
-msgstr[1] "{} Titel gibt es nur auf Spotify; sie werden übersprungen"
-
-#: app/src/spotify/stream.rs:111
-msgid "Spotify is still connecting; try again in a moment"
-msgstr "Spotify verbindet sich noch; versuche es gleich noch einmal"
-
-#: app/src/widgets/playlist_panel.rs:2533
-msgid ""
-"This song is only on Spotify; turn on streaming in Preferences, or choose a "
-"device under Play On…"
-msgstr ""
-"Diesen Titel gibt es nur auf Spotify; schalte das Streaming in den "
-"Einstellungen ein oder wähle ein Gerät unter „Wiedergeben auf …“"
-
-#: app/src/widgets/playlist_panel.rs:2537
-msgid ""
-"This song is only on Spotify; choose a device under Play On… to play it there"
-msgstr ""
-"Diesen Titel gibt es nur auf Spotify; wähle unter „Wiedergeben auf …“ ein "
-"Gerät, um ihn dort wiederzugeben"
-
-#: app/src/widgets/playlist_panel.rs:2579
-msgid "Your Liked Songs on Spotify, read-only"
-msgstr "Deine Lieblingssongs auf Spotify, schreibgeschützt"
+#: app/src/widgets/playlist_panel.rs:2556
+msgid "Your Liked Songs on Spotify"
+msgstr "Deine Lieblingssongs auf Spotify"
 
 #. Translators: {} is a Spotify user name.
-#: app/src/widgets/playlist_panel.rs:2581
+#: app/src/widgets/playlist_panel.rs:2558
 msgid "Spotify playlist by {}"
 msgstr "Spotify-Playlist von {}"
 
 #. Translators: {} is a Spotify user name.
-#: app/src/widgets/playlist_panel.rs:2583
+#: app/src/widgets/playlist_panel.rs:2560
 msgid "Spotify playlist by {}, read-only"
 msgstr "Spotify-Playlist von {}, schreibgeschützt"
 
-#: app/src/widgets/playlist_panel.rs:2584
+#: app/src/widgets/playlist_panel.rs:2561
 msgid "Also on Spotify"
 msgstr "Auch auf Spotify"
 
-#: app/src/widgets/playlist_panel.rs:2587
+#: app/src/widgets/playlist_panel.rs:2564
 msgid "sending changes to Spotify…"
 msgstr "Änderungen werden an Spotify gesendet …"
 
-#: app/src/widgets/playlist_panel.rs:2590
+#: app/src/widgets/playlist_panel.rs:2567
 msgid "{} change waiting to be sent"
 msgid_plural "{} changes waiting to be sent"
 msgstr[0] "{} Änderung wartet auf das Senden"
 msgstr[1] "{} Änderungen warten auf das Senden"
 
 #. Translators: {} is "Song — Artist — Album" from the library.
-#: app/src/widgets/playlist_panel.rs:2635
+#: app/src/widgets/playlist_panel.rs:2612
 msgid "Play “{}” from your library?"
 msgstr "„{}“ aus deiner Bibliothek wiedergeben?"
 
 #. Translators: {} is "Song — Artist" on Spotify.
-#: app/src/widgets/playlist_panel.rs:2656
+#: app/src/widgets/playlist_panel.rs:2633
 msgid "On Spotify as “{}”?"
 msgstr "Auf Spotify als „{}“?"
 
-#: app/src/widgets/playlist_panel.rs:2688
+#: app/src/widgets/playlist_panel.rs:2665
 msgid "Yes"
 msgstr "Ja"
 
-#: app/src/widgets/playlist_panel.rs:2694
+#: app/src/widgets/playlist_panel.rs:2671
 msgid "No"
 msgstr "Nein"
 
-#: app/src/widgets/playlist_panel.rs:2769 app/src/widgets/popular_songs.rs:392
-#: app/src/widgets/queue_view.rs:538
+#: app/src/widgets/playlist_panel.rs:2746 app/src/widgets/popular_songs.rs:392
+#: app/src/widgets/queue_view.rs:715
 msgid "Play _Next"
 msgstr "Als _Nächstes wiedergeben"
 
-#: app/src/widgets/playlist_panel.rs:2780 app/src/widgets/popular_songs.rs:394
-#: app/src/widgets/queue_view.rs:551
+#: app/src/widgets/playlist_panel.rs:2757 app/src/widgets/popular_songs.rs:394
+#: app/src/widgets/queue_view.rs:728
 msgid "Add to _Playlist…"
 msgstr "Zu _Playlist hinzufügen …"
 
-#: app/src/widgets/playlist_panel.rs:2807
+#: app/src/widgets/playlist_panel.rs:2784
 msgid "_Use Song from Library…"
 msgstr "Titel aus der _Bibliothek verwenden …"
 
-#: app/src/widgets/playlist_panel.rs:2818
+#: app/src/widgets/playlist_panel.rs:2795
 msgid "_Match Automatically"
 msgstr "A_utomatisch zuordnen"
 
-#: app/src/widgets/playlist_panel.rs:2829
+#: app/src/widgets/playlist_panel.rs:2806
 msgid "Always Play from _Spotify"
 msgstr "Immer von Spotify wieder_geben"
 
-#: app/src/widgets/playlist_panel.rs:2845
-#: app/src/widgets/playlist_panel.rs:2867 app/src/widgets/queue_view.rs:574
-#: app/src/widgets/queue_view.rs:600
+#: app/src/widgets/playlist_panel.rs:2822
+#: app/src/widgets/playlist_panel.rs:2844 app/src/widgets/queue_view.rs:751
+#: app/src/widgets/queue_view.rs:777
 msgid "Go to _Album"
 msgstr "Zum _Album"
 
-#: app/src/widgets/playlist_panel.rs:2858
-#: app/src/widgets/playlist_panel.rs:2868 app/src/widgets/queue_view.rs:587
-#: app/src/widgets/queue_view.rs:601
+#: app/src/widgets/playlist_panel.rs:2835
+#: app/src/widgets/playlist_panel.rs:2845 app/src/widgets/queue_view.rs:764
+#: app/src/widgets/queue_view.rs:778
 msgid "Go to A_rtist"
 msgstr "Zum _Künstler"
 
-#: app/src/widgets/playlist_panel.rs:2885
+#: app/src/widgets/playlist_panel.rs:2862
 msgid "_Open in Spotify"
 msgstr "In _Spotify öffnen"
 
-#: app/src/widgets/playlist_panel.rs:2895
+#: app/src/widgets/playlist_panel.rs:2872
 msgid "Use Song from Library"
 msgstr "Titel aus der Bibliothek verwenden"
 
@@ -3394,24 +3394,24 @@ msgid_plural "{} plays"
 msgstr[0] "{} Wiedergabe"
 msgstr[1] "{} Wiedergaben"
 
-#: app/src/widgets/popular_songs.rs:288
+#: app/src/widgets/popular_songs.rs:275
 msgid "Your Most Played"
 msgstr "Deine meistgehörten"
 
 #. Translators: {} is a song title.
-#: app/src/widgets/popular_songs.rs:314
+#: app/src/widgets/popular_songs.rs:301
 msgid "“{}” wasn’t found on Spotify"
 msgstr "„{}“ wurde nicht auf Spotify gefunden"
 
-#: app/src/widgets/popular_songs.rs:393 app/src/widgets/queue_view.rs:539
+#: app/src/widgets/popular_songs.rs:393 app/src/widgets/queue_view.rs:716
 msgid "Add to _Queue"
 msgstr "Zur _Warteschlange hinzufügen"
 
-#: app/src/widgets/popular_songs.rs:504
+#: app/src/widgets/popular_songs.rs:513
 msgid "Not in your library; connect Spotify to play it"
 msgstr "Nicht in deiner Bibliothek; verbinde Spotify, um ihn wiederzugeben"
 
-#: app/src/widgets/popular_songs.rs:580
+#: app/src/widgets/popular_songs.rs:592
 msgid "Popular on Deezer"
 msgstr "Beliebt auf Deezer"
 
@@ -3477,15 +3477,15 @@ msgid_plural "And {} more songs"
 msgstr[0] "Und {} weiterer Titel"
 msgstr[1] "Und {} weitere Titel"
 
-#: app/src/widgets/queue_view.rs:262 app/src/widgets/queue_view.rs:639
+#: app/src/widgets/queue_view.rs:276 app/src/widgets/queue_view.rs:816
 msgid "Now Playing"
 msgstr "Aktuelle Wiedergabe"
 
-#: app/src/widgets/queue_view.rs:267
+#: app/src/widgets/queue_view.rs:281
 msgid "Next on Spotify"
 msgstr "Als Nächstes auf Spotify"
 
-#: app/src/widgets/queue_view.rs:273
+#: app/src/widgets/queue_view.rs:287
 msgid ""
 "Songs added with “Play Next” or “Add to Queue” go to the end of Spotify's "
 "queue; Spotify doesn't let apps remove or reorder them."
@@ -3494,37 +3494,37 @@ msgstr ""
 "hinzugefügte Titel kommen ans Ende der Warteschlange von Spotify; Apps "
 "können sie dort weder entfernen noch umordnen."
 
-#: app/src/widgets/queue_view.rs:298
+#: app/src/widgets/queue_view.rs:312
 msgid "Spotify Queue (Soloist)"
 msgstr "Warteschlange von Spotify (Soloist)"
 
 #. Translators: {} is a Spotify device, e.g. "Kitchen".
-#: app/src/widgets/queue_view.rs:300
+#: app/src/widgets/queue_view.rs:314
 msgid "Queue on {}"
 msgstr "Warteschlange auf {}"
 
-#: app/src/widgets/queue_view.rs:565
+#: app/src/widgets/queue_view.rs:742
 msgid "_Remove from Queue"
 msgstr "Aus der Warteschlange _entfernen"
 
-#: app/src/widgets/queue_view.rs:640
+#: app/src/widgets/queue_view.rs:817
 msgid "Next Up"
 msgstr "Als Nächstes"
 
 #. Translators: {} is an album title.
-#: app/src/widgets/queue_view.rs:643
+#: app/src/widgets/queue_view.rs:820
 msgid "Next From: {}"
 msgstr "Als Nächstes aus: {}"
 
-#: app/src/widgets/queue_view.rs:644
+#: app/src/widgets/queue_view.rs:821
 msgid "Next"
 msgstr "Weiter"
 
-#: app/src/widgets/queue_view.rs:686 app/src/widgets/queue_view.rs:687
+#: app/src/widgets/queue_view.rs:863 app/src/widgets/queue_view.rs:864
 msgid "Mixed in"
 msgstr "Eingestreut"
 
-#: app/src/widgets/queue_view.rs:712
+#: app/src/widgets/queue_view.rs:889
 msgid "Remove from Queue"
 msgstr "Aus der Warteschlange entfernen"
 

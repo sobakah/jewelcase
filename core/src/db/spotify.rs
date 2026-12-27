@@ -1329,6 +1329,10 @@ mod tests {
             .unwrap();
         assert!(db.in_a_playlist(hello, None).unwrap());
         assert!(playlists[0].is_liked_songs() && !playlists[0].editable);
+        assert!(
+            playlists[0].takes_songs(),
+            "without a name or order to change"
+        );
         assert!(!playlists[2].is_liked_songs());
         assert_eq!(
             states(&db, liked),

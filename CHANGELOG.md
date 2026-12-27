@@ -8,6 +8,8 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ### Changed
 
+- **Liked Songs take and give up songs in their panel** too, with the same buttons as your
+  other Spotify playlists.
 - While Spotify's songs can't play (streaming off, no device chosen), popular songs, albums
   and *Top Songs* leave them out with a message, as playlists do, and they can't be added
   to the queue. They used to stop the music.

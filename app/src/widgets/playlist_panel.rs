@@ -792,7 +792,7 @@ impl PlaylistPanel {
             imp.search.set_text("");
             imp.spotify_toggle.set_active(info.spotify_id.is_some());
             imp.add_toggle
-                .set_active(info.item_count == 0 && info.editable);
+                .set_active(info.item_count == 0 && info.takes_songs());
         }
         self.refresh();
         // Spotify's version may be newer.
@@ -1290,7 +1290,8 @@ impl PlaylistPanel {
         imp.source.set_label(&source_line(info, sending));
         imp.source.set_visible(info.spotify_id.is_some());
         let editable = info.editable;
-        imp.selection.set_removable(editable);
+        let takes_songs = info.takes_songs();
+        imp.selection.set_removable(takes_songs);
         let connected = JewelcaseApplication::get().spotify().is_connected();
         let linked = info.spotify_id.is_some();
         let mirror = info.source == "spotify";
@@ -1306,9 +1307,9 @@ impl PlaylistPanel {
             .set_tooltip_text(renamable.then(|| gettext("Rename")).as_deref());
         // Searching: the songs (if Spotify shows them), and adding to
         // playlists that can change.
-        imp.search_row.set_visible(info.readable || editable);
-        imp.add_toggle.set_visible(editable);
-        if !editable && imp.add_toggle.is_active() {
+        imp.search_row.set_visible(info.readable || takes_songs);
+        imp.add_toggle.set_visible(takes_songs);
+        if !takes_songs && imp.add_toggle.is_active() {
             imp.add_toggle.set_active(false);
         }
         imp.add_results.set_sensitive(!sending);
@@ -1429,7 +1430,6 @@ impl PlaylistPanel {
     ) -> (gtk::Widget, bool) {
         let info = playlist.playlist();
         let playlist_id = info.id;
-        let editable = info.editable;
         let linked = info.spotify_id.is_some();
         let track = entry.track.clone().map(TrackObject::new);
         let cover = Self::song_cover();
@@ -1568,7 +1568,7 @@ impl PlaylistPanel {
         }
         line.append(&entry_menu(entry, track.as_ref()));
         let item_id = entry.id;
-        if editable {
+        if info.takes_songs() {
             let remove = gtk::Button::builder()
                 .icon_name("list-remove-symbolic")
                 .valign(gtk::Align::Center)
@@ -2553,7 +2553,7 @@ fn source_line(info: &jewelcase_core::db::Playlist, sending: bool) -> String {
     let mut parts = Vec::new();
     let owner = info.spotify_owner.clone().unwrap_or_default();
     parts.push(match (info.source.as_str(), info.editable) {
-        _ if info.is_liked_songs() => gettext("Your Liked Songs on Spotify, read-only"),
+        _ if info.is_liked_songs() => gettext("Your Liked Songs on Spotify"),
         // Translators: {} is a Spotify user name.
         ("spotify", true) => gettext("Spotify playlist by {}").replace("{}", &owner),
         // Translators: {} is a Spotify user name.
@@ -2626,7 +2626,7 @@ fn suggestion(playlist: &jewelcase_core::db::Playlist, entry: &PlaylistItem) -> 
                 .suggested_spotify
                 .as_deref()
                 .and_then(crate::spotify::parse_suggestion)
-                .filter(|_| playlist.editable || liked)?;
+                .filter(|_| playlist.takes_songs())?;
             let track_id = entry.track.as_ref().map(|t| t.record.id);
             (
                 // Translators: {} is "Song — Artist" on Spotify.

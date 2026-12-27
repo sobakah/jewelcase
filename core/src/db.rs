@@ -260,6 +260,12 @@ impl Playlist {
     pub fn is_liked_songs(&self) -> bool {
         self.spotify_id.as_deref() == Some(LIKED_SONGS)
     }
+
+    /// Songs can be added and removed: one's own playlists, and Liked
+    /// Songs, which have no name, order or cover to change (`editable`).
+    pub fn takes_songs(&self) -> bool {
+        self.editable || self.is_liked_songs()
+    }
 }
 
 /// A playlist entry and, when it plays from the library, its track.
