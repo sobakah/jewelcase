@@ -6,243 +6,202 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+The library database changes: 1.4.2 can't open it afterwards. The first scan after the
+update reads every file once more.
+
 ### Changed
 
+- Playing long Spotify playlists, opening Spotify albums and syncing with the phone
+  start quicker, and removing many songs from a long playlist no longer holds up the
+  window.
 - Spotify songs you only looked at are forgotten at the next start, which keeps the
   library database small.
-- Playing long Spotify playlists, opening Spotify albums and syncing with the phone
-  start quicker, as changes to the library database no longer wait for the disk each
-  time.
-- Removing many songs from a long playlist no longer holds up the window.
 
 ### Fixed
 
+- **Spotify Soloist started by Jewelcase** no longer stops by itself after a short
+  while, and music that the Spotify app plays through it is no longer silent after
+  Jewelcase switched from a Spotify song to a file.
+- **A file that's missing or broken** no longer takes up to five good songs after it
+  with it. When the music folder isn't available, playback stops after three songs that
+  can't be played, back on the first of them.
+- **Songs deleted while the queue plays** leave it. They used to end playback, and
+  clicks, ✕ and dragging in the queue hit another song after them.
+- **Songs added by a scan** could be missing from the albums and the search when
+  Jewelcase was closed during the scan, or when their analysis stored something at the
+  same moment.
 - **An edit to a Spotify playlist while it's being read** is no longer undone until the
   next sync, and no longer moves the wrong song on Spotify.
-- **Songs added by a scan that was cut short** (Jewelcase closed meanwhile) are in the
-  albums and the search after the next one.
-- Songs stay in the library when their folder can only be read in part, as when a
-  network share drops out during a scan.
-- **The pull from a NAS** no longer offers every copy for removal when a proxy answers
-  about another folder than the one asked for.
-- The pull from a NAS ends when the NAS stops answering, instead of waiting up to 15
-  seconds for each remaining file.
-- Songs with very long file names can be pulled from a NAS.
-- Copies from a folder of the mounted NAS that can't be read at the moment aren't
-  offered for removal.
-- The first line of a lyrics file saved by some Windows programs is no longer missing
-  (they start the text with an invisible mark).
-- Names with accented letters are found in any case ("BJÖRK", "Björk") also in imported
-  playlists, new releases, the sync with Jewelcase Mobile, and searches of one or two
-  letters.
-- The Spotify versions found for your songs count under *Kept on This Computer*, and go
-  with Spotify's other data.
-- Liked Songs, saved albums and followed artists are still read when Spotify blocks only
-  the list of playlists for a while.
-- A Spotify artist with a comma in the name ("Tyler, The Creator") is no longer cut at
-  it, also for other programs that show what plays.
-- Playlists changed on the phone are no longer replaced at every sync, which undid
-  choices such as *Always Play from Spotify* and set every song's date added to now.
-- A playlist changed on the phone keeps the songs you chose here and the dates they were
-  added.
-- *Always Play from Spotify* and songs you chose for a Spotify playlist's entries are no
-  longer undone by an older choice on the phone.
 - **The Spotify songs of a playlist you stopped syncing** still play, also in playlists
   where that happened before.
-- The statistics no longer split artists such as "Earth, Wind & Fire" after you
-  disconnect Spotify.
-- *Top Albums* in the statistics no longer splits a streamed album by the guests on its
-  songs.
-- A song added on the phone to a playlist shared with Spotify could get lost when
-  Jewelcase read the playlist from Spotify in between.
-- The choice of Mandarin or Cantonese for a song's lyrics stays when its file is renamed
-  or moved.
-- The covers of an artist's popular songs no longer have to be downloaded again every
-  week.
-- **Songs a scan just added** could be missing from the albums and the search when their
-  analysis stored something at the same moment.
-- New files take over the Spotify songs in your own playlists also when no playlist is
-  synced with Spotify.
-- Artists keep their portraits, and the MusicBrainz artist you picked for them, when
-  online information is turned off for longer than a month.
-- Songs on a drive or network folder that wasn't mounted when Jewelcase started are
-  analysed once it is there.
-- An artist's biography and links no longer disappear for a month when Wikidata or
-  Wikipedia doesn't answer.
-- An artist keeps their portrait when downloading a newer one fails.
-- Artists whose MusicBrainz ID in the tags is wrong get a portrait and a biography too.
-- New releases are no longer missed when Deezer lists a release without a title.
-- Artists whose Wikidata entry was merged with another one get their biography and
-  portrait.
-- One damaged cover no longer makes Jewelcase read the whole library again after every
-  check of the music folder.
-- An empty picture in a song's tags no longer hides the cover in its folder.
-- A cover.jpg that couldn't be read at first is shown once its permissions are repaired.
-- A song's details no longer call plain lyrics synced because of headings such as
-  "[Verse 1: Name]".
-- Of several copies of a song, Spotify playlists now prefer WavPack, APE and Ogg Vorbis
-  files over MP3.
-- Importing an M3U playlist from an older Windows program finds songs with accented
-  letters in their names.
-- Lyrics embedded in WAV, AIFF, AAC, APE and WavPack files are shown.
-- .oga and .alac files and Opus songs in .ogg files show up in the library.
-- A playlist's cover made of four albums no longer misses an album whose cover had just
-  changed.
-- Spotify albums and new releases are no longer hidden because an album you have shares
-  one word with their title.
-- Songs whose title or artist names someone like (G)I-DLE in brackets match their
-  Spotify copy, and the statistics count the right artists.
+- **Saved passwords and keys** (NAS, lyrembed on a server, Soloist) are no longer
+  deleted when you press Enter a second time.
+- **The pull from a NAS** no longer offers to remove copies, and copies nothing again,
+  when the NAS's music folder is empty or missing for the moment, a folder can't be
+  read, or its list of files is incomplete or about another folder.
+- **The pull from a NAS** no longer copies everything again when it changes between the
+  mounted folder and WebDAV, and recognises files you copied by hand also when less than
+  1 GB is free.
+- **The pull from a NAS** moves a copy you edited to the trash before it replaces it,
+  also when the tag editor kept the file's date. It leaves folders alone that are only
+  linked into the music folder; it moved their files to the trash and copied them again
+  each time.
+- The pull from a NAS ends when the NAS stops answering, instead of waiting up to 15
+  seconds for each remaining file. A pull cut short could join the start of a file's old
+  version to the rest of its new one, or leave a hidden, unfinished file in the music
+  folder for good.
+- Songs with very long file names can be pulled from a NAS, and a file is no longer
+  downloaded again each time while the one it replaces can't go to the trash.
+- After you change the music folder, Preferences no longer offers files of the old one
+  for the trash.
+- Songs stay in the library when their folder can only be read in part, as when a
+  network share drops out during a scan.
 - New songs show up at once again when the music folder holds a folder that can't be
   read, such as lost+found.
 - Jewelcase no longer freezes at the start, or when a drive is mounted, while it looks
   through a slow music folder.
-- Changing a Spotify playlist's order could move another song if the playlist was also
-  changed elsewhere and the connection failed while the change was sent.
-- A change made to a Spotify playlist elsewhere could be missed right after changing it
-  in Jewelcase.
-- A song added to a Spotify playlist could end up in it twice when the connection broke
-  at the wrong moment.
-- An edit of a Spotify playlist could be lost when Spotify refused it at first and the
-  connection then failed.
-- Spotify songs no longer played after a change to soloistd's settings failed, although
-  Soloist was still running.
-- Applying one of soloistd's settings no longer resets others you changed but hadn't
-  applied.
-- An album saved or an artist followed on Spotify during a sync stays in the grid.
-- A new Spotify login is no longer lost when the old one is refused at the same moment.
-- When Spotify refuses the saved login at start, Jewelcase says why instead of trying
-  every minute.
-- Create on Spotify works again for a playlist whose creation was cut short by a
-  disconnect.
-- New releases named with only a symbol, such as “=”, no longer open another album on
-  Spotify.
-- **Saved passwords and keys** (NAS, lyrembed on a server, Soloist) are no longer
-  deleted when you press Enter a second time.
 - When the library can't be opened, for example after going back to an older version,
   Jewelcase says why; before, it looked empty and could close on *Rescan Library*.
-- A search you close without opening a result is now kept under *Recent Searches*.
-- Albums, folders and devices with "&" in their name are no longer announced or listed
-  with an empty text (new albums from cdport, the sync folder and its devices).
+- .oga and .alac files and Opus songs in .ogg files show up in the library, and lyrics
+  embedded in WAV, AIFF, AAC, APE and WavPack files are shown.
+- Songs whose tags name each artist separately show all of them, and soundtracks tagged
+  by MusicBrainz Picard are recognised.
+- Names with accented letters are found in any case ("BJÖRK", "Björk") also in imported
+  playlists, new releases, the sync with Jewelcase Mobile, artists' own folders, and
+  searches of one or two letters. An album's songs no longer repeat its artist because
+  of such a letter.
+- The genre filter lists a genre once however its letters are cased, always in the same
+  spelling, and keeps the chosen one marked.
+- One damaged cover no longer makes Jewelcase read the whole library again after every
+  check of the music folder.
+- An empty picture in a song's tags no longer hides the cover in its folder, and a
+  cover.jpg that couldn't be read at first is shown once its permissions are repaired.
 - The message about files that couldn't be read comes once per file, not with every
   check of the music folders; *Rescan Library* shows it again.
-- Ctrl+Q quits also when a dialog is open over another one.
-- Ctrl+, and Ctrl+? no longer open Preferences or the keyboard shortcuts a second time
-  over the open ones.
-- The genre filter lists a genre once however its letters are cased (also "É" and "é"),
-  always in the same spelling, and keeps the chosen one marked.
-- **The pull from a NAS** no longer copies everything again when it changes between the
-  mounted folder and WebDAV. Copies you edited here stay.
-- **The pull from a NAS** moves a copy you edited to the trash before it replaces it,
-  also when the tag editor kept the file's date.
-- **The pull from a NAS** no longer offers to remove all copies when the music folder on
-  the NAS is empty, for example because its disk is missing.
-- **The pull from a NAS** no longer takes files for deleted when the NAS's list of files
-  breaks off.
-- **The pull from a NAS** leaves folders alone that are only linked into the music
-  folder. It moved their files to the trash and copied them again each time.
-- After you change the music folder, Preferences no longer offers files of the old one
-  for the trash.
-- **The pull from a NAS** no longer copies everything on the mounted share when its
-  music folder is missing for the moment.
-- **The pull from a NAS** recognises files you copied by hand also when less than 1 GB
-  is free.
-- The pull from a NAS could join the start of a file's old version to the rest of its
-  new one, when the NAS stopped answering at the wrong moment.
-- The pull from a NAS downloaded a file again each time while the one it replaces
-  couldn't go to the trash.
-- An interrupted pull from a NAS could leave a hidden, unfinished file in the music
-  folder for good.
-- Jewelcase crashed when a phone was unplugged while “Sync with Jewelcase Mobile on …?”
-  was shown.
-- In the Flatpak, searching an album's lyrics automatically failed when the music folder
-  had been added with the folder chooser.
-- While the offer to sync with a phone was shown, all other messages were held back,
-  also those with Undo.
-- An update couldn't be downloaded over a slow connection: it was given up after 30
-  seconds.
-- Dragging a song in a playlist that shows only the songs in your library no longer
-  moves another song, and *Change Order on Spotify* works for sorted playlists with that
-  filter.
-- Removing a song from the open playlist with *Add to Playlist…* could crash Jewelcase.
-- *Add to Playlist…* recognises a playlist that has all the songs, also when one of them
-  was chosen twice.
+- Songs on a drive or network folder that wasn't mounted when Jewelcase started are
+  analysed once it is there, and the analysis no longer goes over the same songs again
+  and again when the disk is full.
+- **Play Here** goes on where the Spotify device was, instead of starting the song again
+  and queueing it twice.
+- **Play On…** while the Spotify app plays through Soloist now steers the chosen device.
+- After Play Here, or after starting a playlist on a Spotify device, songs of the album
+  started there before are no longer added to the queue. An album started on a device no
+  longer begins in the middle of its first song after a restart.
+- Songs playing on a Spotify device are matched with your library again after a scan,
+  “And … more songs” no longer shows above its queue, and the speaker button brings its
+  volume back after muting.
+- Changing *Shuffle Albums* no longer turns on shuffle on the Spotify device that plays.
+- Starting a playlist while Jewelcase is the Spotify device no longer asks Spotify every
+  three seconds what plays.
+- A song that was stopped, replaced by one chosen in the Spotify app, or crossfades into
+  itself, as on *Repeat All* with a single song, now counts in Recently Played and the
+  statistics.
+- When the last song of the queue can't be played, the player shows the song that Play
+  starts next.
+- Moving the progress bar while a Spotify song is still starting takes effect, and the
+  bar no longer jumps to the start for a moment.
+- The mini player's seek bar follows the arrow keys, Page Up and Page Down, as the full
+  player's does.
+- GNOME's media controls can skip songs on a Spotify device also when nothing is left in
+  Jewelcase's own queue, and show the length also of songs whose file doesn't tell it.
 - Dragging a song in the queue while another one ends moves the dragged song, not the
   one after it.
 - Clicking a Spotify song that can't be played no longer starts the playlist from its
   first song.
 - Adding songs to the queue keeps a Spotify song that is in the playlist more than once.
-- Covers of Spotify songs in local playlists come back after they were removed from the
-  cache.
+- Save Queue as Playlist saves the current song and what follows, without the songs
+  already played, or with them once if you include them. The order stays when files and
+  Spotify songs are mixed, also when you add several songs to a playlist.
+- Removing a song from the open playlist with *Add to Playlist…* could crash Jewelcase.
+  *Add to Playlist…* recognises a playlist that has all the songs, also when one of them
+  was chosen twice.
+- Dragging a song in a playlist that shows only the songs in your library no longer
+  moves another song, and *Change Order on Spotify* works for sorted playlists with that
+  filter.
+- When the connection failed while a change to a Spotify playlist was sent, a song could
+  be moved wrongly or added twice, or the change could be lost.
+- A change made to a Spotify playlist elsewhere could be missed right after changing it
+  in Jewelcase.
+- *Create on Spotify* works again for a playlist whose creation was cut short by a
+  disconnect.
 - Songs of an open playlist that only Spotify has no longer stay greyed out after
   streaming is turned on.
-- An album's songs no longer repeat its artist when only the case of a letter such as
-  "Ö" differs.
-- On a Spotify device, the speaker button brings the volume back after muting.
-- A queue saved as a playlist, and several songs added to one, keep their order when
-  files and Spotify songs are mixed.
-- Save Queue as Playlist saves the current song and what follows, without the songs
-  already played, or with them once if you include them.
-- Choosing Mandarin or Cantonese right after a song starts shows its lyrics in that
-  reading.
-- “Check & Edit in lyrembed…” no longer shows under the lyrics of Spotify songs, which
-  have no file to edit.
-- Changing the lyrics layout while paused keeps the current line highlighted.
-- Searching Spotify for one kind of result no longer uses more memory with every search.
-- Choosing an artist's image no longer keeps its pictures in memory after the dialog
-  closes.
-- A popular song that takes a while to find on Spotify no longer interrupts what you
-  started meanwhile.
-- A popular song that can't be looked up, for example offline, is no longer reported as
-  missing on Spotify.
-- “And … more songs” no longer shows above the queue of a Spotify device.
+- New files take over the Spotify songs in your own playlists also when no playlist is
+  synced with Spotify.
+- Of several copies of a song, Spotify playlists now prefer WavPack, APE and Ogg Vorbis
+  files over MP3.
+- Songs whose title or artist names someone like (G)I-DLE in brackets match their
+  Spotify copy, and the statistics count the right artists.
+- Importing an M3U playlist from an older Windows program finds songs with accented
+  letters in their names.
+- A playlist's cover made of four albums no longer misses an album whose cover had just
+  changed, and covers of Spotify songs in local playlists come back after they were
+  removed from the cache.
+- Spotify songs no longer played after a change to soloistd's settings failed, although
+  Soloist was still running. Applying one of these settings no longer resets others you
+  changed but hadn't applied.
+- A new Spotify login is no longer lost when the old one is refused at the same moment.
+  When Spotify refuses the saved login at start, Jewelcase says why instead of trying
+  every minute.
+- Liked Songs, saved albums and followed artists are still read when Spotify blocks only
+  the list of playlists for a while, and an album saved or an artist followed during a
+  sync stays in the grid.
+- Spotify albums and new releases are no longer hidden because an album you have shares
+  one word with their title. New releases named with only a symbol, such as “=”, no
+  longer open another album on Spotify.
 - A Spotify artist's page opened before Spotify is connected fills itself once it is.
-- The queue you open while a song has no lyrics stays open when the next one has some.
-- The mini player's seek bar follows the arrow keys, Page Up and Page Down, as the full
-  player's does.
-- **Spotify Soloist started by Jewelcase** no longer stops by itself after a short
-  while.
-- **A file that's missing or broken** no longer takes up to five good songs after it
-  with it.
-- When the music folder isn't available, playback **stops after three songs that can't
-  be played**, back on the first of them, instead of racing through the queue.
-- Music that the Spotify app plays through Soloist is **no longer silent** after
-  Jewelcase switched from a Spotify song to a file.
-- After **Play Here**, or after starting a playlist on a Spotify device, songs of the
-  album started there before are no longer added to the queue.
-- **Play On…** while the Spotify app plays through Soloist now steers the chosen device.
-- **Play Here** goes on where the Spotify device was, instead of starting the song again
-  and queueing it twice.
-- A song that was **stopped**, or replaced by one chosen in the Spotify app, now counts
-  in Recently Played and the statistics.
-- Songs whose tags name each artist separately show all of them, and soundtracks tagged
-  by MusicBrainz Picard are recognised. The first scan after the update reads every file
-  once more for this.
-- The picture in an artist's own folder is found also when accented letters differ in
-  case ("BJÖRK", "Björk").
-- The song analysis no longer goes over the same songs again and again when the disk is
-  full.
-- The sync with Jewelcase Mobile no longer freezes the window when its folder is slow to
-  answer.
+- A popular song that takes a while to find on Spotify no longer interrupts what you
+  started meanwhile, and one that can't be looked up, for example offline, is no longer
+  reported as missing.
+- The last search no longer replaces the recent searches when Spotify connects, and a
+  search you close without opening a result is kept among them.
+- Searching Spotify for one kind of result, and choosing an artist's image, no longer
+  use more memory each time.
+- The Spotify versions found for your songs count under *Kept on This Computer*, and go
+  with Spotify's other data.
+- Playlists changed on the phone are no longer replaced at every sync. They keep the
+  songs you chose here, *Always Play from Spotify* and the dates the songs were added.
+- A song added on the phone to a playlist shared with Spotify could get lost when
+  Jewelcase read the playlist from Spotify in between.
 - Turning on a phone connected over USB in Preferences syncs with it at once, and its
   switch stays there when you also use a sync folder. Until it's on, Jewelcase says so
   instead of “Synced”.
-- A song that crossfades into itself, as on *Repeat All* with a single song, counts as
-  played each time.
-- **Songs deleted while the queue plays** leave it. They used to end playback, and
-  clicks, ✕ and dragging in the queue hit another song after them.
-- An album started on a Spotify device no longer begins in the middle of its first song
-  after a restart.
-- Moving the progress bar while a Spotify song is still starting takes effect, and the
-  bar no longer jumps to the start for a moment.
-- GNOME's media controls can skip songs on a Spotify device also when nothing is left in
-  Jewelcase's own queue.
-- GNOME's media controls show the length also of songs whose file doesn't tell it.
-- Changing *Shuffle Albums* no longer turns on shuffle on the Spotify device that plays.
-- When the last song of the queue can't be played, the player shows the song that Play
-  starts next.
-- Songs playing on a Spotify device are matched with your library again after a scan.
-- Starting a playlist while Jewelcase is the Spotify device no longer asks Spotify every
-  three seconds what plays.
+- The sync with Jewelcase Mobile no longer freezes the window when its folder is slow to
+  answer.
+- Jewelcase crashed when a phone was unplugged while “Sync with Jewelcase Mobile on …?”
+  was shown. While it is shown, other messages are no longer held back, also those with
+  Undo.
+- An artist's biography and links no longer disappear for a month when Wikidata or
+  Wikipedia doesn't answer, and are found also when the artist's Wikidata entry was
+  merged with another one or the MusicBrainz ID in the tags is wrong.
+- Artists keep their portrait when downloading a newer one fails, and also, with the
+  MusicBrainz artist you picked, when online information is turned off for longer than a
+  month.
+- The covers of an artist's popular songs no longer have to be downloaded again every
+  week.
+- New releases are no longer missed when Deezer lists a release without a title.
+- The statistics no longer split artists such as "Earth, Wind & Fire" after you
+  disconnect Spotify, nor a streamed album in *Top Albums* by the guests on its songs. A
+  Spotify artist with a comma in the name ("Tyler, The Creator") is no longer cut at it,
+  also for other programs that show what plays.
+- The first line of a lyrics file saved by some Windows programs is no longer missing
+  (they start the text with an invisible mark).
+- A song's details no longer call plain lyrics synced because of headings such as
+  "[Verse 1: Name]".
+- Choosing Mandarin or Cantonese right after a song starts shows its lyrics in that
+  reading, and the choice stays when the file is renamed or moved.
+- Changing the lyrics layout while paused keeps the current line highlighted, and the
+  queue you open while a song has no lyrics stays open when the next one has some.
+- “Check & Edit in lyrembed…” no longer shows under the lyrics of Spotify songs, which
+  have no file to edit.
+- In the Flatpak, searching an album's lyrics automatically failed when the music folder
+  had been added with the folder chooser.
+- An update couldn't be downloaded over a slow connection: it was given up after 30
+  seconds.
+- Albums, folders and devices with "&" in their name are no longer announced or listed
+  with an empty text.
+- Ctrl+Q quits also when a dialog is open over another one, and Ctrl+, and Ctrl+? no
+  longer open Preferences or the keyboard shortcuts a second time.
 
 ## [1.4.2] — 2026-12-16
 
