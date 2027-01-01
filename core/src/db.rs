@@ -80,6 +80,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("db/040_first_artist.sql")),
     M::up(include_str!("db/041_read_tags_again.sql")),
     M::up(include_str!("db/042_read_again.sql")),
+    M::up(include_str!("db/043_artist_lists.sql")),
 ];
 
 /// Rebuilds the album table with AUTOINCREMENT, once
@@ -105,6 +106,65 @@ fn album_ids_autoincrement(conn: &mut Connection) -> Result<()> {
         tracing::warn!("Album IDs stay as they are: {broken} foreign keys don't fit");
         return Ok(());
     }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Once, after 043: the Spotify songs and their plays so far get the list of
+/// their artists, as well as the joined text tells with the names known now.
+/// Afterwards those names needn't be kept, and the statistics split nothing
+/// Spotify listed. A list read from Spotify later takes the place of a wrong
+/// one (`lists_reach_plays`).
+fn split_streamed_artists(conn: &mut Connection) -> Result<()> {
+    let pending = |conn: &Connection| -> rusqlite::Result<bool> {
+        conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('stream_track')
+                           WHERE name = 'first_artist')",
+            [],
+            |row| row.get(0),
+        )
+    };
+    if !pending(conn)? {
+        return Ok(());
+    }
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    // Another connection may have done it meanwhile.
+    if !pending(&tx)? {
+        return Ok(());
+    }
+    let mut known = stats::names_for_splitting(&tx)?;
+    {
+        // The first artists Spotify or the phone named by themselves.
+        let mut firsts = tx.prepare(
+            "SELECT ulower(first_artist) FROM stream_track WHERE first_artist IS NOT NULL
+             UNION SELECT ulower(album_artist) FROM play_log
+             WHERE track_id < 0 AND substr(artist, 1, length(album_artist) + 2) = album_artist || ', '",
+        )?;
+        for name in firsts.query_map([], |row| row.get(0))? {
+            known.insert(name?);
+        }
+    }
+    for table in ["stream_track", "play_log"] {
+        let songs = if table == "play_log" {
+            " AND track_id < 0"
+        } else {
+            ""
+        };
+        let credits: Vec<String> = tx
+            .prepare(&format!(
+                "SELECT DISTINCT artist FROM {table} WHERE artist <> ''{songs}"
+            ))?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut update = tx.prepare(&format!(
+            "UPDATE {table} SET artists = ?2 WHERE artist = ?1{songs}"
+        ))?;
+        for credit in credits {
+            let names = stats::split_streamed(&credit, &known);
+            update.execute(params![credit, join_list(&names)])?;
+        }
+    }
+    tx.execute_batch("ALTER TABLE stream_track DROP COLUMN first_artist")?;
     tx.commit()?;
     Ok(())
 }
@@ -381,6 +441,7 @@ impl Database {
         release_seen_column(&conn)?;
         Migrations::from_slice(MIGRATIONS).to_latest(&mut conn)?;
         album_ids_autoincrement(&mut conn)?;
+        split_streamed_artists(&mut conn)?;
         conn.pragma_update(None, "foreign_keys", true)?;
         // A transaction that reads before its first write fails at once,
         // without waiting, if another connection wrote in between: take the
@@ -527,6 +588,7 @@ impl Database {
                     file.cover_key,
                     t.barcode,
                     join_list(&t.isrcs),
+                    join_list(&t.artists),
                 ])?;
             }
         }
@@ -1318,8 +1380,8 @@ impl Database {
             let mut insert = tx.prepare_cached(INSERT_ITEM)?;
             let mut insert_stream = tx.prepare_cached(
                 "INSERT INTO playlist_item (playlist_id, position, spotify_uri, isrc, title,
-                   artist, album, duration_ms, image_url, match_state)
-                 SELECT ?1, ?2, uri, isrc, title, artist, album, duration_ms, image_url,
+                   artist, artists, album, duration_ms, image_url, match_state)
+                 SELECT ?1, ?2, uri, isrc, title, artist, artists, album, duration_ms, image_url,
                    'spotify_only'
                  FROM stream_track WHERE id = ?3",
             )?;
@@ -2252,8 +2314,9 @@ const TRACK_COLUMNS: &str = "t.id, t.path, t.added, t.title, t.artist, t.album, 
     t.mb_album_id, t.mb_release_group_id, t.mb_track_id, t.mb_album_artist_ids,
     t.release_comment, t.release_type, t.compilation, t.isrc, t.bpm, t.lyrics_synced,
     t.lyrics_excerpt, t.replaygain_track, t.replaygain_album, t.duration_ms, t.format,
-    t.bitrate, t.sample_rate, t.bit_depth, t.channels, t.cover_key, t.barcode, t.isrcs";
-const TRACK_COLUMN_COUNT: usize = 36;
+    t.bitrate, t.sample_rate, t.bit_depth, t.channels, t.cover_key, t.barcode, t.isrcs,
+    t.artists";
+const TRACK_COLUMN_COUNT: usize = 37;
 const TRACK_ALBUM_COLUMNS: &str = "t.album_id, a.title, a.artist_credit, a.cover_key, t.album_disc";
 
 const ALBUM_COLUMNS: &str = "id, group_key, title, sort_title, edition, artist_credit,
@@ -2277,9 +2340,10 @@ const UPSERT_TRACK: &str = "INSERT INTO track (path, mtime, size, added, title, 
     mb_album_id, mb_release_group_id, mb_track_id, mb_album_artist_ids, release_comment,
     release_type, compilation, isrc, bpm, lyrics_synced, lyrics_excerpt, replaygain_track,
     replaygain_album, duration_ms, format, bitrate, sample_rate, bit_depth, channels, cover_key,
-    barcode, isrcs)
+    barcode, isrcs, artists)
   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
-    ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37)
+    ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37,
+    ?38)
   ON CONFLICT(path) DO UPDATE SET mtime = excluded.mtime, size = excluded.size,
     read_again = 0, content_key = NULL,
     title = excluded.title, artist = excluded.artist, album = excluded.album,
@@ -2296,7 +2360,7 @@ const UPSERT_TRACK: &str = "INSERT INTO track (path, mtime, size, added, title, 
     duration_ms = excluded.duration_ms, format = excluded.format, bitrate = excluded.bitrate,
     sample_rate = excluded.sample_rate, bit_depth = excluded.bit_depth,
     channels = excluded.channels, cover_key = excluded.cover_key, barcode = excluded.barcode,
-    isrcs = excluded.isrcs";
+    isrcs = excluded.isrcs, artists = excluded.artists";
 
 const UPSERT_ALBUM: &str = "INSERT INTO album (key, group_key, title, sort_title, edition,
     artist_credit, artist_sort, year, release_type, soundtrack, compilation, mb_album_id,
@@ -2622,6 +2686,7 @@ fn track_record(row: &Row) -> rusqlite::Result<TrackRecord> {
         tags: TrackTags {
             title: row.get(3)?,
             artist: row.get(4)?,
+            artists: split_list(row.get::<_, Option<String>>(36)?.unwrap_or_default()),
             album: row.get(5)?,
             album_artist: row.get(6)?,
             album_artists: split_list(row.get(7)?),
@@ -2823,6 +2888,76 @@ mod tests {
         conn.pragma_update(None, "user_version", newer).unwrap();
         assert!(Database::setup(conn).err().unwrap().is_too_new());
         assert!(!DbError::from(rusqlite::Error::InvalidQuery).is_too_new());
+    }
+
+    /// The update gives the Spotify songs and plays so far their lists, with
+    /// the names it knows, and has the songs read again that may have one.
+    #[test]
+    fn streamed_plays_from_before_the_lists_are_split_once() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.create_scalar_function(
+            "ulower",
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_UTF8,
+            |ctx| Ok(ctx.get::<Option<String>>(0)?.map(|t| t.to_lowercase())),
+        )
+        .unwrap();
+        let migrations = Migrations::from_slice(MIGRATIONS);
+        // Up to before 043_artist_lists, the 43rd.
+        migrations.to_version(&mut conn, 42).unwrap();
+        conn.execute_batch(
+            "INSERT INTO track (path, mtime, size, added, artist, album_artists, genres,
+               mb_album_artist_ids, compilation, duration_ms, format)
+             VALUES ('/m/a.flac', 5, 0, 0, 'A, B', '', '', '', 0, 1000, 'FLAC'),
+                    ('/m/b.flac', 5, 0, 0, 'A', '', '', '', 0, 1000, 'FLAC');
+             INSERT INTO playlist (name, source, created, modified, spotify_id, snapshot_id)
+             VALUES ('P', 'spotify', 1, 1, 'p', 's');
+             INSERT INTO spotify_artist (spotify_id, name) VALUES ('e', 'Earth, Wind & Fire');
+             INSERT INTO stream_track (id, uri, title, artist, duration_ms, first_artist)
+             VALUES (1, 'a', 'A', 'RM, Earth, Wind & Fire', 1, NULL),
+                    (2, 'b', 'B', 'Tyler, The Creator, RM', 1, 'Tyler, The Creator');
+             INSERT INTO play_log (played, ms_played, track_id, title, artist, album_artist)
+             VALUES (1, 1, -1, 'A', 'RM, Earth, Wind & Fire', 'RM, Earth, Wind & Fire'),
+                    (2, 1, -2, 'B', 'Tyler, The Creator, RM', 'Tyler, The Creator'),
+                    (3, 1, -9, 'C', 'Crosby, Stills & Nash, RM', 'Crosby, Stills & Nash'),
+                    (4, 1, 1, 'D', 'A, B', 'A');",
+        )
+        .unwrap();
+        migrations.to_version(&mut conn, 43).unwrap();
+        split_streamed_artists(&mut conn).unwrap();
+        // Done: nothing to do any more.
+        split_streamed_artists(&mut conn).unwrap();
+        let lists = |sql: &str| -> Vec<Option<String>> {
+            conn.prepare(sql)
+                .unwrap()
+                .query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<Option<String>>>>()
+                .unwrap()
+                .into_iter()
+                .map(|list| list.map(|l| l.replace(LIST_SEPARATOR, "|")))
+                .collect()
+        };
+        let text = |list: &str| Some(list.to_owned());
+        assert_eq!(
+            lists("SELECT artists FROM play_log ORDER BY played"),
+            [
+                text("RM|Earth, Wind & Fire"),
+                text("Tyler, The Creator|RM"),
+                text("Crosby, Stills & Nash|RM"),
+                // A file's: split when it's shown, with the library's names.
+                None,
+            ]
+        );
+        assert_eq!(
+            lists("SELECT artists FROM stream_track ORDER BY id"),
+            [text("RM|Earth, Wind & Fire"), text("Tyler, The Creator|RM")]
+        );
+        assert_eq!(
+            lists("SELECT path FROM track WHERE read_again AND mtime = 5"),
+            [text("/m/a.flac")]
+        );
+        assert_eq!(lists("SELECT snapshot_id FROM playlist"), [None]);
     }
 
     #[test]

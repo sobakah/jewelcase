@@ -579,7 +579,7 @@ pub fn stream_info(track: &jewelcase_spotify::Track) -> jewelcase_core::db::Stre
         uri: track.uri.clone(),
         title: track.name.clone(),
         artist: Some(track.artist_line()),
-        first_artist: track.artists.first().cloned(),
+        artists: track.artists.clone(),
         album: track.album.clone(),
         duration_ms: track.duration_ms,
         isrc: track.isrc.clone(),

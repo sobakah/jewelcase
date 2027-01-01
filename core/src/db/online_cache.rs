@@ -88,8 +88,6 @@ const SPOTIFY: &[Part] = &[
             column: "read",
         },
     ),
-    // Not `spotify_artist`: the statistics read its names to keep a joint
-    // credit such as "Earth, Wind & Fire" whole (`known_artist_names`).
 ];
 
 const DEEZER: &[Part] = &[
@@ -488,28 +486,6 @@ mod tests {
         // The other kinds are still there.
         assert_eq!(entries(&db, CacheKind::Deezer), 1);
         assert_eq!(entries(&db, CacheKind::Biographies), 1);
-    }
-
-    /// Clearing Spotify's answers used to delete the artists not followed,
-    /// whose names the statistics need to keep a joint credit whole.
-    #[test]
-    fn clearing_spotify_leaves_the_names_the_statistics_need() {
-        let mut db = Database::open_in_memory().unwrap();
-        db.store_spotify_artist(&SpotifyArtist {
-            spotify_id: "ewf".into(),
-            name: "Earth, Wind & Fire".into(),
-            ..Default::default()
-        })
-        .unwrap();
-        db.clear_cache(CacheKind::Spotify, None).unwrap();
-        // Nor does disconnecting take them.
-        db.forget_spotify().unwrap();
-        assert!(
-            db.known_artist_names()
-                .unwrap()
-                .contains("earth, wind & fire")
-        );
-        assert!(db.spotify_artist("ewf").unwrap().is_some());
     }
 
     fn entries(db: &Database, kind: CacheKind) -> u64 {

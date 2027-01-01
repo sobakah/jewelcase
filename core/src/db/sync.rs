@@ -11,8 +11,10 @@ use std::path::{Path, PathBuf};
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
-use super::spotify::store_stream;
-use super::{Database, Result, StreamInfo};
+use super::spotify::{listed, store_stream};
+use super::stats::names_for_splitting;
+use super::{Database, Result, StreamInfo, split_list};
+use crate::library::artists::spotify_artist_names;
 
 /// The sync files' format and version this reads and writes.
 const FORMAT: &str = "jewelcase-sync";
@@ -307,6 +309,8 @@ impl Database {
             stmt.query_map([], |row| row.get(0))?
                 .collect::<rusqlite::Result<_>>()?
         };
+        // Read for the first Spotify song whose list isn't known.
+        let mut known = None;
         for play in plays {
             let Some(id) = str_of(play, "id").filter(|id| {
                 (!have.contains(*id) || unlinked.contains(*id)) && !id.starts_with(&mine)
@@ -331,8 +335,8 @@ impl Database {
             }
             self.conn.execute(
                 "INSERT OR IGNORE INTO play_log (played, ms_played, track_id, title, artist, album,
-                   album_artist, genre, remote_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                   album_artist, genre, remote_id, artists)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     play.get("played").and_then(Value::as_i64).unwrap_or(0),
                     play.get("msPlayed").and_then(Value::as_i64).unwrap_or(0),
@@ -343,10 +347,44 @@ impl Database {
                     str_of(play, "albumArtist"),
                     str_of(play, "genre"),
                     id,
+                    listed(&self.played_artists(play, &mut known)?),
                 ],
             )?;
         }
         Ok(())
+    }
+
+    /// The artists of the other device's play of a Spotify song, one by one: as Spotify lists
+    /// them, if this side knows, else what the joined text tells. Empty for a file's.
+    fn played_artists(
+        &self,
+        play: &Value,
+        known: &mut Option<HashSet<String>>,
+    ) -> Result<Vec<String>> {
+        let (Some(uri), Some(credit)) = (str_of(play, "uri"), str_of(play, "artist")) else {
+            return Ok(Vec::new());
+        };
+        let stored: Option<Option<String>> = self
+            .conn
+            .query_row(
+                "SELECT artists FROM stream_track WHERE uri = ?1 AND artist = ?2",
+                [uri, credit],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(Some(list)) = stored {
+            return Ok(split_list(list));
+        }
+        let known = match known {
+            Some(known) => known,
+            None => known.insert(names_for_splitting(&self.conn)?),
+        };
+        // Its album artist is the first of them (a library song's may be someone else).
+        let first = str_of(play, "albumArtist").map(str::to_lowercase);
+        Ok(spotify_artist_names(credit, |name| {
+            let name = name.to_lowercase();
+            known.contains(&name) || first.as_ref() == Some(&name)
+        }))
     }
 
     /// The Spotify song of the other device's play, as a song to stream here. One not met yet
@@ -365,10 +403,6 @@ impl Database {
             uri: uri.to_owned(),
             title: title.to_owned(),
             artist: str_of(play, "artist").map(str::to_owned),
-            // A library song's album may be someone else's ("Various Artists").
-            first_artist: str_of(play, "albumArtist")
-                .filter(|first| str_of(play, "artist").is_some_and(|a| a.starts_with(first)))
-                .map(str::to_owned),
             album: str_of(play, "album").map(str::to_owned),
             ..StreamInfo::default()
         };
@@ -1248,6 +1282,33 @@ mod tests {
             .collect::<rusqlite::Result<_>>()
             .unwrap();
         assert_eq!(remote, ["phone:1"]);
+    }
+
+    /// A play from a version that doesn't list the artists: Spotify's list
+    /// if this side has it, else split, its first artist kept whole.
+    #[test]
+    fn plays_without_a_list_get_one() {
+        let mut db = db_with_songs();
+        db.stream_track_id(&StreamInfo {
+            uri: "spotify:track:known".into(),
+            title: "Known".into(),
+            artist: Some("Kali Uchis, Tyler, The Creator".into()),
+            artists: vec!["Kali Uchis".into(), "Tyler, The Creator".into()],
+            ..StreamInfo::default()
+        })
+        .unwrap();
+        let play = |id: &str, uri: &str, artist: &str, first: &str| {
+            json!({ "id": id, "played": 200, "msPlayed": 60_000, "title": id, "artist": artist,
+                "albumArtist": first, "uri": uri })
+        };
+        let files = [phone(json!({ "plays": [
+            play("phone:1", "spotify:track:known", "Kali Uchis, Tyler, The Creator", "Kali Uchis"),
+            play("phone:2", "spotify:track:new", "Tyler, The Creator, RM", "Tyler, The Creator"),
+        ] }))];
+        sync(&mut db, &files);
+        let log = db.play_log(0, 1000).unwrap();
+        assert_eq!(log[0].artists, ["Kali Uchis", "Tyler, The Creator"]);
+        assert_eq!(log[1].artists, ["Tyler, The Creator", "RM"]);
     }
 
     #[test]

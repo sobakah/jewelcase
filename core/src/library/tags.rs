@@ -14,7 +14,11 @@ use lofty::tag::{Accessor, ItemKey, Tag};
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrackTags {
     pub title: Option<String>,
+    /// As shown; several ARTIST values joined with commas.
     pub artist: Option<String>,
+    /// The names one by one where that's known: several ARTIST values, or
+    /// Spotify's list. Empty: `artist` is all there is.
+    pub artists: Vec<String>,
     pub album: Option<String>,
     pub album_artist: Option<String>,
     /// `ALBUMARTISTS` (Picard convention): the single names of a joint credit.
@@ -166,13 +170,21 @@ fn fill_from_tag(tags: &mut TrackTags, tag: &Tag) {
     tags.title = text(ItemKey::TrackTitle);
     // Several values are several people (Picard, some shops), as a credit
     // names them.
-    let credit = |key: ItemKey| {
+    let people = |key: ItemKey| {
         let mut names = texts(key);
         let mut seen = std::collections::HashSet::new();
         names.retain(|name| seen.insert(name.clone()));
-        (!names.is_empty()).then(|| names.join(", "))
+        names
     };
-    tags.artist = credit(ItemKey::TrackArtist);
+    let credit = |names: &[String]| (!names.is_empty()).then(|| names.join(", "));
+    let artists = people(ItemKey::TrackArtist);
+    tags.artist = credit(&artists);
+    // One value may be a credit itself ("A feat. B"): no list.
+    tags.artists = if artists.len() > 1 {
+        artists
+    } else {
+        Vec::new()
+    };
     tags.album = text(ItemKey::AlbumTitle);
     tags.album_artist = text(ItemKey::AlbumArtist);
     tags.album_artists = texts(ItemKey::AlbumArtists);
@@ -188,7 +200,7 @@ fn fill_from_tag(tags: &mut TrackTags, tag: &Tag) {
     .into_iter()
     .find_map(|key| text(key).as_deref().and_then(parse_year));
     tags.genres = texts(ItemKey::Genre);
-    tags.composer = credit(ItemKey::Composer);
+    tags.composer = credit(&people(ItemKey::Composer));
     tags.mb_album_id = text(ItemKey::MusicBrainzReleaseId).and_then(|v| mbid(&v));
     tags.mb_release_group_id = text(ItemKey::MusicBrainzReleaseGroupId).and_then(|v| mbid(&v));
     tags.mb_track_id = text(ItemKey::MusicBrainzTrackId).and_then(|v| mbid(&v));
@@ -575,6 +587,7 @@ mod tests {
         std::fs::write(&path, flac_with_comments(&comments)).unwrap();
         let (tags, _) = read_tags(&path).unwrap();
         assert_eq!(tags.artist.as_deref(), Some("A, B"));
+        assert_eq!(tags.artists, ["A", "B"]);
         assert_eq!(tags.composer.as_deref(), Some("C, D"));
         assert_eq!(tags.release_type.as_deref(), Some("album; soundtrack"));
     }

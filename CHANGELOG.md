@@ -6,6 +6,17 @@ All notable changes to Jewelcase are documented here. The format follows
 
 ## [Unreleased]
 
+The library database changes; 1.5.1 can't open it any more.
+
+### Fixed
+
+- **Artists with a comma in their name count as one in the statistics**, also as guests:
+  "Kali Uchis, Tyler, The Creator" was counted for three. What you played so far is put right
+  as far as the names are known. For this, your Spotify playlists are read once more after the
+  update, and so are the files with several artists.
+- A song whose file lists its artists one by one appears under *Appears On* for a guest with a
+  comma in the name too.
+
 ## [1.5.1] — 2026-12-28
 
 The library database doesn't change; 1.5.0 still opens it.

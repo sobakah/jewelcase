@@ -304,11 +304,14 @@ pub fn build_artists(
             })
             .filter_map(|name| lookup(&name))
             .collect();
-        // The whole credit too: a band called "Mumford & Sons" is one
-        // artist, not "Mumford" and "Sons".
-        let mut names = track_artist_names(artist);
-        if !names.contains(artist) {
-            names.push(artist.clone());
+        let mut names = track.tags.artists.clone();
+        if names.is_empty() {
+            // The whole credit too: a band called "Mumford & Sons" is one
+            // artist, not "Mumford" and "Sons".
+            names = track_artist_names(artist);
+            if !names.contains(artist) {
+                names.push(artist.clone());
+            }
         }
         for name in names {
             if let Some(i) = lookup(&name)
@@ -466,6 +469,28 @@ pub fn track_artist_names_keeping(artist: &str, known: impl Fn(&str) -> bool) ->
     names
 }
 
+/// The artists of a Spotify song whose names were joined with ", ": parts
+/// that make a `known` name together ("Tyler, The Creator") are one, the
+/// longest first. For songs kept before the list was; Spotify has each name
+/// by itself, so nothing else separates them.
+pub fn spotify_artist_names(credit: &str, known: impl Fn(&str) -> bool) -> Vec<String> {
+    let parts: Vec<&str> = credit.split(", ").collect();
+    let mut names = Vec::new();
+    let mut start = 0;
+    while start < parts.len() {
+        let end = (start + 2..=parts.len())
+            .rev()
+            .find(|end| known(&parts[start..*end].join(", ")))
+            .unwrap_or(start + 1);
+        let name = parts[start..end].join(", ");
+        if !name.trim().is_empty() {
+            names.push(name.trim().to_owned());
+        }
+        start = end;
+    }
+    names
+}
+
 fn split_ignore_case(text: &str, separator: &str) -> Vec<String> {
     // Lowercasing can change a character's byte length ("İ" grows, the
     // Kelvin sign "K" shrinks), and then offsets in `lower` don't fit
@@ -537,6 +562,43 @@ mod tests {
 
     fn by_name<'a>(artists: &'a [ArtistInfo], name: &str) -> &'a ArtistInfo {
         artists.iter().find(|a| a.name == name).unwrap()
+    }
+
+    #[test]
+    fn spotify_credits_keep_known_names_whole() {
+        let known = |name: &str| {
+            ["tyler, the creator", "earth, wind & fire"].contains(&name.to_lowercase().as_str())
+        };
+        let names = |credit: &str| spotify_artist_names(credit, known);
+        assert_eq!(names("Tyler, The Creator"), ["Tyler, The Creator"]);
+        assert_eq!(
+            names("Kali Uchis, Tyler, The Creator, Earth, Wind & Fire"),
+            ["Kali Uchis", "Tyler, The Creator", "Earth, Wind & Fire"]
+        );
+        // Never at an "&": Spotify gives each artist by itself.
+        assert_eq!(names("Mumford & Sons, RM"), ["Mumford & Sons", "RM"]);
+        assert!(names("").is_empty());
+    }
+
+    /// Several ARTIST values are names already: none is split again.
+    #[test]
+    fn artists_listed_in_the_tags_arent_split() {
+        let mut guest = track(
+            2,
+            "/m/b",
+            "B",
+            "Kali Uchis",
+            "Kali Uchis, Tyler, The Creator",
+        );
+        guest.tags.artists = vec!["Kali Uchis".into(), "Tyler, The Creator".into()];
+        let tracks = [
+            track(1, "/m/a", "A", "Tyler, The Creator", "Tyler, The Creator"),
+            guest,
+            track(3, "/m/c", "C", "Tyler", "Tyler"),
+        ];
+        let artists = build_artists(&group_albums(&tracks), &tracks, &Aliases::default());
+        assert_eq!(by_name(&artists, "Tyler, The Creator").appears_on, [2]);
+        assert!(by_name(&artists, "Tyler").appears_on.is_empty());
     }
 
     #[test]

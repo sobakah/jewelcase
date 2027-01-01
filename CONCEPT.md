@@ -155,7 +155,9 @@ The queue is a list of its own. The album or playlist it was started from is its
 ### 6.3 Listening statistics
 
 - **The log** (`play_log`) is never trimmed. It copies title, artist, album and genre, so the statistics outlive removed songs.
-- Songs count by title and artist, so a song played from a file and from Spotify is one. Every name in a credit counts as an artist, except in names known to be one ("Earth, Wind & Fire").
+- Songs count by title and artist, so a song played from a file and from Spotify is one. Every artist of a song counts.
+- **Artists are kept as a list** (`artists` in `play_log`, `stream_track`, `playlist_item` and `track`), as Spotify and files with several ARTIST values give them: joined with commas, "Tyler, The Creator" can't be told apart any more. The joined text is only for showing. A file with one ARTIST value has no list. Its text is split when the statistics are shown, except for names of the library's artists ("Earth, Wind & Fire").
+- **Spotify songs kept before the lists** were split once, with the names known then. A list read from Spotify later takes the place of that.
 - **Links to songs** are restored after each scan and sync (`relink_plays`), as a song that was scanned in again has a new ID. The phone's plays of Spotify songs are linked by their URI.
 - **Pictures** (`Pictures` in `widgets/statistics.rs`) come from what's on disk and fill in as they're downloaded. A song tries its own cover, its album's, then Spotify's picture of the album. Spotify is asked once for a song known without a picture, and, with online lookups on, for an artist it hasn't met.
 

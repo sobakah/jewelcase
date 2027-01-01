@@ -72,9 +72,9 @@ pub struct StreamInfo {
     pub title: String,
     /// "Artist, Artist".
     pub artist: Option<String>,
-    /// The first of them, where they're known one by one: a name may have a
-    /// comma itself ("Tyler, The Creator").
-    pub first_artist: Option<String>,
+    /// The names one by one, as Spotify lists them: a name may have a comma
+    /// itself ("Tyler, The Creator"). Empty: only the text is known.
+    pub artists: Vec<String>,
     pub album: Option<String>,
     pub duration_ms: u64,
     pub isrc: Option<String>,
@@ -109,33 +109,57 @@ pub(super) fn store_stream(
     conn: &rusqlite::Connection,
     info: &StreamInfo,
 ) -> rusqlite::Result<i64> {
-    conn.prepare_cached(
-        "INSERT INTO stream_track (uri, title, artist, album, duration_ms, isrc, image_url,
-           first_artist)
+    let changed = conn
+        .prepare_cached(
+            "INSERT INTO stream_track (uri, title, artist, album, duration_ms, isrc, image_url,
+           artists)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(uri) DO UPDATE SET title = excluded.title, artist = excluded.artist,
-           first_artist = COALESCE(excluded.first_artist, first_artist),
+           artists = COALESCE(excluded.artists, artists),
            album = excluded.album, duration_ms = excluded.duration_ms,
            isrc = COALESCE(excluded.isrc, isrc),
            image_url = COALESCE(excluded.image_url, image_url)
          WHERE title IS NOT excluded.title OR artist IS NOT excluded.artist
-           OR first_artist IS NOT COALESCE(excluded.first_artist, first_artist)
+           OR artists IS NOT COALESCE(excluded.artists, artists)
            OR album IS NOT excluded.album OR duration_ms IS NOT excluded.duration_ms
            OR isrc IS NOT COALESCE(excluded.isrc, isrc)
            OR image_url IS NOT COALESCE(excluded.image_url, image_url)",
+        )?
+        .execute(params![
+            info.uri,
+            info.title,
+            info.artist,
+            info.album,
+            info.duration_ms as i64,
+            info.isrc,
+            info.image_url,
+            listed(&info.artists)
+        ])?;
+    let id = conn
+        .prepare_cached("SELECT -id FROM stream_track WHERE uri = ?1")?
+        .query_row([&info.uri], |row| row.get(0))?;
+    if changed > 0 && !info.artists.is_empty() {
+        lists_reach_plays(conn, Some(id))?;
+    }
+    Ok(id)
+}
+
+/// A list of artists as it's stored: NULL when it isn't known.
+pub(super) fn listed(artists: &[String]) -> Option<String> {
+    (!artists.is_empty()).then(|| super::join_list(artists))
+}
+
+/// Plays of Spotify songs get the artists Spotify lists for the song (`id`,
+/// or all), in place of what was made of the joined text. Only where the
+/// text is the same: a play keeps what played.
+fn lists_reach_plays(conn: &rusqlite::Connection, id: Option<i64>) -> rusqlite::Result<usize> {
+    conn.prepare_cached(
+        "UPDATE play_log SET artists = s.artists FROM stream_track s
+         WHERE play_log.track_id = -s.id AND (?1 IS NULL OR play_log.track_id = ?1)
+           AND s.artists IS NOT NULL AND play_log.artist IS s.artist
+           AND play_log.artists IS NOT s.artists",
     )?
-    .execute(params![
-        info.uri,
-        info.title,
-        info.artist,
-        info.album,
-        info.duration_ms as i64,
-        info.isrc,
-        info.image_url,
-        info.first_artist
-    ])?;
-    conn.prepare_cached("SELECT -id FROM stream_track WHERE uri = ?1")?
-        .query_row([&info.uri], |row| row.get(0))
+    .execute([id])
 }
 
 impl Database {
@@ -521,8 +545,8 @@ impl Database {
             let mut insert = tx.prepare_cached(
                 "INSERT INTO playlist_item (playlist_id, position, local_track_id, spotify_uri,
                    isrc, title, artist, album, duration_ms, match_state, suggested_track_id,
-                   image_url, declined_track_id, added, choice_at)
-                 VALUES (?1, -1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                   image_url, declined_track_id, added, choice_at, artists)
+                 VALUES (?1, -1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             )?;
             let exists = |track: i64| -> rusqlite::Result<bool> {
                 tx.query_row(
@@ -577,6 +601,7 @@ impl Database {
                     no,
                     added,
                     chosen_at,
+                    track.and_then(|t| listed(&t.artists)),
                 ])?;
                 order.push(tx.last_insert_rowid());
                 let count = seen.entry(uri).or_default();
@@ -602,6 +627,15 @@ impl Database {
                 update.execute(params![item, position as i64])?;
             }
         }
+        // What was kept of these songs with only the joined text.
+        tx.execute(
+            "UPDATE stream_track SET artists = i.artists FROM playlist_item i
+             WHERE i.playlist_id = ?1 AND i.spotify_uri = stream_track.uri
+               AND i.artists IS NOT NULL AND stream_track.artist IS i.artist
+               AND stream_track.artists IS NOT i.artists",
+            [id],
+        )?;
+        lists_reach_plays(&tx, None)?;
         // Read without a change isn't one: for a published playlist, the
         // later time wins in the sync with Jewelcase Mobile.
         let modified = (entry_list(&tx, id)? != before).then_some(now);
@@ -633,7 +667,7 @@ impl Database {
             // unlinking a playlist left its entries like that.
             let mut stmt = self.conn.prepare(
                 "SELECT id, match_state, local_track_id, title, artist, album, duration_ms, isrc,
-                   declined_track_id, suggested_track_id
+                   declined_track_id, suggested_track_id, artists
                  FROM playlist_item
                  WHERE spotify_uri IS NOT NULL AND title IS NOT NULL
                    AND (match_state IN ('matched', 'spotify_only')
@@ -642,14 +676,16 @@ impl Database {
             )?;
             stmt.query_map([], |row| {
                 let artist: Option<String> = row.get(4)?;
+                let artists: Option<String> = row.get(10)?;
                 Ok((
                     row.get(0)?,
                     row.get(1)?,
                     row.get(2)?,
                     RemoteTrack {
                         title: row.get(3)?,
-                        artists: artist
-                            .map(|a| a.split(", ").map(str::to_owned).collect())
+                        artists: artists
+                            .map(super::split_list)
+                            .or_else(|| artist.map(|a| a.split(", ").map(str::to_owned).collect()))
                             .unwrap_or_default(),
                         album: row.get(5)?,
                         duration_ms: row.get::<_, Option<i64>>(6)?.unwrap_or(0).max(0) as u64,
@@ -990,12 +1026,14 @@ impl Database {
                 "SELECT st.uri, st.title, st.artist, st.album, st.duration_ms, st.isrc,
                    COALESCE(st.image_url, (SELECT i.image_url FROM playlist_item i
                    WHERE i.spotify_uri = st.uri AND i.image_url IS NOT NULL LIMIT 1)),
-                   st.first_artist
+                   st.artists
                  FROM stream_track st WHERE st.id = ?1",
                 [-id],
                 |row| {
                     let artist: Option<String> = row.get(2)?;
-                    let first: Option<String> = row.get(7)?;
+                    let artists =
+                        super::split_list(row.get::<_, Option<String>>(7)?.unwrap_or_default());
+                    let first = artists.first().cloned();
                     let album: Option<String> = row.get(3)?;
                     // The cover cache key of the image, once downloaded
                     // (see stream_covers).
@@ -1009,6 +1047,7 @@ impl Database {
                             tags: TrackTags {
                                 title: Some(row.get(1)?),
                                 artist: artist.clone(),
+                                artists,
                                 album: album.clone(),
                                 duration_ms: row.get::<_, i64>(4)?.max(0) as u64,
                                 isrc: row.get(5)?,
@@ -1081,7 +1120,10 @@ impl Database {
         let mut streams = HashMap::new();
         {
             let mut stmt = tx.prepare_cached(
-                "SELECT spotify_uri, title, artist, album, duration_ms, isrc, image_url
+                // A list the song has already may be newer than the entry's.
+                "SELECT spotify_uri, title, artist, album, duration_ms, isrc, image_url,
+                   CASE WHEN (SELECT artists FROM stream_track WHERE uri = spotify_uri) IS NULL
+                     THEN artists END
                  FROM playlist_item
                  WHERE id = ?1 AND spotify_uri LIKE 'spotify:track:%' AND title IS NOT NULL",
             )?;
@@ -1092,7 +1134,9 @@ impl Database {
                             uri: row.get(0)?,
                             title: row.get(1)?,
                             artist: row.get(2)?,
-                            first_artist: None,
+                            artists: super::split_list(
+                                row.get::<_, Option<String>>(7)?.unwrap_or_default(),
+                            ),
                             album: row.get(3)?,
                             duration_ms: row.get::<_, Option<i64>>(4)?.unwrap_or(0).max(0) as u64,
                             isrc: row.get(5)?,
@@ -1808,7 +1852,7 @@ mod tests {
             uri: "spotify:track:x".into(),
             title: "Talk to you".into(),
             artist: Some("YEONJUN".into()),
-            first_artist: None,
+            artists: Vec::new(),
             album: Some("NO LABELS".into()),
             duration_ms: 150_000,
             isrc: None,
@@ -1938,13 +1982,49 @@ mod tests {
                 uri: "spotify:track:x".into(),
                 title: "EARFQUAKE".into(),
                 artist: Some("Tyler, The Creator".into()),
-                first_artist: Some("Tyler, The Creator".into()),
+                artists: vec!["Tyler, The Creator".into()],
                 duration_ms: 190_000,
                 ..Default::default()
             })
             .unwrap();
         let track = db.stream_track(id).unwrap().unwrap();
         assert_eq!(track.album_artist.as_deref(), Some("Tyler, The Creator"));
+    }
+
+    /// Reading a playlist brings the lists of its songs: to what was kept of
+    /// them with only the joined text, and to their plays. A local
+    /// playlist's older list doesn't undo it.
+    #[test]
+    fn a_playlists_artists_reach_its_songs_and_their_plays() {
+        let mut db = Database::open_in_memory().unwrap();
+        let credit = "Kali Uchis, Tyler, The Creator";
+        let wrong = ["Kali Uchis", "Tyler", "The Creator"].map(str::to_owned);
+        let song = db
+            .stream_track_id(&StreamInfo {
+                uri: "spotify:track:a".into(),
+                title: "A".into(),
+                artist: Some(credit.into()),
+                artists: wrong.to_vec(),
+                duration_ms: 1000,
+                ..StreamInfo::default()
+            })
+            .unwrap();
+        db.log_play(song, 1, 1000).unwrap();
+        let local = db.create_playlist("Mine", 1).unwrap();
+        let added = db.add_to_playlist(local, &[song], None, 1).unwrap();
+
+        let id = db.upsert_spotify_playlist(&info("p"), 1).unwrap();
+        let mut entry = remote("spotify:track:a", "A", 1);
+        let artists = vec!["Kali Uchis".to_owned(), "Tyler, The Creator".to_owned()];
+        entry.track.as_mut().unwrap().artists = artists.clone();
+        let index = MatchIndex::new(Vec::new(), &Aliases::default());
+        db.set_spotify_items(id, &[entry], &index, "s", 2).unwrap();
+        assert_eq!(db.play_log(0, 9).unwrap()[0].artists, artists);
+
+        db.stream_tracks_for_items(&added).unwrap();
+        let track = db.stream_track(song).unwrap().unwrap();
+        assert_eq!(track.record.tags.artists, artists);
+        assert_eq!(db.play_log(0, 9).unwrap()[0].artists, artists);
     }
 
     #[test]
@@ -2010,7 +2090,7 @@ mod tests {
                 uri: uri.into(),
                 title: uri.into(),
                 artist: None,
-                first_artist: None,
+                artists: Vec::new(),
                 album: None,
                 duration_ms: 1000,
                 isrc: None,
