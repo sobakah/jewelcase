@@ -232,9 +232,9 @@ Spotify's request counts per kind, hourly and at quit.
 ## Conventions
 
 - Commits go directly on `main` (history is linear) and end with
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. They are authored as
-  `sobakah <88095929+sobakah@users.noreply.github.com>` (the repository's git config): the
-  owner's name and personal email must not appear in commits.
+  `Co-Authored-By: Claude <model> <noreply@anthropic.com>`, naming the model that did the work.
+  They are authored as `sobakah <88095929+sobakah@users.noreply.github.com>` (the repository's
+  git config): the owner's name and personal email must not appear in commits.
 - **Change UI elements everywhere they appear**, unasked: grips, panel slides, buttons. Grep for
   the style class or widget (`.grip`, `SlideView`, `panel-close-handle`, `sheet-close-handle`) and
   bring every place in line, or say why one can't follow.
