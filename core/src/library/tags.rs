@@ -181,7 +181,7 @@ fn fill_from_tag(tags: &mut TrackTags, tag: &Tag) {
     tags.artist = credit(&artists);
     // One value may be a credit itself ("A feat. B"): no list.
     tags.artists = if artists.len() > 1 {
-        artists
+        super::artists::listed_artist_names(&artists)
     } else {
         Vec::new()
     };
@@ -590,6 +590,12 @@ mod tests {
         assert_eq!(tags.artists, ["A", "B"]);
         assert_eq!(tags.composer.as_deref(), Some("C, D"));
         assert_eq!(tags.release_type.as_deref(), Some("album; soundtrack"));
+
+        // A value may be a credit itself.
+        let comments = ["ARTIST=RM (feat. eAeon)", "ARTIST=Tyler, The Creator"];
+        std::fs::write(&path, flac_with_comments(&comments)).unwrap();
+        let (tags, _) = read_tags(&path).unwrap();
+        assert_eq!(tags.artists, ["RM", "eAeon", "Tyler, The Creator"]);
     }
 
     #[test]

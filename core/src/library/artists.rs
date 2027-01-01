@@ -469,6 +469,25 @@ pub fn track_artist_names_keeping(artist: &str, known: impl Fn(&str) -> bool) ->
     names
 }
 
+/// The artists of a file that lists them one by one. A value may still name
+/// guests ("RM feat. eAeon"); commas and "&" belong to the name.
+pub fn listed_artist_names(values: &[String]) -> Vec<String> {
+    let plain = |name: &str| {
+        let name = name.to_lowercase();
+        !FEATURING.iter().any(|marker| name.contains(marker))
+    };
+    let mut names: Vec<String> = Vec::new();
+    for name in values
+        .iter()
+        .flat_map(|value| track_artist_names_keeping(value, plain))
+    {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
 /// The artists of a Spotify song whose names were joined with ", ": parts
 /// that make a `known` name together ("Tyler, The Creator") are one, the
 /// longest first. For songs kept before the list was; Spotify has each name
