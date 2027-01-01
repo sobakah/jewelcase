@@ -354,13 +354,18 @@ impl Database {
         Ok(())
     }
 
-    /// The artists of the other device's play of a Spotify song, one by one: as Spotify lists
-    /// them, if this side knows, else what the joined text tells. Empty for a file's.
+    /// The artists of the other device's play, one by one, as it lists them. From a version that
+    /// doesn't (up to 1.5.1), a Spotify song's as this side knows them, else what the joined text
+    /// tells.
     fn played_artists(
         &self,
         play: &Value,
         known: &mut Option<HashSet<String>>,
     ) -> Result<Vec<String>> {
+        let listed = names(play);
+        if !listed.is_empty() {
+            return Ok(listed);
+        }
         let (Some(uri), Some(credit)) = (str_of(play, "uri"), str_of(play, "artist")) else {
             return Ok(Vec::new());
         };
@@ -403,6 +408,7 @@ impl Database {
             uri: uri.to_owned(),
             title: title.to_owned(),
             artist: str_of(play, "artist").map(str::to_owned),
+            artists: names(play),
             album: str_of(play, "album").map(str::to_owned),
             ..StreamInfo::default()
         };
@@ -557,16 +563,14 @@ impl Database {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM playlist_item WHERE playlist_id = ?1", [id])?;
         for (position, (song, track)) in songs.iter().zip(found).enumerate() {
-            let artist = song
-                .get("artists")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(Value::as_str)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                })
-                .filter(|a| !a.is_empty());
+            let mut artists = names(song);
+            let artist = (!artists.is_empty()).then(|| artists.join(", "));
+            // Jewelcase up to 1.5.1 wrote several artists as one joined name.
+            if let [only] = artists.as_slice()
+                && only.contains(", ")
+            {
+                artists.clear();
+            }
             let path = str_of(song, "path").map(|relative| absolute(relative, folders));
             let uri = str_of(song, "uri");
             // A library song this side has, a Spotify song, or a library song it hasn't got.
@@ -593,8 +597,8 @@ impl Database {
             tx.execute(
                 "INSERT INTO playlist_item (playlist_id, position, local_track_id, spotify_uri, isrc,
                    title, artist, album, duration_ms, path, image_url, match_state, choice_at, added,
-                   declined_track_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                   declined_track_id, artists)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
                 params![
                     id,
                     position as i64,
@@ -611,6 +615,7 @@ impl Database {
                     choice.and_then(|c| c.at),
                     old.as_ref().and_then(|old| old.added),
                     old.as_ref().and_then(|old| old.declined),
+                    listed(&artists),
                 ],
             )?;
         }
@@ -843,7 +848,7 @@ impl Database {
         let plays: Vec<Value> = {
             let mut stmt = self.conn.prepare(
                 "SELECT l.id, l.played, l.ms_played, l.title, l.artist, l.album, l.album_artist,
-                   l.genre, t.path, s.uri
+                   l.genre, t.path, s.uri, l.artists
                  FROM play_log l
                  LEFT JOIN track t ON l.track_id > 0 AND t.id = l.track_id
                  LEFT JOIN stream_track s ON l.track_id < 0 AND s.id = -l.track_id
@@ -861,16 +866,23 @@ impl Database {
                     row.get::<_, Option<String>>(7)?,
                     row.get::<_, Option<String>>(8)?,
                     row.get::<_, Option<String>>(9)?,
+                    row.get::<_, Option<String>>(10)?,
                 ))
             })?;
             let mut plays = Vec::new();
             for row in rows {
-                let (id, played, ms, title, artist, album, album_artist, genre, path, uri) = row?;
-                plays.push(json!({
+                let (id, played, ms, title, artist, album, album_artist, genre, path, uri, artists) =
+                    row?;
+                let mut play = json!({
                     "id": format!("{}:{id}", device.id), "played": played, "msPlayed": ms,
                     "title": title, "artist": artist, "album": album, "albumArtist": album_artist,
                     "genre": genre, "uri": uri, "path": relative(path)
-                }));
+                });
+                // Only where they're known one by one: without them, `artist` is split.
+                if let Some(artists) = artists {
+                    play["artists"] = json!(split_list(artists));
+                }
+                plays.push(play);
             }
             plays
         };
@@ -898,7 +910,9 @@ impl Database {
                 let mut items = self.conn.prepare(
                     "SELECT i.spotify_uri, COALESCE(t.path, i.path), COALESCE(t.isrc, i.isrc),
                        COALESCE(t.title, i.title), COALESCE(t.artist, i.artist), COALESCE(t.album, i.album),
-                       COALESCE(t.duration_ms, i.duration_ms), i.image_url
+                       COALESCE(t.duration_ms, i.duration_ms), i.image_url,
+                       -- A file's credit is looked for as its tag has it.
+                       CASE WHEN t.id IS NULL THEN i.artists END
                      FROM playlist_item i LEFT JOIN track t ON t.id = i.local_track_id
                      WHERE i.playlist_id = ?1 ORDER BY i.position",
                 )?;
@@ -906,12 +920,16 @@ impl Database {
                     .query_map([id], |row| {
                         let path: Option<String> = row.get(1)?;
                         let artist: Option<String> = row.get(4)?;
+                        let artists: Option<String> = row.get(8)?;
                         Ok(json!({
                             "uri": row.get::<_, Option<String>>(0)?,
                             "path": path.and_then(|p| relative_to(&p, folders).or(Some(p))),
                             "isrc": row.get::<_, Option<String>>(2)?,
                             "title": row.get::<_, Option<String>>(3)?.unwrap_or_default(),
-                            "artists": artist.map(|a| vec![a]).unwrap_or_default(),
+                            "artists": artists
+                                .map(split_list)
+                                .or_else(|| artist.map(|a| vec![a]))
+                                .unwrap_or_default(),
                             "album": row.get::<_, Option<String>>(5)?,
                             "durationMs": row.get::<_, Option<i64>>(6)?.unwrap_or(0),
                             "imageUrl": row.get::<_, Option<String>>(7)?
@@ -1053,6 +1071,15 @@ fn str_of<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
         .get(key)
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
+}
+
+/// The `artists` of a song or play, empty if it has none.
+fn names(value: &Value) -> Vec<String> {
+    (list(value, "artists").iter())
+        .filter_map(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
@@ -1309,6 +1336,47 @@ mod tests {
         let log = db.play_log(0, 1000).unwrap();
         assert_eq!(log[0].artists, ["Kali Uchis", "Tyler, The Creator"]);
         assert_eq!(log[1].artists, ["Tyler, The Creator", "RM"]);
+    }
+
+    /// Both ways, in plays and playlists; no Spotify artist is known.
+    #[test]
+    fn artists_are_synced_one_by_one() {
+        let mut db = db_with_songs();
+        let artists = ["Kali Uchis", "Tyler, The Creator"];
+        let credit = artists.join(", ");
+        let files = [phone(json!({
+            "plays": [{ "id": "phone:1", "played": 200, "msPlayed": 60_000, "title": "T",
+                "artist": credit, "artists": artists, "uri": "spotify:track:t" }],
+            "playlists": [{ "id": "p1", "name": "P", "created": 1000, "modified": 40000,
+                "deleted": false, "songs": [
+                    { "uri": "spotify:track:t", "title": "T", "artists": artists },
+                    // As Jewelcase up to 1.5.1 wrote them.
+                    { "uri": "spotify:track:o", "title": "O", "artists": [credit] }] }]
+        }))];
+        sync(&mut db, &files);
+        let log = db.play_log(0, 1000).unwrap();
+        assert_eq!(log[0].artists, artists);
+
+        // The song came with its artists: this side's own play has them.
+        db.log_play(log[0].track_id, 300, 60_000).unwrap();
+        let hello = id_of(&db, "/m/Adele/25/01.flac");
+        db.log_play(hello, 400, 60_000).unwrap();
+        let (mine, _) = sync(&mut db, &files);
+        assert_eq!(mine["plays"][0]["artists"], json!(artists));
+        // One ARTIST value: no list to write.
+        assert_eq!(mine["plays"][1].get("artists"), None);
+        let songs = &mine["playlists"][0]["songs"];
+        assert_eq!(songs[0]["artists"], json!(artists));
+        assert_eq!(songs[1]["artists"], json!([credit]));
+        assert_eq!(
+            db.ids(
+                "SELECT id FROM playlist_item WHERE title = 'O' AND artists IS NULL",
+                []
+            )
+            .unwrap()
+            .len(),
+            1
+        );
     }
 
     #[test]

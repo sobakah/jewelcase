@@ -8,28 +8,6 @@ Work orders for a Claude session in this repository. A review on 2027-01-01 look
 2. Show the problem with a failing test.
 3. Agree the plan with the owner before building, with the alternatives named here and any better one.
 
-Section 1 matters most and concerns Jewelcase Mobile too. Sections 3 and 4 need the owner's decision first.
-
-## 1. The artists of a play are stored as one text and guessed apart again
-
-- **Cause:** `play_log.artist` is one text, such as "RM, eAeon". The statistics split it (`track_artist_names_keeping`) and ask `known_artist_names` which names stay whole ("Earth, Wind & Fire"). Yet the single names were known: Spotify gives a list, and so do tags with several ARTIST values.
-- **Worked around in:**
-  - 609f82c keeps Spotify's artists after disconnecting, only because their names are needed for the guess.
-  - bb77847 stores the first artist by itself (`first_artist`), a half step.
-  - 814f3fe cuts an album's credit to its first name.
-  - 687703e reads several ARTIST values and joins them with ", ", so the library loses the list as well.
-- **Proposed fix:** store the list.
-  - `play_log` and `stream_track` get a column with all artists, separated by `char(31)` as `track.genres` is. `StreamInfo` carries the list.
-  - `track` keeps the separate ARTIST values where the file has several. `build_artists` uses them instead of splitting.
-  - The joined text stays for display.
-  - The statistics use the list and split only where there is none.
-- **Decide with the owner:** what happens to old plays.
-  - Go on guessing for them. This is simple, but the names must then be kept for good.
-  - Split them once, in the update, with the names known at that time. Afterwards nothing needs guessing, and a wrong split stays.
-- **A file with one joined ARTIST text** still has to be split. That part of the guess stays.
-- **The sync file:** `plays` has only `artist` and `albumArtist`, while the songs in `playlists` already have `artists` as a list. Add `artists` to `plays` in the same way, as an optional field. The format's only description is Jewelcase Mobile's `docs/SYNC.md`; the work order there is section 1 of its `docs/ROOT_CAUSES.md`. Agree the field before either app writes it, and check that the released versions of both ignore a field they don't know.
-- **Done when:** these are counted right, with the table `spotify_artist` empty: a streamed "Earth, Wind & Fire", a streamed "Tyler, The Creator" with a guest, a file with two ARTIST values, and a play from the phone.
-
 ## 3. Spotify songs that were only looked at are stored
 
 - **Cause:** opening a Spotify album gives each song a row in `stream_track`, as the pages and the player know a song only by its id.
