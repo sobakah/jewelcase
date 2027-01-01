@@ -6,7 +6,7 @@
 %global app_id io.github.sobakah.Jewelcase
 
 Name:           jewelcase
-Version:        1.5.1
+Version:        1.5.2
 Release:        1%{?dist}
 Summary:        Album-focused local music player
 
@@ -105,6 +105,10 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xm
 %{_datadir}/icons/hicolor/symbolic/apps/%{app_id}-symbolic.svg
 
 %changelog
+* Fri Jan 01 2027 sobakah - 1.5.2-1
+- Artists with a comma in their name count as one, songs land in the right place
+  in Spotify playlists
+
 * Mon Dec 28 2026 sobakah - 1.5.1-1
 - Covers of Spotify songs in the player, Recently Played keeps its place, Liked
   Songs changed in their panel
