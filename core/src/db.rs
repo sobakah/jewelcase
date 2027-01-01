@@ -79,6 +79,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("db/039_song_language.sql")),
     M::up(include_str!("db/040_first_artist.sql")),
     M::up(include_str!("db/041_read_tags_again.sql")),
+    M::up(include_str!("db/042_read_again.sql")),
 ];
 
 /// Rebuilds the album table with AUTOINCREMENT, once
@@ -400,6 +401,24 @@ impl Database {
             ))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Files to read again though they didn't change: a migration asked for
+    /// it, as this version reads more from them. Reading one clears it.
+    pub fn files_to_read_again(&self) -> Result<HashSet<PathBuf>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT path FROM track WHERE read_again")?;
+        let rows = stmt.query_map([], |row| Ok(PathBuf::from(row.get::<_, String>(0)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// As a migration does.
+    #[cfg(test)]
+    pub(crate) fn read_all_again(&self) {
+        self.conn
+            .execute("UPDATE track SET read_again = 1", [])
+            .unwrap();
     }
 
     /// The files' change times as last seen (`None`: not yet recorded).
@@ -2262,7 +2281,7 @@ const UPSERT_TRACK: &str = "INSERT INTO track (path, mtime, size, added, title, 
   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
     ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37)
   ON CONFLICT(path) DO UPDATE SET mtime = excluded.mtime, size = excluded.size,
-    content_key = NULL,
+    read_again = 0, content_key = NULL,
     title = excluded.title, artist = excluded.artist, album = excluded.album,
     album_artist = excluded.album_artist, album_artists = excluded.album_artists,
     album_artist_sort = excluded.album_artist_sort, disc = excluded.disc,

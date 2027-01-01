@@ -117,6 +117,7 @@ pub fn scan(
 
     let stamps = db.file_stamps()?;
     let ctimes = db.file_ctimes()?;
+    let read_again = db.files_to_read_again()?;
     // Change times to record: new, changed, or not recorded yet (the
     // first scan with them, which doesn't read the files for it).
     let new_ctimes: Vec<(PathBuf, i64)> = found
@@ -128,6 +129,7 @@ pub fn scan(
         .into_iter()
         .filter(|f| {
             stamps.get(&f.path) != Some(&(f.mtime, f.size))
+                || read_again.contains(&f.path)
                 || ctimes
                     .get(&f.path)
                     .copied()
@@ -142,7 +144,7 @@ pub fn scan(
         .cloned()
         .collect();
 
-    summary.moved = find_moves(db, &mut changed, &mut removed, &stamps)?;
+    summary.moved = find_moves(db, &mut changed, &mut removed, &stamps, &read_again)?;
     // Folder images hashed while reading aren't read again for the
     // folder covers below.
     let folder_covers = FolderCovers::default();
@@ -195,7 +197,8 @@ pub fn scan(
 }
 
 /// The modification time migration 041 gave every file, to have it read
-/// again.
+/// again. Later ones mark the file instead (`files_to_read_again`): this is
+/// for updates from versions before 1.5.0.
 const READ_AGAIN: i64 = -1;
 
 /// Gone paths that turn up elsewhere (a renamed or moved folder, cdport
@@ -203,15 +206,16 @@ const READ_AGAIN: i64 = -1;
 /// again, so their songs keep their ID and with it the play history, the
 /// queue, playlists and Spotify matches. Same file name, size and
 /// modification time (kept by a rename) is a move; otherwise the audio
-/// fingerprint decides, where the analysis made one. While a file waits to
-/// be read again (`READ_AGAIN`), its name and size alone do, if no other
-/// has them. Moved files that don't look unchanged are read again. Returns
-/// how many moved.
+/// fingerprint decides, where the analysis made one. While a file has no
+/// time (`READ_AGAIN`), its name and size alone do, if no other has them.
+/// Moved files that don't look unchanged, or wait to be read again, are
+/// read. Returns how many moved.
 fn find_moves(
     db: &mut Database,
     changed: &mut Vec<FoundFile>,
     removed: &mut Vec<PathBuf>,
     stamps: &HashMap<PathBuf, (i64, i64)>,
+    read_again: &HashSet<PathBuf>,
 ) -> Result<usize, DbError> {
     if removed.is_empty() {
         return Ok(0);
@@ -264,7 +268,7 @@ fn find_moves(
         if let Some(r) = found {
             taken[r] = true;
             moves.push((removed[r].clone(), file.path.clone()));
-            if renamed.is_some() {
+            if renamed.is_some() && !read_again.contains(&removed[r]) {
                 unchanged.insert(i);
             }
         }
@@ -853,6 +857,59 @@ mod tests {
         // It couldn't be read: the next scan tries again.
         let summary = scan_now(&mut db);
         assert_eq!(summary.unread.len(), 1, "tried again");
+    }
+
+    /// Files marked to be read again keep their time, so they're known again
+    /// in a renamed folder, also two of the same name and size.
+    #[test]
+    fn files_to_read_again_keep_their_songs_in_a_renamed_folder() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut db = Database::open_in_memory().unwrap();
+        let covers = CoverCache::new(dir.path().join("covers"));
+        let music = dir.path().join("Musik");
+        for (disc, seconds) in [("1", 1000), ("2", 2000)] {
+            let folder = music.join("Old Name").join(disc);
+            fs::create_dir_all(&folder).unwrap();
+            wav(&folder.join("a.wav"));
+            let file = fs::File::options()
+                .write(true)
+                .open(folder.join("a.wav"))
+                .unwrap();
+            let time = UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+            file.set_modified(time).unwrap();
+        }
+        let scan = |db: &mut Database| {
+            let aliases = Aliases::default();
+            scan(
+                db,
+                std::slice::from_ref(&music),
+                &aliases,
+                &covers,
+                false,
+                &|_| {},
+            )
+            .unwrap()
+        };
+        let songs = |db: &Database| {
+            let mut songs: Vec<(String, i64)> = (db.all_tracks().unwrap().into_iter())
+                .map(|t| {
+                    let disc = t.path.parent().unwrap().file_name().unwrap();
+                    (disc.to_string_lossy().into_owned(), t.id)
+                })
+                .collect();
+            songs.sort();
+            songs
+        };
+        assert_eq!(scan(&mut db).read, 2);
+        let before = songs(&db);
+
+        db.read_all_again();
+        fs::rename(music.join("Old Name"), music.join("New Name")).unwrap();
+        let summary = scan(&mut db);
+        assert_eq!((summary.moved, summary.read), (2, 2));
+        assert_eq!(songs(&db), before);
+        // Once.
+        assert_eq!(scan(&mut db).read, 0);
     }
 
     /// A folder renamed between the update and its first scan: the files'

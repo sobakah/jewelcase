@@ -213,6 +213,8 @@ Spotify's request counts per kind, hourly and at quit.
 - **Never edit a migration** (`core/src/db/0NN_*.sql`) once a build has run it, development builds
   and the test Flatpak included: add a new one. (029 was edited the day it was written;
   `release_seen_column` in `core/src/db.rs` repairs the databases that broke.)
+- **A migration that needs files read again sets `track.read_again`**, never `mtime`: without its
+  time a renamed file is taken for a new song and loses its history.
 - **Keep the migration from the old name, Gatefold** (installations of it still exist):
   - `app/src/rename.rs`, on the first start: moves Gatefold's data, cache and config folders to
     the new app ID, copies its dconf settings with the `dconf` CLI while Jewelcase has none (only

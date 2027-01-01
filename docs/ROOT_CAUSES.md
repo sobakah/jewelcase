@@ -8,7 +8,7 @@ Work orders for a Claude session in this repository. A review on 2027-01-01 look
 2. Show the problem with a failing test.
 3. Agree the plan with the owner before building, with the alternatives named here and any better one.
 
-Section 1 matters most and concerns Jewelcase Mobile too. Sections 2 to 4 need the owner's decision first.
+Section 1 matters most and concerns Jewelcase Mobile too. Sections 3 and 4 need the owner's decision first.
 
 ## 1. The artists of a play are stored as one text and guessed apart again
 
@@ -29,14 +29,6 @@ Section 1 matters most and concerns Jewelcase Mobile too. Sections 2 to 4 need t
 - **A file with one joined ARTIST text** still has to be split. That part of the guess stays.
 - **The sync file:** `plays` has only `artist` and `albumArtist`, while the songs in `playlists` already have `artists` as a list. Add `artists` to `plays` in the same way, as an optional field. The format's only description is Jewelcase Mobile's `docs/SYNC.md`; the work order there is section 1 of its `docs/ROOT_CAUSES.md`. Agree the field before either app writes it, and check that the released versions of both ignore a field they don't know.
 - **Done when:** these are counted right, with the table `spotify_artist` empty: a streamed "Earth, Wind & Fire", a streamed "Tyler, The Creator" with a guest, a file with two ARTIST values, and a play from the phone.
-
-## 2. "Read again" overwrites the time that recognises a moved file
-
-- **Cause:** migrations 002, 034 and 041 set `track.mtime = -1` so that every file is read again. `find_moves` needs that time to recognise a renamed file.
-- **Worked around in:** 53d5a33 (`READ_AGAIN`): name and size decide instead, if only one file fits. Otherwise the song still loses its history and its place in playlists, unless the analysis made a fingerprint.
-- **Proposed fix:** a column of its own that says "read again", which the scan clears once it has read the file. The time stays.
-- **When:** together with the next migration that has to read all files again, not before. Released migrations stay as they are, so `READ_AGAIN` is still needed for updates from versions before 041.
-- **Done when:** a test marks two files of the same name and size, renames their folders before the scan, and both keep their history.
 
 ## 3. Spotify songs that were only looked at are stored
 
