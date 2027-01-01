@@ -25,6 +25,8 @@ The library database changes; 1.5.1 can't open it any more.
 - **Songs moved or added in a Spotify playlist land in the right place** on Spotify, also when
   it holds songs Spotify has removed. Those show as a grey row, *No Longer on Spotify*, which
   only Spotify's own app can remove.
+- A change to a playlist that Spotify refuses no longer stays visible here when the connection
+  breaks right afterwards.
 
 ## [1.5.1] — 2026-12-28
 

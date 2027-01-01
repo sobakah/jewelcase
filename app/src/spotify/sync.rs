@@ -13,7 +13,8 @@ use gettextrs::{gettext, ngettext};
 use gtk::glib;
 use gtk::subclass::prelude::*;
 use jewelcase_core::db::{
-    GONE, LIKED_SONGS, LinkedPlaylist, RemoteEntry, SpotifyPlaylistInfo, SpotifyVersion, Track,
+    Database, GONE, LIKED_SONGS, LinkedPlaylist, RemoteEntry, SpotifyPlaylistInfo, SpotifyVersion,
+    Track,
 };
 use jewelcase_core::matching::{self, Confidence, LocalTrack, RemoteTrack};
 use jewelcase_spotify::{Client, Error, PlaylistEntry};
@@ -510,14 +511,25 @@ impl Op {
 /// The snapshot to keep while changes still wait: the latest, if their
 /// positions hold for it. Not when Spotify's entries had to be read
 /// (`current`): the changes were placed by song for sending only, and are
-/// stored with their old positions. Nor when one was `refused`, which later
-/// ones went past. The old snapshot stays then, so they're placed again.
+/// stored with their old positions. Nor when one was refused, which later
+/// ones went past, or the mirror is `UNREAD` (`behind`). The old snapshot
+/// stays then, so they're placed again.
 fn snapshot_for_waiting<'a>(
     latest: &'a Option<String>,
     current: &Option<Vec<String>>,
-    refused: bool,
+    behind: bool,
 ) -> Option<&'a String> {
-    latest.as_ref().filter(|_| current.is_none() && !refused)
+    latest.as_ref().filter(|_| current.is_none() && !behind)
+}
+
+/// Drops the changes Spotify refused for good. It has nothing new then, and
+/// only the mirror is wrong: it counts as unread until it's read again.
+fn give_up(db: &mut Database, id: i64, op_ids: &[i64]) -> jewelcase_core::db::Result<()> {
+    db.set_snapshot(id, UNREAD)?;
+    for op_id in op_ids {
+        db.remove_spotify_op(*op_id)?;
+    }
+    Ok(())
 }
 
 /// Where an addition goes in `current`: after the entry it followed (the
@@ -1205,7 +1217,8 @@ impl Spotify {
                 }
             }
         };
-        let mut snapshot = linked.snapshot_id.clone();
+        let mut unread = linked.snapshot_id.as_deref() == Some(UNREAD);
+        let mut snapshot = linked.snapshot_id.clone().filter(|_| !unread);
         // They stay in the outbox until they're applied by song.
         let mut refused = Vec::new();
         let mut refused_ids = Vec::new();
@@ -1294,7 +1307,7 @@ impl Spotify {
                     tracing::info!("Spotify is unreachable, changes wait: {err}");
                     if let Some(mut db) = library.db() {
                         if let Some(snapshot) =
-                            snapshot_for_waiting(&snapshot, &current, !refused.is_empty())
+                            snapshot_for_waiting(&snapshot, &current, unread || !refused.is_empty())
                         {
                             let _ = db.set_snapshot(id, snapshot);
                         }
@@ -1332,18 +1345,15 @@ impl Spotify {
                 }
             }
         }
-        if liked && !refused.is_empty() {
-            // Read back below, as Spotify has them: there nothing changed,
-            // and only the mirror here is wrong.
-            self.message(&gettext("Spotify didn’t accept the change to Liked Songs"));
-            snapshot = Some(UNREAD.to_owned());
-            if let Some(mut db) = library.db() {
-                let _ = db.set_snapshot(id, UNREAD);
-            }
-            drop_ops(&refused_ids);
-        } else if !refused.is_empty() {
-            match self.reapply_by_uri(&linked.spotify_id, refused).await {
-                Ok(()) => drop_ops(&refused_ids),
+        if !refused.is_empty() {
+            let again = if liked {
+                self.message(&gettext("Spotify didn’t accept the change to Liked Songs"));
+                Ok(())
+            } else {
+                self.reapply_by_uri(&linked.spotify_id, refused).await
+            };
+            match again {
+                Ok(()) => {}
                 Err(Error::LoggedOut) => return,
                 Err(err) if !refused_change(&err) => {
                     tracing::info!("Spotify is unreachable, changes wait: {err}");
@@ -1352,10 +1362,14 @@ impl Spotify {
                     return;
                 }
                 // The playlist itself is refused (gone?).
-                Err(err) => {
-                    tracing::warn!("Cannot apply playlist changes again: {err}");
-                    drop_ops(&refused_ids);
-                }
+                Err(err) => tracing::warn!("Cannot apply playlist changes again: {err}"),
+            }
+            // Read back below, as Spotify has them.
+            unread = true;
+            if let Some(mut db) = library.db()
+                && let Err(err) = give_up(&mut db, id, &refused_ids)
+            {
+                tracing::warn!("Cannot drop refused playlist changes: {err}");
             }
         }
         // Newer changes came in meanwhile: comparing now would take them
@@ -1369,7 +1383,7 @@ impl Spotify {
         if newer {
             if let (Some(mut db), Some(snapshot)) = (
                 library.db(),
-                snapshot_for_waiting(&snapshot, &current, false),
+                snapshot_for_waiting(&snapshot, &current, unread),
             ) {
                 let _ = db.set_snapshot(id, snapshot);
             }
@@ -2134,8 +2148,8 @@ fn merge_adds(ops: Vec<(Vec<i64>, Op)>) -> Vec<(Vec<i64>, Op)> {
     merged
 }
 
-/// The snapshot of Liked Songs whose mirror is known to be wrong: none of
-/// Spotify's, so they're read again, also if that fails at first.
+/// The snapshot of a playlist whose mirror is known to be wrong: none of
+/// Spotify's, so it's read again, also if that fails at first.
 const UNREAD: &str = "";
 
 /// Whether the mirror has as many songs as Spotify and those of its first
@@ -2366,7 +2380,7 @@ mod tests {
             entry(Some("spotify:track:b")),
             entry(Some("spotify:track:c")),
         ];
-        let mut db = jewelcase_core::db::Database::open_in_memory().unwrap();
+        let mut db = Database::open_in_memory().unwrap();
         let info = SpotifyPlaylistInfo {
             spotify_id: "p".into(),
             name: "P".into(),
@@ -2544,6 +2558,39 @@ mod tests {
         // The song is gone, or already there: nothing to send.
         assert!(placed(Op::moved(3, 1, &list("a d b c")), &list("a b c")).is_none());
         assert!(placed(Op::moved(3, 1, &list("a d b c")), &list("a d b c")).is_none());
+    }
+
+    /// Refused, and then not read back: Spotify's snapshot hadn't changed, so
+    /// the song it never took stayed here.
+    #[test]
+    fn a_playlist_with_a_refused_change_counts_as_unread() {
+        let mut db = Database::open_in_memory().unwrap();
+        let id = db
+            .upsert_spotify_playlist(
+                &SpotifyPlaylistInfo {
+                    spotify_id: "p".into(),
+                    name: "Mine".into(),
+                    owner: None,
+                    editable: true,
+                    readable: true,
+                    image_url: None,
+                },
+                1,
+            )
+            .unwrap();
+        db.set_snapshot(id, "known").unwrap();
+        db.queue_spotify_op(id, "refused", 2).unwrap();
+        db.queue_spotify_op(id, "newer", 3).unwrap();
+        let refused = db.spotify_ops(id).unwrap()[0].0;
+        give_up(&mut db, id, &[refused]).unwrap();
+        let linked = db.linked_playlist(id).unwrap().unwrap();
+        assert_eq!(linked.snapshot_id.as_deref(), Some(UNREAD));
+        let waiting = db.spotify_ops(id).unwrap();
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].1, "newer");
+        // Nor does a later change that goes through make it a read one.
+        let latest = Some("new".to_owned());
+        assert_eq!(snapshot_for_waiting(&latest, &None, true), None);
     }
 
     /// A move placed by song couldn't be sent: stored with the new snapshot,
