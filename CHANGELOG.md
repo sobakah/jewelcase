@@ -29,6 +29,8 @@ The library database changes; 1.5.1 can't open it any more.
   breaks right afterwards.
 - An album without an album artist whose songs list different guests stays with its artist
   instead of going under *Various Artists*.
+- Removing one copy of a song from a Spotify playlist and then the other no longer puts one back
+  when Spotify refused the first change.
 
 ## [1.5.1] — 2026-12-28
 

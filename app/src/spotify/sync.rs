@@ -465,6 +465,16 @@ impl Op {
         }
     }
 
+    /// Takes from an `earlier` removal that Spotify refused the songs this
+    /// one removed since: it took every copy and kept as many as are left
+    /// here now. The earlier one would put back more.
+    fn settles(&self, earlier: &mut Op) {
+        if let (Self::Remove { uris: done, .. }, Self::Remove { uris, restore }) = (self, earlier) {
+            uris.retain(|uri| !done.contains(uri));
+            restore.retain(|(uri, _)| !done.contains(uri));
+        }
+    }
+
     /// Makes the change by its songs, wherever they are in `current`, after
     /// Spotify refused it by position.
     fn apply_by_uri(
@@ -1297,6 +1307,9 @@ impl Spotify {
                     }
                     if let Some(entries) = &mut current {
                         op.record(entries);
+                    }
+                    for earlier in &mut refused {
+                        op.settles(earlier);
                     }
                     drop_ops(&op_ids);
                 }
@@ -2558,6 +2571,23 @@ mod tests {
         // The song is gone, or already there: nothing to send.
         assert!(placed(Op::moved(3, 1, &list("a d b c")), &list("a b c")).is_none());
         assert!(placed(Op::moved(3, 1, &list("a d b c")), &list("a d b c")).is_none());
+    }
+
+    /// The first copy's removal was refused, the second's went through and
+    /// took both: the first isn't put back.
+    #[test]
+    fn a_later_removal_settles_a_refused_one() {
+        let remove = |uris: &[&str], restore: &[&str]| Op::Remove {
+            uris: uris.iter().map(|u| (*u).to_owned()).collect(),
+            restore: restore.iter().map(|u| ((*u).to_owned(), 1)).collect(),
+        };
+        let mut refused = remove(&["a", "b"], &["a", "b"]);
+        remove(&["a"], &[]).settles(&mut refused);
+        let Op::Remove { uris, restore } = refused else {
+            unreachable!()
+        };
+        assert_eq!(uris, ["b"]);
+        assert_eq!(restore, [("b".to_owned(), 1)]);
     }
 
     /// Refused, and then not read back: Spotify's snapshot hadn't changed, so
