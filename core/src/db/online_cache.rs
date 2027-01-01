@@ -62,6 +62,8 @@ struct Part {
     /// Its rows are the kind's entries (else they're parts of them).
     counted: bool,
     dated: Dated,
+    /// Only these rows are the kind's.
+    only: Option<&'static str>,
 }
 
 const fn part(table: &'static str, counted: bool, dated: Dated) -> Part {
@@ -69,6 +71,7 @@ const fn part(table: &'static str, counted: bool, dated: Dated) -> Part {
         table,
         counted,
         dated,
+        only: None,
     }
 }
 
@@ -88,6 +91,13 @@ const SPOTIFY: &[Part] = &[
             column: "read",
         },
     ),
+    Part {
+        table: "spotify_artist",
+        counted: true,
+        dated: Dated::Column("read"),
+        // The followed ones are the user's.
+        only: Some("followed_position IS NULL"),
+    },
 ];
 
 const DEEZER: &[Part] = &[
@@ -138,10 +148,11 @@ impl Part {
     /// Its rows of the kind: all, or with `before` those kept before it
     /// (`?1`).
     fn rows(&self, before: Option<i64>) -> String {
+        let only = self.only.unwrap_or("1");
         if before.is_none() {
-            return "1".into();
+            return only.into();
         }
-        match self.dated {
+        let older = match self.dated {
             Dated::Column(column) => format!("{column} < ?1"),
             Dated::Parent {
                 key,
@@ -151,7 +162,8 @@ impl Part {
             } => {
                 format!("{key} NOT IN (SELECT {parent_key} FROM {parent} WHERE {column} >= ?1)")
             }
-        }
+        };
+        format!("{only} AND {older}")
     }
 }
 
@@ -475,13 +487,14 @@ mod tests {
         db.store_discography("visited", &[album("listed")], 1, None)
             .unwrap();
 
-        assert_eq!(entries(&db, CacheKind::Spotify), 3);
+        assert_eq!(entries(&db, CacheKind::Spotify), 4);
         assert!(db.cache_amount(CacheKind::Spotify, None).unwrap().bytes > 0);
         db.clear_cache(CacheKind::Spotify, None).unwrap();
         assert_eq!(entries(&db, CacheKind::Spotify), 0);
         assert_eq!(db.spotify_album_tracks("a").unwrap(), None);
         assert_eq!(db.spotify_artist_match("A").unwrap(), None);
         assert!(db.spotify_artist("followed").unwrap().is_some());
+        assert_eq!(db.spotify_artist("visited").unwrap(), None);
         assert_eq!(db.saved_albums().unwrap().len(), 1);
         // The other kinds are still there.
         assert_eq!(entries(&db, CacheKind::Deezer), 1);
@@ -600,8 +613,14 @@ mod tests {
             ..Default::default()
         })
         .unwrap();
+        db.conn
+            .execute_batch(
+                "INSERT INTO spotify_artist (spotify_id, name, read, followed_position)
+                 VALUES ('visited long ago', 'V', 10, NULL), ('followed', 'F', 10, 0)",
+            )
+            .unwrap();
 
-        assert_eq!(db.expire_spotify(50).unwrap(), 4);
+        assert_eq!(db.expire_spotify(50).unwrap(), 5);
         assert_eq!(db.spotify_album_tracks("old").unwrap(), None);
         assert!(db.spotify_album_tracks("new").unwrap().is_some());
         assert_eq!(db.spotify_track_links("spotify:track:old").unwrap(), None);
@@ -611,6 +630,8 @@ mod tests {
         assert!(db.deezer_spotify_match(2).unwrap().is_some());
         assert!(db.romanized("old", 0).unwrap().is_some());
         assert!(db.spotify_artist("visited").unwrap().is_some());
+        assert!(db.spotify_artist("followed").unwrap().is_some());
+        assert_eq!(db.spotify_artist("visited long ago").unwrap(), None);
         // Nothing older left: nothing goes.
         assert_eq!(db.expire_spotify(50).unwrap(), 0);
     }

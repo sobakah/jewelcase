@@ -8,6 +8,11 @@ All notable changes to Jewelcase are documented here. The format follows
 
 The library database changes; 1.5.1 can't open it any more.
 
+### Changed
+
+- The names and pictures of Spotify artists you don't follow go with Spotify's other data: when
+  you clear it, after the time you set, and when you disconnect.
+
 ### Fixed
 
 - **Artists with a comma in their name count as one in the statistics**, also as guests:

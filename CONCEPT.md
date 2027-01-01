@@ -297,6 +297,7 @@ Answers that don't change soon are kept, so they aren't asked for again.
 | What | Kept |
 |---|---|
 | An artist's releases | a week |
+| An artist's name, picture and genres | until Spotify's data goes |
 | A Spotify album's songs | 90 days |
 | A song's album and artists, an artist found by name | for good; not found: a month |
 | A library song found on Spotify | for good; not found: a month |
@@ -309,7 +310,7 @@ Answers that don't change soon are kept, so they aren't asked for again.
 
 **Spotify's data goes after a month** (`spotify-keep-days`), whatever the table says: Spotify's developer terms allow keeping it only for a while. Pictures from Spotify count too. The user can choose another time or *For Good*.
 
-Each kind has a row in Preferences → Online → *Kept on This Computer* (`storage.rs`). Jewelcase Mobile has the same list: keep both in line. Names of Spotify artists stay when the rest is cleared, as the statistics need them to keep joint names whole.
+Each kind has a row in Preferences → Online → *Kept on This Computer* (`storage.rs`). Jewelcase Mobile has the same list: keep both in line.
 
 ## 10. Companion tools
 

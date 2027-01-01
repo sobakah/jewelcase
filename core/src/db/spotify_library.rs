@@ -234,7 +234,7 @@ impl Database {
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
         tx.execute(
-            "INSERT INTO spotify_artist (spotify_id, name) VALUES (?1, ?2)
+            "INSERT INTO spotify_artist (spotify_id, name, read) VALUES (?1, ?2, unixepoch())
              ON CONFLICT(spotify_id) DO NOTHING",
             [spotify_id, name],
         )?;
@@ -253,11 +253,13 @@ impl Database {
         tx.execute("UPDATE spotify_artist SET followed_position = NULL", [])?;
         for (position, artist) in artists.iter().enumerate() {
             tx.execute(
-                "INSERT INTO spotify_artist (spotify_id, name, image_url, genres, followed_position)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
+                "INSERT INTO spotify_artist (spotify_id, name, image_url, genres, followed_position,
+                   read)
+                 VALUES (?1, ?2, ?3, ?4, ?5, unixepoch())
                  ON CONFLICT(spotify_id) DO UPDATE SET name = excluded.name,
                    image_url = COALESCE(excluded.image_url, image_url),
-                   genres = excluded.genres, followed_position = excluded.followed_position",
+                   genres = excluded.genres, followed_position = excluded.followed_position,
+                   read = excluded.read",
                 params![
                     artist.spotify_id,
                     artist.name,
@@ -284,10 +286,11 @@ impl Database {
     /// An artist met on Spotify (followed, or looked up for a page).
     pub fn store_spotify_artist(&mut self, artist: &SpotifyArtist) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO spotify_artist (spotify_id, name, image_url, genres)
-             VALUES (?1, ?2, ?3, ?4)
+            "INSERT INTO spotify_artist (spotify_id, name, image_url, genres, read)
+             VALUES (?1, ?2, ?3, ?4, unixepoch())
              ON CONFLICT(spotify_id) DO UPDATE SET name = excluded.name,
-               image_url = COALESCE(excluded.image_url, image_url), genres = excluded.genres",
+               image_url = COALESCE(excluded.image_url, image_url), genres = excluded.genres,
+               read = excluded.read",
             params![
                 artist.spotify_id,
                 artist.name,
@@ -532,8 +535,9 @@ mod tests {
         assert_eq!(followed[0].genres, ["k-pop"]);
         // Still known (for its page), just not followed.
         assert!(db.spotify_artist("a").unwrap().is_some());
-        // Disconnected: nobody is followed any more.
+        // Disconnected: all go.
         db.forget_spotify().unwrap();
         assert!(db.followed_artists().unwrap().is_empty());
+        assert!(db.spotify_artist("a").unwrap().is_none());
     }
 }
