@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
-use super::spotify::{listed, store_stream};
+use super::spotify::{GONE, listed, store_stream};
 use super::stats::names_for_splitting;
 use super::{Database, Result, StreamInfo, split_list};
 use crate::library::artists::spotify_artist_names;
@@ -559,6 +559,9 @@ impl Database {
             };
             found.push(track);
         }
+        // The other device doesn't write the places of songs Spotify has
+        // removed: they're read from Spotify again.
+        let gone = before.iter().any(|e| e.uri.as_deref() == Some(GONE));
         let mut before = EntriesBefore::new(before);
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM playlist_item WHERE playlist_id = ?1", [id])?;
@@ -620,8 +623,9 @@ impl Database {
             )?;
         }
         tx.execute(
-            "UPDATE playlist SET modified = ?2 WHERE id = ?1",
-            params![id, seconds],
+            "UPDATE playlist SET modified = ?2,
+               snapshot_id = CASE WHEN ?3 THEN NULL ELSE snapshot_id END WHERE id = ?1",
+            params![id, seconds, gone],
         )?;
         tx.commit()?;
         Ok(true)
@@ -914,10 +918,10 @@ impl Database {
                        -- A file's credit is looked for as its tag has it.
                        CASE WHEN t.id IS NULL THEN i.artists END
                      FROM playlist_item i LEFT JOIN track t ON t.id = i.local_track_id
-                     WHERE i.playlist_id = ?1 ORDER BY i.position",
+                     WHERE i.playlist_id = ?1 AND i.spotify_uri IS NOT ?2 ORDER BY i.position",
                 )?;
                 let songs: Vec<Value> = items
-                    .query_map([id], |row| {
+                    .query_map(params![id, GONE], |row| {
                         let path: Option<String> = row.get(1)?;
                         let artist: Option<String> = row.get(4)?;
                         let artists: Option<String> = row.get(8)?;
@@ -1660,6 +1664,38 @@ mod tests {
                 Some(10)
             )]
         );
+    }
+
+    /// The place of a song Spotify has removed isn't a song for the other
+    /// device; its version comes without it, so Spotify is asked again.
+    #[test]
+    fn places_of_removed_songs_stay_here() {
+        let mut db = db_with_songs();
+        db.conn
+            .execute_batch(&format!(
+                "INSERT INTO playlist (id, name, created, modified, source, spotify_id, snapshot_id,
+                   sync_id)
+                 VALUES (7, 'Mixed', 1, 1, 'local', 'sp', 'snap', 'p1');
+                 INSERT INTO playlist_item (playlist_id, position, spotify_uri, title, match_state)
+                 VALUES (7, 0, '{GONE}', NULL, 'unavailable'),
+                        (7, 1, 'spotify:track:a', 'A', 'spotify_only');"
+            ))
+            .unwrap();
+        let (written, _) = sync(&mut db, &[]);
+        let songs = written["playlists"][0]["songs"].as_array().unwrap();
+        assert_eq!(songs.len(), 1);
+        assert_eq!(songs[0]["uri"], "spotify:track:a");
+
+        let files = [phone(json!({ "playlists": [{ "id": "p1", "name": "Mixed",
+            "created": 1_000, "modified": 40_000, "deleted": false, "spotify": "sp",
+            "songs": [{ "uri": "spotify:track:a", "title": "A" }] }] }))];
+        sync(&mut db, &files);
+        assert_eq!(entries(&db, "p1").len(), 1);
+        let snapshot: Option<String> = db
+            .conn
+            .query_row("SELECT snapshot_id FROM playlist", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(snapshot, None);
     }
 
     #[test]

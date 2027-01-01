@@ -266,6 +266,7 @@ A sure match is taken. A likely one is offered (*Play "…" from your library?*)
 - **If the playlist was changed elsewhere,** Spotify's version is read first and the changes are placed by the song they followed, not by position.
 - An addition whose answer got lost is checked before it's sent again. A failed search never counts as "not on Spotify".
 - Library songs that Spotify doesn't have stay in the playlist as *Only in Jewelcase*.
+- **A song Spotify has removed** can come without a URI. It's kept as an entry of its own (`GONE`), as Spotify counts its place. It can't be removed here: Spotify removes by URI.
 - Changing the order and the name of a Spotify playlist is deliberately a step further away than for local ones, so it doesn't happen by accident.
 
 ### 9.8 Saved albums, followed artists, new releases
@@ -369,5 +370,4 @@ cdport's editor is the default and edits one album folder at a time. Ear Tag, Ki
 - **Search reads every match** before it keeps the first few. This is fast up to tens of thousands of songs (26 ms with 50,000). A query per kind with `LIMIT` made full words slower.
 - **soloistd passes Soloist's API key on its command line**, where other users of the computer can read it. When Jewelcase starts Soloist itself, it doesn't, except with Soloist builds from before December 2026. The fix belongs in soloistd.
 - **Between a file and a Spotify song** there's no gapless playback, as two programs play them.
-- **Songs Spotify has removed** can come without a URI in a playlist, and aren't kept here. Those after them then count one place too few: in such a playlist, a song moved or added in Jewelcase can land one place off on Spotify. Keeping their places needs a change to the database.
 - Ideas: a chosen time span in the statistics; importing Spotify's "Extended streaming history".

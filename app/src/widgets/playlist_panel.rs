@@ -1448,7 +1448,13 @@ impl PlaylistPanel {
             .as_ref()
             .map(TrackObject::title)
             .or_else(|| entry.title.clone())
-            .unwrap_or_else(|| gettext("Unknown Song"));
+            .unwrap_or_else(|| {
+                if entry.is_gone() {
+                    gettext("No Longer on Spotify")
+                } else {
+                    gettext("Unknown Song")
+                }
+            });
         let subtitle = [
             track
                 .as_ref()
@@ -1566,9 +1572,12 @@ impl PlaylistPanel {
             });
             line.append(&queue);
         }
-        line.append(&entry_menu(entry, track.as_ref()));
+        // Spotify removes a song by its address, and this one has none.
+        if !entry.is_gone() {
+            line.append(&entry_menu(entry, track.as_ref()));
+        }
         let item_id = entry.id;
-        if info.takes_songs() {
+        if info.takes_songs() && !entry.is_gone() {
             let remove = gtk::Button::builder()
                 .icon_name("list-remove-symbolic")
                 .valign(gtk::Align::Center)
@@ -1595,13 +1604,18 @@ impl PlaylistPanel {
         let mut activatable = true;
         let remote = JewelcaseApplication::get().player().is_remote() && linked;
         let streamable = streamable(entry);
-        if track.is_none() && !((remote || streamable) && entry.spotify_uri.is_some()) {
+        let plays_there = (remote || streamable) && entry.spotify_uri.is_some() && !entry.is_gone();
+        if track.is_none() && !plays_there {
             // Not in the library: shown, but can't play here. Spotify songs
             // say how to play them when clicked.
             line.add_css_class("unavailable");
             if never_streams(entry) {
                 activatable = false;
-                row.set_tooltip_text(Some(&gettext("This song isn't in your library")));
+                row.set_tooltip_text(Some(&if entry.is_gone() {
+                    gettext("Spotify has removed this song and doesn’t say which it was")
+                } else {
+                    gettext("This song isn't in your library")
+                }));
             }
         }
 
@@ -1685,19 +1699,14 @@ impl PlaylistPanel {
             && let Some(spotify_id) = self.spotify_id()
         {
             let entries = imp.entries.borrow();
-            let offset = start
-                .map(|row| {
-                    entries[..row.min(entries.len())]
-                        .iter()
-                        .filter(|e| e.spotify_uri.is_some())
-                        .count() as u32
-                })
-                .unwrap_or(0);
             // Sorted or filtered: these songs in this order, not Spotify's
             // playlist.
-            let order = (!self.in_own_order() || imp.library_only.get()).then(|| {
+            let own_list = !self.in_own_order() || imp.library_only.get();
+            let offset = start.map_or(0, |row| remote_offset(&entries, row, own_list));
+            let order = own_list.then(|| {
                 entries
                     .iter()
+                    .filter(|e| !e.is_gone())
                     .filter_map(|e| e.spotify_uri.clone())
                     .collect::<Vec<_>>()
             });
@@ -2420,6 +2429,16 @@ fn never_streams(entry: &PlaylistItem) -> bool {
     entry.spotify_uri.is_none() || is_local_file(entry) || entry.match_state == "unavailable"
 }
 
+/// Where a Spotify device starts for a click on `row`: its place in
+/// Spotify's playlist, which counts removed songs, or in a list of songs
+/// made here (`own_list`), which has none of them.
+fn remote_offset(entries: &[PlaylistItem], row: usize, own_list: bool) -> u32 {
+    entries[..row.min(entries.len())]
+        .iter()
+        .filter(|e| e.spotify_uri.is_some() && !(own_list && e.is_gone()))
+        .count() as u32
+}
+
 /// The place of the row `start` among the `playable` rows, `None` without
 /// one; `Err` with a row that can't play.
 fn start_among(
@@ -2450,7 +2469,7 @@ impl Skipped {
             streaming,
             ..Skipped::default()
         };
-        for entry in entries.filter(|e| e.spotify_uri.is_some()) {
+        for entry in entries.filter(|e| e.spotify_uri.is_some() && !e.is_gone()) {
             if is_local_file(entry) {
                 skipped.local_files += 1;
             } else {
@@ -3024,6 +3043,25 @@ mod tests {
         assert!(never_streams(&song));
         assert!(never_streams(&entry(Some("spotify:local:a:b:c:1"))));
         assert!(never_streams(&entry(None)));
+    }
+
+    /// A device starts at the clicked song: in Spotify's playlist a removed
+    /// song counts, in a list of songs made here there is none.
+    #[test]
+    fn a_removed_song_counts_only_in_spotifys_playlist() {
+        let mut gone = entry(Some(jewelcase_core::db::GONE));
+        gone.match_state = "unavailable".into();
+        assert!(never_streams(&gone) && !has_song(&gone));
+        let entries = [
+            entry(Some("spotify:track:a")),
+            gone,
+            entry(None),
+            entry(Some("spotify:track:b")),
+        ];
+        assert_eq!(remote_offset(&entries, 3, false), 2);
+        assert_eq!(remote_offset(&entries, 3, true), 1);
+        // Nothing to tell about it at every start.
+        assert_eq!(Skipped::of(entries[1..2].iter(), true).spotify, 0);
     }
 
     /// Spotify's local files without a copy here were counted as "only on

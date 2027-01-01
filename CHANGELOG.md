@@ -18,10 +18,13 @@ The library database changes; 1.5.1 can't open it any more.
 - **Artists with a comma in their name count as one in the statistics**, also as guests:
   "Kali Uchis, Tyler, The Creator" was counted for three. What you played so far is put right
   as far as the names are known. For this, your Spotify playlists are read once more after the
-  update, and so are the files with several artists. Plays
-  synced with Jewelcase Mobile bring their artists along once both are updated.
+  update, and so are the files with several artists. Plays synced with Jewelcase Mobile bring
+  their artists along once both are updated.
 - A song whose file lists its artists one by one appears under *Appears On* for a guest with a
   comma in the name too.
+- **Songs moved or added in a Spotify playlist land in the right place** on Spotify, also when
+  it holds songs Spotify has removed. Those show as a grey row, *No Longer on Spotify*, which
+  only Spotify's own app can remove.
 
 ## [1.5.1] — 2026-12-28
 

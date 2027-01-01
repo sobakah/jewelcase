@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::{OptionalExtension, params};
 
-use super::{Database, Result, Track};
+use super::{Database, Result, Track, renumber};
 use crate::library::TrackRecord;
 use crate::library::tags::TrackTags;
 use crate::matching::{Confidence, LocalTrack, MatchIndex, RemoteTrack};
@@ -14,6 +14,12 @@ use crate::matching::{Confidence, LocalTrack, MatchIndex, RemoteTrack};
 /// IDs have 22 characters: no playlist has this one). Read-only here, as
 /// on Jewelcase Mobile.
 pub const LIKED_SONGS: &str = "liked";
+
+/// Stands in for the URI of an entry Spotify gives without one (a song it
+/// has removed). Spotify counts such an entry, so it's kept, for the places
+/// after it to be Spotify's. It is never sent, and only linked playlists
+/// have it.
+pub const GONE: &str = "jewelcase:gone";
 
 /// A Spotify playlist as listed by Spotify.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -309,6 +315,12 @@ impl Database {
             "UPDATE playlist_item SET suggested_spotify = NULL WHERE playlist_id = ?1",
             [id],
         )?;
+        // Nor the places Spotify counts.
+        tx.execute(
+            "DELETE FROM playlist_item WHERE playlist_id = ?1 AND spotify_uri = ?2",
+            params![id, GONE],
+        )?;
+        renumber(&tx, id)?;
         tx.commit()?;
         Ok(())
     }
@@ -389,8 +401,8 @@ impl Database {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The Spotify URIs of a playlist in order: what the Spotify side
-    /// should be.
+    /// The Spotify URIs of a playlist in order, [`GONE`] among them: what
+    /// the Spotify side should be.
     pub fn spotify_uris(&self, id: i64) -> Result<Vec<String>> {
         let mut stmt = self.conn.prepare(
             "SELECT spotify_uri FROM playlist_item
@@ -554,9 +566,7 @@ impl Database {
                 )
             };
             for entry in entries {
-                let Some(uri) = entry.uri.as_deref() else {
-                    continue;
-                };
+                let uri = entry.uri.as_deref().unwrap_or(GONE);
                 let (state, local, suggested, chosen_at) = match (&entry.track, choices.get(uri)) {
                     (_, Some((state, Some(track), at)))
                         if state == "user_matched" && exists(*track)? =>
@@ -1327,6 +1337,49 @@ mod tests {
             ["GBAYE9701376", "GBBKS1700108"]
         );
         assert!(db.musicbrainz_isrcs(tracks[0].track_id).unwrap().is_empty());
+    }
+
+    /// A song Spotify has removed comes without a URI, and wasn't kept:
+    /// every place after it was one too low.
+    #[test]
+    fn a_song_gone_from_spotify_keeps_its_place() {
+        let mut db = Database::open_in_memory().unwrap();
+        let id = db.upsert_spotify_playlist(&info("gap"), 1).unwrap();
+        let gone = RemoteEntry {
+            uri: None,
+            image_url: None,
+            track: None,
+            added: None,
+        };
+        let entries = [
+            remote("spotify:track:a", "A", 1),
+            gone,
+            remote("spotify:track:b", "B", 1),
+            remote("spotify:track:c", "C", 1),
+        ];
+        let index = MatchIndex::new(Vec::new(), &Aliases::default());
+        assert!(db.set_spotify_items(id, &entries, &index, "s", 2).unwrap());
+        let items = db.playlist_items(id).unwrap();
+        let gone: Vec<bool> = items.iter().map(|i| i.is_gone()).collect();
+        assert_eq!(gone, [false, true, false, false]);
+        assert_eq!((&items[1].title, &items[1].track), (&None, &None));
+        assert_eq!(db.remote_position(items[3].id).unwrap(), Some(3));
+
+        // Matched again after a scan, it stays what it is.
+        db.rematch_spotify_items(&index).unwrap();
+        db.relink_playlists().unwrap();
+        assert!(db.playlist_items(id).unwrap()[1].is_gone());
+
+        // Only a linked playlist has such places.
+        db.unlink_playlist(id).unwrap();
+        let left: Vec<(u32, Option<String>)> = db
+            .playlist_items(id)
+            .unwrap()
+            .into_iter()
+            .map(|i| (i.position, i.title))
+            .collect();
+        let title = |t: &str| Some(t.to_owned());
+        assert_eq!(left, [(0, title("A")), (1, title("B")), (2, title("C"))]);
     }
 
     /// Liked Songs is a read-only mirror, listed before the playlists

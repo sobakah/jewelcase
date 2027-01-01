@@ -13,7 +13,7 @@ use gtk::glib::subclass::Signal;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 use jewelcase_core::db::LinkedPlaylist;
-use jewelcase_core::db::{Album, Database, PlaylistItem, SearchResults, Track};
+use jewelcase_core::db::{Album, Database, GONE, PlaylistItem, SearchResults, Track};
 use jewelcase_core::library::artists::AlbumRole;
 use jewelcase_core::library::artists::Aliases;
 use jewelcase_core::library::scanner::{self, ScanProgress, ScanSummary};
@@ -1519,6 +1519,10 @@ impl Library {
         let uri = self
             .spotify_link(id)
             .and_then(|_| self.db()?.item_uri(item).ok().flatten());
+        // Spotify removes by URI, and would keep it.
+        if uri.as_deref() == Some(GONE) {
+            return;
+        }
         self.playlist_op_quiet(|db, now| db.remove_playlist_item(id, item, now));
         if let Some(uri) = uri {
             // Spotify removes every occurrence; the others go back in.
@@ -1548,6 +1552,15 @@ impl Library {
         if items.is_empty() || self.refuse_song_change(id) || self.refuse_while_sending(id) {
             return;
         }
+        // Spotify removes by URI, and would keep those without one.
+        let items: Vec<i64> = {
+            let Some(db) = self.db() else { return };
+            let gone = |item: &i64| db.item_uri(*item).ok().flatten().as_deref() == Some(GONE);
+            items.iter().copied().filter(|item| !gone(item)).collect()
+        };
+        if items.is_empty() {
+            return;
+        }
         let uris: Vec<String> = match self.spotify_link(id) {
             Some(_) => {
                 let mut uris: Vec<String> = self
@@ -1565,7 +1578,7 @@ impl Library {
             }
             None => Vec::new(),
         };
-        self.playlist_op_quiet(|db, now| db.remove_playlist_items(id, items, now));
+        self.playlist_op_quiet(|db, now| db.remove_playlist_items(id, &items, now));
         if !uris.is_empty() {
             // Spotify removes every occurrence; entries left go back in.
             let current = self
@@ -1767,6 +1780,7 @@ impl Library {
         let entries: Vec<PlaylistFileEntry> = self
             .playlist_items(id)
             .into_iter()
+            .filter(|item| !item.is_gone())
             .map(|item| PlaylistFileEntry {
                 location: item.track.as_ref().map(|t| t.record.path.clone()),
                 title: item.title,

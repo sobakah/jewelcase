@@ -20,7 +20,7 @@ use crate::queue::{Origin, QueueSnapshot, RepeatMode};
 
 mod spotify;
 pub use spotify::{
-    LIKED_SONGS, LinkedPlaylist, RemoteEntry, SpotifyPlaylistInfo, SpotifyVersion, StreamInfo,
+    GONE, LIKED_SONGS, LinkedPlaylist, RemoteEntry, SpotifyPlaylistInfo, SpotifyVersion, StreamInfo,
 };
 mod new_releases;
 pub use new_releases::{KnownAlbums, NewRelease};
@@ -353,6 +353,14 @@ pub struct PlaylistItem {
     pub image_url: Option<String>,
     /// When it was added (Unix seconds), if known.
     pub added: Option<i64>,
+}
+
+impl PlaylistItem {
+    /// Only a place Spotify counts: it has removed the song and doesn't say
+    /// which it was ([`GONE`]).
+    pub fn is_gone(&self) -> bool {
+        self.spotify_uri.as_deref() == Some(GONE)
+    }
 }
 
 /// What a search found, best first per kind.
@@ -1496,13 +1504,7 @@ impl Database {
                 delete.execute([id])?;
             }
         }
-        tx.execute(
-            "UPDATE playlist_item SET position = place.position
-             FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY position) - 1 AS position
-                   FROM playlist_item WHERE playlist_id = ?1) AS place
-             WHERE playlist_item.id = place.id AND playlist_item.position != place.position",
-            [playlist_id],
-        )?;
+        renumber(&tx, playlist_id)?;
         tx.execute(
             "UPDATE playlist SET modified = ?2 WHERE id = ?1",
             params![playlist_id, now],
@@ -2376,6 +2378,17 @@ const UPSERT_ALBUM: &str = "INSERT INTO album (key, group_key, title, sort_title
     track_count = excluded.track_count, duration_ms = excluded.duration_ms,
     cover_key = excluded.cover_key, added = excluded.added
   RETURNING id";
+
+/// A playlist's entries count from 0 again after some went.
+fn renumber(conn: &Connection, playlist_id: i64) -> rusqlite::Result<usize> {
+    conn.execute(
+        "UPDATE playlist_item SET position = place.position
+         FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY position) - 1 AS position
+               FROM playlist_item WHERE playlist_id = ?1) AS place
+         WHERE playlist_item.id = place.id AND playlist_item.position != place.position",
+        [playlist_id],
+    )
+}
 
 const PLAYLIST_COLUMNS: &str = "p.id, p.name, p.custom_cover_key, p.created, p.modified,
     (SELECT COUNT(*) FROM playlist_item i WHERE i.playlist_id = p.id),

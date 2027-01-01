@@ -120,6 +120,7 @@ In Preferences → Library → *Jewelcase Mobile*, choose a folder that the phon
 
 - Between one of your files and a Spotify song there's no gapless playback or crossfade.
 - Spotify doesn't show apps the songs of playlists you only follow. Soloist can still play them.
+- Songs Spotify has removed from its catalogue can show as a grey row, *No Longer on Spotify*. Only Spotify's own app can take them out of a playlist.
 - Spotify limits how often artists' releases can be read. Jewelcase reads the first ten, keeps them for a week, and says when Spotify asks it to wait.
 
 ## Build from source

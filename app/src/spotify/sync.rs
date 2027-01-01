@@ -13,7 +13,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::glib;
 use gtk::subclass::prelude::*;
 use jewelcase_core::db::{
-    LIKED_SONGS, LinkedPlaylist, RemoteEntry, SpotifyPlaylistInfo, SpotifyVersion, Track,
+    GONE, LIKED_SONGS, LinkedPlaylist, RemoteEntry, SpotifyPlaylistInfo, SpotifyVersion, Track,
 };
 use jewelcase_core::matching::{self, Confidence, LocalTrack, RemoteTrack};
 use jewelcase_spotify::{Client, Error, PlaylistEntry};
@@ -570,6 +570,14 @@ fn remote_entries(entries: &[PlaylistEntry]) -> Vec<RemoteEntry> {
             track: entry.track.as_ref().map(remote_track),
             added: entry.added_at,
         })
+        .collect()
+}
+
+/// The entries' URIs, each at the place Spotify counts for it.
+fn uris_by_place(entries: &[PlaylistEntry]) -> Vec<String> {
+    entries
+        .iter()
+        .map(|entry| entry.uri.clone().unwrap_or_else(|| GONE.to_owned()))
         .collect()
 }
 
@@ -1138,7 +1146,7 @@ impl Spotify {
         if !db.spotify_ops(id).unwrap_or_default().is_empty() {
             return Ok(false);
         }
-        let remote: Vec<String> = entries.iter().filter_map(|e| e.uri.clone()).collect();
+        let remote = uris_by_place(&entries);
         let differs = compare && db.spotify_uris(id).ok().as_ref() != Some(&remote);
         let entries = remote_entries(&entries);
         if compare && !differs {
@@ -1230,10 +1238,7 @@ impl Spotify {
                         return Ok((now, None));
                     }
                     let entries = client.playlist_items(&sid)?;
-                    Ok((
-                        now,
-                        Some(entries.into_iter().filter_map(|e| e.uri).collect()),
-                    ))
+                    Ok((now, Some(uris_by_place(&entries))))
                 })
                 .await;
             match checked {
@@ -1399,11 +1404,7 @@ impl Spotify {
     ) -> jewelcase_spotify::Result<()> {
         let sid = spotify_id.to_owned();
         self.call(move |client| {
-            let current: Vec<String> = client
-                .playlist_items(&sid)?
-                .into_iter()
-                .filter_map(|e| e.uri)
-                .collect();
+            let current = uris_by_place(&client.playlist_items(&sid)?);
             for op in ops {
                 match op.apply_by_uri(client, &sid, &current) {
                     Err(err) if refused_change(&err) => {
@@ -2148,12 +2149,8 @@ fn liked_songs_hold(
     if snapshot == Some(UNREAD) {
         return false;
     }
-    let mut page: Vec<&str> = first
-        .entries
-        .iter()
-        .filter_map(|e| e.uri.as_deref())
-        .collect();
-    let mut mine: Vec<&str> = mirror.iter().take(page.len()).map(String::as_str).collect();
+    let mut page = uris_by_place(&first.entries);
+    let mut mine = mirror[..page.len().min(mirror.len())].to_vec();
     page.sort_unstable();
     mine.sort_unstable();
     mirror.len() == first.total as usize && mine == page
@@ -2353,6 +2350,53 @@ mod tests {
         let same = page(&["a", "b", "old"], 4);
         assert!(!liked_songs_hold(Some(UNREAD), &mine, &same));
         assert_ne!(same.snapshot(), UNREAD);
+    }
+
+    /// A song Spotify has removed has no URI, but Spotify counts its place.
+    #[test]
+    fn a_song_behind_a_removed_one_moves_where_spotify_has_it() {
+        let entry = |uri: Option<&str>| PlaylistEntry {
+            uri: uri.map(str::to_owned),
+            added_at: None,
+            track: None,
+        };
+        let remote = [
+            entry(Some("spotify:track:a")),
+            entry(None),
+            entry(Some("spotify:track:b")),
+            entry(Some("spotify:track:c")),
+        ];
+        let mut db = jewelcase_core::db::Database::open_in_memory().unwrap();
+        let info = SpotifyPlaylistInfo {
+            spotify_id: "p".into(),
+            name: "P".into(),
+            owner: None,
+            editable: true,
+            readable: true,
+            image_url: None,
+        };
+        let id = db.upsert_spotify_playlist(&info, 1).unwrap();
+        let index = matching::MatchIndex::new(Vec::new(), &Default::default());
+        db.set_spotify_items(id, &remote_entries(&remote), &index, "s", 2)
+            .unwrap();
+        assert_eq!(db.spotify_uris(id).unwrap(), uris_by_place(&remote));
+
+        // The last one goes before "b", right behind the gap.
+        let (item, _) = db.item_at(id, 3).unwrap().unwrap();
+        let start = db.remote_position(item).unwrap().unwrap();
+        db.move_playlist_item(id, 3, 2, 3).unwrap();
+        let end = db.remote_position(item).unwrap().unwrap();
+        let op = Op::moved(start, end, &db.spotify_uris(id).unwrap());
+        let expected = Op::Move {
+            start: 3,
+            before: 2,
+            length: 1,
+            uri: Some("spotify:track:c".into()),
+            after: Some(GONE.into()),
+        };
+        assert_eq!(op, expected);
+        // Placed by song, it's the same place.
+        assert_eq!(placed(op, &uris_by_place(&remote)), Some(expected));
     }
 
     #[test]
