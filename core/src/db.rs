@@ -145,21 +145,26 @@ fn split_streamed_artists(conn: &mut Connection) -> Result<()> {
             known.insert(name?);
         }
     }
-    for table in ["stream_track", "play_log"] {
-        let songs = if table == "play_log" {
-            " AND track_id < 0"
-        } else {
-            ""
-        };
+    {
+        // A song's list is Spotify's, never a guess: only where the first
+        // artist leaves no other way to read the text.
+        let songs: Vec<(i64, String, Option<String>)> = tx
+            .prepare("SELECT id, artist, first_artist FROM stream_track WHERE artist <> ''")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut update = tx.prepare("UPDATE stream_track SET artists = ?2 WHERE id = ?1")?;
+        for (id, credit, first) in songs {
+            if let Some(names) = certain_artists(&credit, first.as_deref()) {
+                update.execute(params![id, join_list(&names)])?;
+            }
+        }
+        // The plays are split now, as the names known now needn't stay.
         let credits: Vec<String> = tx
-            .prepare(&format!(
-                "SELECT DISTINCT artist FROM {table} WHERE artist <> ''{songs}"
-            ))?
+            .prepare("SELECT DISTINCT artist FROM play_log WHERE artist <> '' AND track_id < 0")?
             .query_map([], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        let mut update = tx.prepare(&format!(
-            "UPDATE {table} SET artists = ?2 WHERE artist = ?1{songs}"
-        ))?;
+        let mut update =
+            tx.prepare("UPDATE play_log SET artists = ?2 WHERE artist = ?1 AND track_id < 0")?;
         for credit in credits {
             let names = stats::split_streamed(&credit, &known);
             update.execute(params![credit, join_list(&names)])?;
@@ -168,6 +173,18 @@ fn split_streamed_artists(conn: &mut Connection) -> Result<()> {
     tx.execute_batch("ALTER TABLE stream_track DROP COLUMN first_artist")?;
     tx.commit()?;
     Ok(())
+}
+
+/// The artists of a Spotify song whose names were joined with ", ", where
+/// that leaves no doubt: `first` is the first of them, if it's known.
+fn certain_artists(credit: &str, first: Option<&str>) -> Option<Vec<String>> {
+    let rest = match first {
+        _ if !credit.contains(", ") => return Some(vec![credit.to_owned()]),
+        Some(first) if first == credit => return Some(vec![first.to_owned()]),
+        Some(first) => credit.strip_prefix(first)?.strip_prefix(", ")?,
+        None => return None,
+    };
+    (!rest.contains(", ")).then(|| vec![first.unwrap_or_default().to_owned(), rest.to_owned()])
 }
 
 /// Early development builds ran a first version of
@@ -601,6 +618,13 @@ impl Database {
                 ])?;
             }
         }
+        // Plays from before the file's artists were known one by one.
+        tx.execute(
+            "UPDATE play_log SET artists = t.artists FROM track t
+             WHERE play_log.track_id = t.id AND t.artists <> '' AND play_log.artist = t.artist
+               AND play_log.artists IS NOT t.artists",
+            [],
+        )?;
         tx.commit()?;
         Ok(())
     }
@@ -2965,13 +2989,31 @@ mod tests {
         );
         assert_eq!(
             lists("SELECT artists FROM stream_track ORDER BY id"),
-            [text("RM|Earth, Wind & Fire"), text("Tyler, The Creator|RM")]
+            // The first is a guess, and a song's list is only ever Spotify's.
+            [None, text("Tyler, The Creator|RM")]
         );
         assert_eq!(
             lists("SELECT path FROM track WHERE read_again AND mtime = 5"),
             [text("/m/a.flac")]
         );
         assert_eq!(lists("SELECT snapshot_id FROM playlist"), [None]);
+    }
+
+    #[test]
+    fn a_first_artist_tells_the_list_of_two() {
+        let list = |credit, first| certain_artists(credit, first).map(|names| names.join("|"));
+        assert_eq!(list("RM", None).as_deref(), Some("RM"));
+        let tyler = "Tyler, The Creator";
+        assert_eq!(list(tyler, None), None);
+        assert_eq!(list(tyler, Some(tyler)).as_deref(), Some(tyler));
+        let duet = "Tyler, The Creator, RM";
+        assert_eq!(
+            list(duet, Some(tyler)).as_deref(),
+            Some("Tyler, The Creator|RM")
+        );
+        // Who else there is stays open.
+        assert_eq!(list("RM, Tyler, The Creator", Some("RM")), None);
+        assert_eq!(list(duet, Some("Someone")), None);
     }
 
     #[test]

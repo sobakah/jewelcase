@@ -67,7 +67,7 @@ impl Database {
     /// Logs a play of `track_id` (a library song or `-stream_track.id`),
     /// copying what it is; songs that are neither aren't logged.
     pub fn log_play(&mut self, track_id: i64, played: i64, ms_played: u64) -> Result<()> {
-        let artists = self.stream_artists(track_id)?;
+        let (artists, listed) = self.stream_artists(track_id)?;
         self.conn.execute(
             "INSERT INTO play_log (played, ms_played, track_id, title, artist, album, album_artist,
                genre, artists)
@@ -82,16 +82,16 @@ impl Database {
                 track_id,
                 played,
                 ms_played as i64,
-                artists.first(),
+                artists.first().filter(|_| listed),
                 (!artists.is_empty()).then(|| join_list(&artists)),
             ],
         )?;
         Ok(())
     }
 
-    /// A streamed song's artists one by one: Spotify's list, else what the
-    /// joined text tells. Empty for a library song.
-    fn stream_artists(&self, track_id: i64) -> Result<Vec<String>> {
+    /// A streamed song's artists one by one, and whether Spotify listed them
+    /// so: else it's what the joined text tells. Empty for a library song.
+    fn stream_artists(&self, track_id: i64) -> Result<(Vec<String>, bool)> {
         let song: Option<(Option<String>, Option<String>)> = self
             .conn
             .query_row(
@@ -101,11 +101,12 @@ impl Database {
             )
             .optional()?;
         Ok(match song {
-            Some((Some(list), _)) => split_list(list),
-            Some((None, Some(credit))) => {
-                split_streamed(&credit, &names_for_splitting(&self.conn)?)
-            }
-            _ => Vec::new(),
+            Some((Some(list), _)) => (split_list(list), true),
+            Some((None, Some(credit))) => (
+                split_streamed(&credit, &names_for_splitting(&self.conn)?),
+                false,
+            ),
+            _ => (Vec::new(), false),
         })
     }
 
@@ -354,13 +355,10 @@ impl Database {
         })
     }
 
-    /// The names of the library's artists, lowercase: a file's credit that
-    /// is one of them isn't split in the statistics. Not Spotify's, which
-    /// may go at any time: its songs come with their artists listed.
+    /// The names that stay whole in the statistics, lowercase: a file's
+    /// credit that is one of them isn't split.
     pub fn known_artist_names(&self) -> Result<HashSet<String>> {
-        let mut stmt = self.conn.prepare("SELECT ulower(name) FROM artist")?;
-        let rows = stmt.query_map([], |row| row.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        Ok(known_names(&self.conn)?)
     }
 
     /// A library artist by name (any case).
@@ -376,12 +374,35 @@ impl Database {
     }
 }
 
+/// The library's artists, and those listed one by one for songs and plays.
+/// Not Spotify's artists (`spotify_artist`), which may go at any time.
+fn known_names(conn: &Connection) -> rusqlite::Result<HashSet<String>> {
+    let mut names: HashSet<String> = conn
+        .prepare("SELECT ulower(name) FROM artist")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut lists = conn.prepare(
+        "SELECT artists FROM play_log WHERE artists <> ''
+         UNION SELECT artists FROM stream_track WHERE artists <> ''
+         UNION SELECT artists FROM track WHERE artists <> ''",
+    )?;
+    for list in lists.query_map([], |row| row.get(0))? {
+        names.extend(split_list(list?).iter().map(|name| name.to_lowercase()));
+    }
+    Ok(names)
+}
+
 /// The names known now, lowercase, to split a Spotify song's joined artists
 /// with where its list isn't known.
 pub(super) fn names_for_splitting(conn: &Connection) -> rusqlite::Result<HashSet<String>> {
-    conn.prepare("SELECT ulower(name) FROM artist UNION SELECT ulower(name) FROM spotify_artist")?
+    let mut names = known_names(conn)?;
+    for name in conn
+        .prepare("SELECT ulower(name) FROM spotify_artist")?
         .query_map([], |row| row.get(0))?
-        .collect()
+    {
+        names.insert(name?);
+    }
+    Ok(names)
 }
 
 pub(super) fn split_streamed(credit: &str, known: &HashSet<String>) -> Vec<String> {
@@ -422,20 +443,21 @@ impl Summary {
     }
 }
 
+/// The artists in lists (true) and credits met so far.
+type Names = HashMap<(bool, String), Vec<String>>;
+
 /// The artists of a play, each once (also for "A & B feat. A"): as listed,
 /// else the names in its credit. `names` caches them.
-fn credited<'a>(
-    entry: &PlayEntry,
-    names: &'a mut HashMap<String, Vec<String>>,
-    known: &HashSet<String>,
-) -> &'a [String] {
+fn credited<'a>(entry: &PlayEntry, names: &'a mut Names, known: &HashSet<String>) -> &'a [String] {
     let Some(credit) = entry.artist.as_deref().or(entry.album_artist.as_deref()) else {
         return &[];
     };
+    // A list of one name reads like the credit of a play without a list,
+    // which may be split.
     let key = if entry.artists.is_empty() {
-        credit.to_owned()
+        (false, credit.to_owned())
     } else {
-        join_list(&entry.artists)
+        (true, join_list(&entry.artists))
     };
     names.entry(key).or_insert_with(|| {
         let mut found = if entry.artists.is_empty() {
@@ -463,7 +485,7 @@ impl Kind {
     fn groups(
         self,
         entry: &PlayEntry,
-        names: &mut HashMap<String, Vec<String>>,
+        names: &mut Names,
         known: &HashSet<String>,
     ) -> Vec<(String, String, Option<String>)> {
         match self {
@@ -699,6 +721,71 @@ mod tests {
         assert_eq!(
             names(&db),
             ["Kali Uchis", "RM", "Tyler, The Creator", "eAeon"]
+        );
+    }
+
+    /// A file's credit that isn't a library artist's ("Various Artists" is)
+    /// stays whole once a song listed the name, and a list of one name isn't
+    /// taken for such a credit, whichever played first.
+    #[test]
+    fn a_credit_and_a_list_with_the_same_text() {
+        let mut db = Database::open_in_memory().unwrap();
+        let band = "Earth, Wind & Fire";
+        let mut song = file("/m/V/01.flac", "V", "One", 1);
+        song.tags.artist = Some(band.into());
+        song.tags.album_artist = Some("Various Artists".into());
+        db.upsert_tracks(&[song], 1).unwrap();
+        db.log_play(track_id(&db, "/m/V/01.flac"), 1, 1000).unwrap();
+        let spotifys = streamed(&mut db, "a", &[band], true);
+        db.log_play(spotifys, 2, 1000).unwrap();
+        assert_eq!(counted(&db), [(band.to_owned(), 2)]);
+
+        let log = db.play_log(0, i64::MAX).unwrap();
+        let artists = Summary::new(&log, &[], &HashSet::new()).artists;
+        let plays = |name: &str| artists.iter().find(|a| a.name == name).map(|a| a.plays);
+        assert_eq!((plays(band), plays("Earth")), (Some(1), Some(1)));
+    }
+
+    /// The album of a play with a guessed list went under half a name for good.
+    #[test]
+    fn a_play_without_a_list_keeps_its_album_together() {
+        let mut db = Database::open_in_memory().unwrap();
+        let play = |db: &mut Database, listed: bool| {
+            let song = db
+                .stream_track_id(&StreamInfo {
+                    uri: "a".into(),
+                    title: "EARFQUAKE".into(),
+                    artist: Some("Tyler, The Creator".into()),
+                    artists: (listed.then(|| "Tyler, The Creator".to_owned()))
+                        .into_iter()
+                        .collect(),
+                    album: Some("IGOR".into()),
+                    ..StreamInfo::default()
+                })
+                .unwrap();
+            db.log_play(song, 1, 1000).unwrap();
+        };
+        play(&mut db, false);
+        play(&mut db, true);
+        let log = db.play_log(0, i64::MAX).unwrap();
+        let albums = Summary::new(&log, &[], &HashSet::new()).albums;
+        assert_eq!(albums.len(), 1);
+        assert_eq!(albums[0].artist.as_deref(), Some("Tyler, The Creator"));
+    }
+
+    /// Plays from before the update had only the joined text.
+    #[test]
+    fn a_files_artists_reach_its_earlier_plays() {
+        let mut db = Database::open_in_memory().unwrap();
+        let mut song = file("/m/A/01.flac", "B", "Two", 1);
+        song.tags.artist = Some("Kali Uchis, Tyler, The Creator".into());
+        db.upsert_tracks(&[song.clone()], 1).unwrap();
+        db.log_play(track_id(&db, "/m/A/01.flac"), 1, 1000).unwrap();
+        song.tags.artists = vec!["Kali Uchis".into(), "Tyler, The Creator".into()];
+        db.upsert_tracks(&[song.clone()], 2).unwrap();
+        assert_eq!(
+            db.play_log(0, 9).unwrap()[0].artists,
+            ["Kali Uchis", "Tyler, The Creator"]
         );
     }
 

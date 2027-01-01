@@ -120,6 +120,11 @@ impl Database {
     }
 
     fn merge(&mut self, file: &Value, device: &Device, folders: &[PathBuf]) -> Result<()> {
+        // First: the artists listed for the plays tell names with a comma in the playlists.
+        let tx = self.conn.unchecked_transaction()?;
+        self.merge_plays(list(file, "plays"), device, folders)?;
+        tx.commit()?;
+        self.relink_plays()?;
         // Before the choices, which go to the entries there are.
         let mut playlists_changed = false;
         for playlist in list(file, "playlists") {
@@ -144,10 +149,6 @@ impl Database {
             self.merge_lyrics(lyrics)?;
         }
         tx.commit()?;
-        let tx = self.conn.unchecked_transaction()?;
-        self.merge_plays(list(file, "plays"), device, folders)?;
-        tx.commit()?;
-        self.relink_plays()?;
         Ok(())
     }
 
@@ -398,7 +399,13 @@ impl Database {
         let Some(uri) = str_of(play, "uri").filter(|uri| uri.starts_with("spotify:track:")) else {
             return Ok(None);
         };
+        let artists = names(play);
         if let Some(known) = self.stream_track_for_uri(uri)? {
+            // Spotify's own list stays; what this side only has the joined text of gets one.
+            self.conn.execute(
+                "UPDATE stream_track SET artists = ?2 WHERE id = -?1 AND artists IS NULL AND artist = ?3",
+                params![known, listed(&artists), str_of(play, "artist")],
+            )?;
             return Ok(Some(known));
         }
         let Some(title) = str_of(play, "title").filter(|title| !title.is_empty()) else {
@@ -408,7 +415,7 @@ impl Database {
             uri: uri.to_owned(),
             title: title.to_owned(),
             artist: str_of(play, "artist").map(str::to_owned),
-            artists: names(play),
+            artists,
             album: str_of(play, "album").map(str::to_owned),
             ..StreamInfo::default()
         };
@@ -511,6 +518,7 @@ impl Database {
                 id
             }
         };
+        let known = names_for_splitting(&self.conn)?;
         let mut before = self.entries_before(id)?;
         let choices = self.latest_choices()?;
         // Linked with a Spotify playlist (published on either side): this playlist stands for it,
@@ -568,9 +576,11 @@ impl Database {
         for (position, (song, track)) in songs.iter().zip(found).enumerate() {
             let mut artists = names(song);
             let artist = (!artists.is_empty()).then(|| artists.join(", "));
-            // Jewelcase up to 1.5.1 wrote several artists as one joined name.
+            // Jewelcase up to 1.5.1 wrote several artists as one joined name: one with a comma
+            // counts only if it's known.
             if let [only] = artists.as_slice()
                 && only.contains(", ")
+                && !known.contains(&only.to_lowercase())
             {
                 artists.clear();
             }
@@ -852,7 +862,8 @@ impl Database {
         let plays: Vec<Value> = {
             let mut stmt = self.conn.prepare(
                 "SELECT l.id, l.played, l.ms_played, l.title, l.artist, l.album, l.album_artist,
-                   l.genre, t.path, s.uri, l.artists
+                   l.genre, t.path, s.uri,
+                   CASE WHEN l.track_id > 0 OR s.artists IS NOT NULL THEN l.artists END
                  FROM play_log l
                  LEFT JOIN track t ON l.track_id > 0 AND t.id = l.track_id
                  LEFT JOIN stream_track s ON l.track_id < 0 AND s.id = -l.track_id
@@ -882,7 +893,8 @@ impl Database {
                     "title": title, "artist": artist, "album": album, "albumArtist": album_artist,
                     "genre": genre, "uri": uri, "path": relative(path)
                 });
-                // Only where they're known one by one: without them, `artist` is split.
+                // Only where they're known one by one, not what was made of `artist` here: the
+                // other device may know more names.
                 if let Some(artists) = artists {
                     play["artists"] = json!(split_list(artists));
                 }
@@ -1340,6 +1352,61 @@ mod tests {
         let log = db.play_log(0, 1000).unwrap();
         assert_eq!(log[0].artists, ["Kali Uchis", "Tyler, The Creator"]);
         assert_eq!(log[1].artists, ["Tyler, The Creator", "RM"]);
+    }
+
+    /// A song known here with only the joined text takes the phone's list; a guess made here
+    /// doesn't go into the file.
+    #[test]
+    fn a_guess_neither_replaces_a_list_nor_goes_out() {
+        let mut db = db_with_songs();
+        let artists = ["Kali Uchis", "Tyler, The Creator"];
+        let song = |db: &mut Database, uri: &str| {
+            db.stream_track_id(&StreamInfo {
+                uri: uri.into(),
+                title: "T".into(),
+                artist: Some(artists.join(", ")),
+                ..StreamInfo::default()
+            })
+            .unwrap()
+        };
+        let guessed = song(&mut db, "spotify:track:guessed");
+        db.log_play(guessed, 100, 60_000).unwrap();
+        let (mine, _) = sync(&mut db, &[]);
+        assert_eq!(mine["plays"][0].get("artists"), None);
+
+        let known = song(&mut db, "spotify:track:known");
+        let files = [phone(json!({ "plays": [
+            { "id": "phone:1", "played": 200, "msPlayed": 60_000, "title": "T",
+              "artist": artists.join(", "), "artists": artists, "uri": "spotify:track:known" },
+        ] }))];
+        sync(&mut db, &files);
+        db.log_play(known, 300, 60_000).unwrap();
+        let log = db.play_log(150, 1000).unwrap();
+        assert_eq!(log[0].artists, artists);
+        assert_eq!(log[1].artists, artists);
+    }
+
+    /// One name with a comma may be several joined by 1.5.1, unless it's known.
+    #[test]
+    fn a_known_name_with_a_comma_in_a_playlist_stays_whole() {
+        let mut db = db_with_songs();
+        let tyler = "Tyler, The Creator";
+        let files = [phone(json!({
+            "plays": [{ "id": "phone:1", "played": 200, "msPlayed": 60_000, "title": "A",
+                "artist": tyler, "artists": [tyler], "uri": "spotify:track:a" }],
+            "playlists": [{ "id": "p1", "name": "P", "created": 1000, "modified": 40000,
+                "deleted": false, "songs": [
+                    { "uri": "spotify:track:b", "title": "B", "artists": [tyler] },
+                    { "uri": "spotify:track:c", "title": "C", "artists": ["RM, eAeon"] }] }]
+        }))];
+        sync(&mut db, &files);
+        let listed = db
+            .ids(
+                "SELECT position FROM playlist_item WHERE artists IS NOT NULL",
+                [],
+            )
+            .unwrap();
+        assert_eq!(listed, [0]);
     }
 
     /// Both ways, in plays and playlists; no Spotify artist is known.
