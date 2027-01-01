@@ -27,6 +27,8 @@ The library database changes; 1.5.1 can't open it any more.
   only Spotify's own app can remove.
 - A change to a playlist that Spotify refuses no longer stays visible here when the connection
   breaks right afterwards.
+- An album without an album artist whose songs list different guests stays with its artist
+  instead of going under *Various Artists*.
 
 ## [1.5.1] — 2026-12-28
 

@@ -212,12 +212,14 @@ fn build_album(key: String, tracks: &[&TrackRecord]) -> AlbumInfo {
 
     // Without an album artist tag: the track artist of most songs (more
     // than half, §3.3), else "Various Artists" (an untagged
-    // compilation mustn't be credited to whoever has the most songs).
+    // compilation mustn't be credited to whoever has the most songs). Of
+    // several artists listed the first: guests change from song to song.
     let majority_artist = || {
-        let artist = most_common(&|t| t.tags.artist.clone())?;
+        let main = |t: &TrackRecord| t.tags.artists.first().or(t.tags.artist.as_ref()).cloned();
+        let artist = most_common(&main)?;
         let count = tracks
             .iter()
-            .filter(|t| t.tags.artist.as_deref() == Some(artist.as_str()))
+            .filter(|t| main(t).as_deref() == Some(artist.as_str()))
             .count();
         if count * 2 > tracks.len() {
             Some(artist)
@@ -505,6 +507,13 @@ mod tests {
         let albums = group_albums(&tracks);
         assert_eq!(albums[0].artist_credit, "Alligatoah");
         assert_eq!(albums[0].album_artists, vec!["Alligatoah".to_owned()]);
+
+        // Another guest on each song, listed one by one.
+        for (track, guest) in tracks.iter_mut().zip(["A", "B", "C"]) {
+            track.tags.artist = Some(format!("Alligatoah, {guest}"));
+            track.tags.artists = vec!["Alligatoah".into(), guest.into()];
+        }
+        assert_eq!(group_albums(&tracks)[0].artist_credit, "Alligatoah");
     }
 
     #[test]
