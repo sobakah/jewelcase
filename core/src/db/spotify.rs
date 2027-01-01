@@ -103,9 +103,9 @@ fn entry_list(
 ) -> rusqlite::Result<Vec<(Option<String>, Option<i64>)>> {
     let mut stmt = conn.prepare_cached(
         "SELECT spotify_uri, CASE WHEN spotify_uri IS NULL THEN id END FROM playlist_item
-         WHERE playlist_id = ?1 ORDER BY position",
+         WHERE playlist_id = ?1 AND spotify_uri IS NOT ?2 ORDER BY position",
     )?;
-    stmt.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?
+    stmt.query_map(params![id, GONE], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect()
 }
 
@@ -1735,7 +1735,15 @@ mod tests {
         };
         assert_eq!(read(&[a.clone(), b.clone()], 5), 5);
         assert_eq!(read(&[a.clone(), b.clone()], 6), 5);
-        assert_eq!(read(&[b, a], 7), 7);
+        assert_eq!(read(&[b.clone(), a.clone()], 7), 7);
+        // Nor is the place of a song Spotify has removed.
+        let gone = RemoteEntry {
+            uri: None,
+            image_url: None,
+            track: None,
+            added: None,
+        };
+        assert_eq!(read(&[b, gone, a], 8), 7);
     }
 
     #[test]
