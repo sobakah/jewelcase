@@ -96,7 +96,8 @@ struct Kept {
 }
 
 /// A playlist's songs in order: Spotify URIs, and the IDs of entries that
-/// have none.
+/// have none. Not the places of songs Spotify has removed: reading those in
+/// is no change.
 fn entry_list(
     conn: &rusqlite::Connection,
     id: i64,
@@ -166,6 +167,20 @@ fn lists_reach_plays(conn: &rusqlite::Connection, id: Option<i64>) -> rusqlite::
            AND play_log.artists IS NOT s.artists",
     )?
     .execute([id])
+}
+
+/// What was kept of a playlist's songs with only the joined text, and their
+/// plays, get the artists Spotify lists for them.
+fn lists_reach_songs(conn: &rusqlite::Connection, playlist: i64) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE stream_track SET artists = i.artists FROM playlist_item i
+         WHERE i.playlist_id = ?1 AND i.spotify_uri = stream_track.uri
+           AND i.artists IS NOT NULL AND stream_track.artist IS i.artist
+           AND stream_track.artists IS NOT i.artists",
+        [playlist],
+    )?;
+    lists_reach_plays(conn, None)?;
+    Ok(())
 }
 
 impl Database {
@@ -635,15 +650,7 @@ impl Database {
                 update.execute(params![item, position as i64])?;
             }
         }
-        // What was kept of these songs with only the joined text.
-        tx.execute(
-            "UPDATE stream_track SET artists = i.artists FROM playlist_item i
-             WHERE i.playlist_id = ?1 AND i.spotify_uri = stream_track.uri
-               AND i.artists IS NOT NULL AND stream_track.artist IS i.artist
-               AND stream_track.artists IS NOT i.artists",
-            [id],
-        )?;
-        lists_reach_plays(&tx, None)?;
+        lists_reach_songs(&tx, id)?;
         // Read without a change isn't one: for a published playlist, the
         // later time wins in the sync with Jewelcase Mobile.
         let modified = (entry_list(&tx, id)? != before).then_some(now);
@@ -849,22 +856,34 @@ impl Database {
         Ok(())
     }
 
-    /// Spotify's ISRCs for a playlist's entries that have none (a library
-    /// song added here).
-    pub fn add_isrcs(&mut self, id: i64, entries: &[RemoteEntry]) -> Result<()> {
+    /// What Spotify tells about a playlist's entries that are in place: the
+    /// ISRC where there's none (a library song added here), and the artists
+    /// one by one.
+    pub fn add_details(&mut self, id: i64, entries: &[RemoteEntry]) -> Result<()> {
         let tx = self.conn.transaction()?;
         {
             let mut update = tx.prepare_cached(
                 "UPDATE playlist_item SET isrc = ?3
                  WHERE playlist_id = ?1 AND spotify_uri = ?2 AND isrc IS NULL",
             )?;
+            let mut list = tx.prepare_cached(
+                "UPDATE playlist_item SET artists = ?3
+                 WHERE playlist_id = ?1 AND spotify_uri = ?2 AND artist = ?4
+                   AND artists IS NOT ?3",
+            )?;
             for entry in entries {
-                let isrc = entry.track.as_ref().and_then(|t| t.isrc.as_deref());
-                if let (Some(uri), Some(isrc)) = (entry.uri.as_deref(), isrc) {
+                let (Some(uri), Some(track)) = (entry.uri.as_deref(), &entry.track) else {
+                    continue;
+                };
+                if let Some(isrc) = track.isrc.as_deref() {
                     update.execute(params![id, uri, isrc])?;
+                }
+                if let Some(artists) = listed(&track.artists) {
+                    list.execute(params![id, uri, artists, track.artists.join(", ")])?;
                 }
             }
         }
+        lists_reach_songs(&tx, id)?;
         tx.commit()?;
         Ok(())
     }
@@ -2322,6 +2341,40 @@ mod tests {
         assert_eq!(db.playlist_items(id).unwrap().len(), 1);
     }
 
+    /// After a change was sent, the songs are in place and aren't stored
+    /// anew: their artists were missing for good.
+    #[test]
+    fn a_playlist_compared_after_a_change_gets_the_artists() {
+        let mut db = Database::open_in_memory().unwrap();
+        let index = MatchIndex::new(Vec::new(), &Aliases::default());
+        let id = db.upsert_spotify_playlist(&info("sp1"), 1).unwrap();
+        let mut entry = remote("spotify:track:a", "A", 100);
+        let artists = vec!["Kali Uchis".to_owned(), "Tyler, The Creator".to_owned()];
+        entry.track.as_mut().unwrap().artists = artists.clone();
+        db.set_spotify_items(id, &[entry.clone()], &index, "s", 2)
+            .unwrap();
+        db.conn
+            .execute("UPDATE playlist_item SET artists = NULL", [])
+            .unwrap();
+        db.stream_track_id(&StreamInfo {
+            uri: "spotify:track:a".into(),
+            title: "A".into(),
+            artist: Some(artists.join(", ")),
+            ..StreamInfo::default()
+        })
+        .unwrap();
+        db.add_details(id, &[entry]).unwrap();
+        for table in ["playlist_item", "stream_track"] {
+            let list: Option<String> = db
+                .conn
+                .query_row(&format!("SELECT artists FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(list, listed(&artists), "{table}");
+        }
+    }
+
     #[test]
     fn an_entry_without_an_isrc_gets_spotifys() {
         let mut db = Database::open_in_memory().unwrap();
@@ -2340,10 +2393,10 @@ mod tests {
         db.set_spotify_items(id, &[entry(None)], &index, "snap", 2)
             .unwrap();
         assert_eq!(isrc(&db), None);
-        db.add_isrcs(id, &[entry(Some("GB1"))]).unwrap();
+        db.add_details(id, &[entry(Some("GB1"))]).unwrap();
         assert_eq!(isrc(&db).as_deref(), Some("GB1"));
         // One that's there stays.
-        db.add_isrcs(id, &[entry(Some("GB2"))]).unwrap();
+        db.add_details(id, &[entry(Some("GB2"))]).unwrap();
         assert_eq!(isrc(&db).as_deref(), Some("GB1"));
     }
 }

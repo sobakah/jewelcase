@@ -1104,7 +1104,7 @@ impl Spotify {
             }
             let mirror = db.spotify_uris(id).unwrap_or_default();
             if sent && liked_songs_hold(read.as_deref(), &mirror, &first) {
-                let _ = db.add_isrcs(id, &remote_entries(&first.entries));
+                let _ = db.add_details(id, &remote_entries(&first.entries));
                 let _ = db.set_snapshot(id, &snapshot);
                 drop(db);
                 library.reload_playlists();
@@ -1172,7 +1172,7 @@ impl Spotify {
         let differs = compare && db.spotify_uris(id).ok().as_ref() != Some(&remote);
         let entries = remote_entries(&entries);
         if compare && !differs {
-            let _ = db.add_isrcs(id, &entries);
+            let _ = db.add_details(id, &entries);
             let _ = db.set_snapshot(id, &snapshot);
             return Ok(false);
         }
@@ -1227,7 +1227,8 @@ impl Spotify {
                 }
             }
         };
-        let mut unread = linked.snapshot_id.as_deref() == Some(UNREAD);
+        // Never read (or to be read again, after an update) counts as well.
+        let mut unread = linked.snapshot_id.as_deref().is_none_or(|s| s == UNREAD);
         let mut snapshot = linked.snapshot_id.clone().filter(|_| !unread);
         // They stay in the outbox until they're applied by song.
         let mut refused = Vec::new();
@@ -2166,14 +2167,14 @@ fn merge_adds(ops: Vec<(Vec<i64>, Op)>) -> Vec<(Vec<i64>, Op)> {
 const UNREAD: &str = "";
 
 /// Whether the mirror has as many songs as Spotify and those of its first
-/// page, in whatever order. Not one with a refused change (`UNREAD`): what
-/// differs may be further down.
+/// page, in whatever order. Not one that was never read, or had a refused
+/// change (`UNREAD`): what differs may be further down.
 fn liked_songs_hold(
     snapshot: Option<&str>,
     mirror: &[String],
     first: &jewelcase_spotify::LikedPage,
 ) -> bool {
-    if snapshot == Some(UNREAD) {
+    if snapshot.is_none_or(|s| s == UNREAD) {
         return false;
     }
     let mut page = uris_by_place(&first.entries);
@@ -2376,6 +2377,8 @@ mod tests {
         // may be wrong further down.
         let same = page(&["a", "b", "old"], 4);
         assert!(!liked_songs_hold(Some(UNREAD), &mine, &same));
+        // To be read again after an update.
+        assert!(!liked_songs_hold(None, &mine, &same));
         assert_ne!(same.snapshot(), UNREAD);
     }
 
